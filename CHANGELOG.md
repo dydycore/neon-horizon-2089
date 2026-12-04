@@ -7,6 +7,16 @@ This changelog tracks the public source preview. Private game deployments have a
 - Add one public verification command for the build, bundle probe, and focused tests.
 - Document issue triage, pull request review, and source snapshot preparation.
 
+### Air mobility and documentation
+
+- Redesigned the autonomous passenger taxis with wraparound glazing and seated passengers. The pearl-white variant adds sliding doors on both sides and a blue-lit cabin. [Air taxi update](https://github.com/dydycore/neon-horizon-2089/commit/6d178219231f318ed796c60c3440dffc0a2c86a6).
+- Replaced the README avenue image with a staged in-engine view of three flying taxis: turquoise, yellow, and orange. The image is from a newer local build and does not imply that all of its visuals are bundled in the public prototype. [Image update](https://github.com/dydycore/neon-horizon-2089/commit/3c558fce3f8fb132efd458145dd290c0b81e30cf).
+
+### Local testing options
+
+- Added a deterministic, key-free [canteen demo](examples/cantine-demo.mjs) covering delivery, save and reload, and meal service.
+- Added opt-in OpenAI dialogue for testers running the prototype locally with their own credentials. The default game still runs without a key. See [local dialogue setup](README.md#optional-use-your-own-openai-key-for-direct-dialogue).
+
 ## Public source preview · v301 · 2026-12-04
 
 - First public snapshot: 3D district, 50 simulated residents, and the Threshold Laboratory investigation.
