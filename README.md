@@ -14,9 +14,9 @@ Néon Horizon is a first-person 3D simulation by **DMTeam**. I wanted to build a
 
 ## A look at the world
 
-![Elevated view down Aurora's main avenue at dusk, with lit storefronts and pedestrian bridges](docs/media/gameplay/aurora-avenue.jpg)
+![Turquoise, yellow, and orange air taxis fly above Aurora’s main avenue, with lit storefronts and pedestrian bridges below](docs/media/gameplay/aurora-avenue.jpg)
 
-*Aurora at dusk. The avenue connects street-level shops, homes, and elevated crossings.*
+*Aurora at dusk. This staged in-engine preview shows three air taxi designs in flight above the avenue. The vehicles shown are from a newer local build.*
 
 | Café des Aurores | Flying taxis |
 | --- | --- |
