@@ -86,8 +86,18 @@ npm run verify:public
 | `interiors.mjs`, `cafe-aurores-room.mjs` | Interior layouts and the Café des Aurores scene |
 | `assets/source/`, `tests/` | Source asset credits and regression tests |
 
+### Optional: use your own OpenAI key for direct dialogue
+
+The game and terminal example run without an API key. Only enable this option if you want to test model-backed conversations with residents on your own computer.
+
+1. Copy `.env.example` to `.env.local`. In PowerShell: `Copy-Item .env.example .env.local`. On macOS or Linux: `cp .env.example .env.local`.
+2. Edit `.env.local` on your computer and set `OPENAI_API_KEY` to your own project key. Git ignores this file. Never paste the key into the browser, an issue, a pull request, or chat.
+3. Run `npm run dev:openai`, then open **http://127.0.0.1:5173**. In the game, use **Utiliser OpenAI pour les dialogues** to turn model-backed dialogue on or off.
+
+The key is read by the local Node.js server only. This mode is loopback-only and enables direct dialogue, not God, Echo, or background resident-to-resident model calls. Real model requests can use your OpenAI API credits; stop the server or return to `npm run dev` to play without them. This is not a deployment option for public web hosting.
+
 ### Status and scope
 
-The public snapshot passed its build, bundle check, and **21 focused tests**. The broader private v301 regression run recorded **2,283 passes, 13 known failures, and one skipped case**. Those are not results for the public snapshot’s full suite; some tests depend on private assets.
+The public snapshot passed its build, bundle check, and **23 focused tests** on the current branch. The broader private v301 regression run recorded **2,283 passes, 13 known failures, and one skipped case**. Those are not results for the public snapshot’s full suite; some tests depend on private assets.
 
 This repository is separate from the private playable build. It does not contain production credentials, personal saves, or private PDF files. It uses procedural resident models instead of assets whose public redistribution rights have not been confirmed. Existing third-party assets retain their own terms. Public access to this repository is not an open-source license grant.
