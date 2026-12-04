@@ -549,6 +549,16 @@ const taxiDesigns=[
  {skin:[.20,.43,.37],light:[.46,.93,.66],nose:.78,waist:.96,tail:.64,roof:.86,sweep:-.15}
 ];
 const taxiMeshes=[];
+const cabinAmber=[1,.66,.29],cabinCoal=[.235,.264,.29];
+// Share normals across cushion cells without moving the seats or their mounts.
+function cushionNormal(at,r,i,maxR,maxI){
+ const sub=(a,b)=>a.map((v,j)=>v-b[j]);
+ const u=sub(at(r,Math.min(maxI,i+1)),at(r,Math.max(0,i-1)));
+ const v=sub(at(Math.min(maxR,r+1),i),at(Math.max(0,r-1),i));
+ const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+ const len=Math.hypot(...n)||1;
+ return n.map(value=>value/len);
+}
 function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
  const faces=[],carbon=[.073,.115,.145],nickel=[.44,.55,.59],glass=[.34,.69,.79],white=[.77,.96,1],red=[.96,.20,.12];
  const unit=x=>{const l=Math.hypot(...x)||1;return x.map(k=>k/l);};
@@ -649,6 +659,9 @@ function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
   // Screen-free passenger cabin: side supports and floor-level lighting.
   const fixed=[[side*.60,.236,-1.03],[side*.61,.235,-.17],[side*.59,.232,.84]];
   line(fixed,.008,light,1.44);
+  // Follow the fixed canopy rail: no geometry on the moving leaf here.
+  const upperRail=path(lo,hi,6,1).map(([x,y,z])=>[x-side*.014,y-.024,z]);
+  line(upperRail,.005,cabinAmber,1.91);
 
 
   // Wing-shaped sill, independent light signatures, and recessed lift coils.
@@ -667,12 +680,14 @@ function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
   }
  }
  // One reclining seat facing the nose, no controls or steering column.
- const seat=[.16,.205,.245],deck=[.075,.107,.133],welting=[.64,.68,.72],blue=[.11,.33,1],liner=[.19,.24,.29];
+ const seat=cabinCoal,deck=[.075,.107,.133],welting=[.64,.68,.72],blue=[.11,.33,1],liner=[.19,.24,.29];
  // Upholstery has volume at the bolsters and at the rounded headrest.
  const pad=(rows,width,mat,c)=>{
   const at=([y,z,k],i)=>{const q=i*2/3-1;return [width*q*k,y+(1-q*q)*.023,z-(1-q*q)*.030];};
+  const sample=(r,i)=>at(rows[r],i),n=(r,i)=>cushionNormal(sample,r,i,rows.length-1,3);
   for(let j=1;j<rows.length;j++)for(let i=1;i<=3;i++)
-   quad(at(rows[j-1],i-1),at(rows[j-1],i),at(rows[j],i),at(rows[j],i-1),c,mat);
+   quad(at(rows[j-1],i-1),at(rows[j-1],i),at(rows[j],i),at(rows[j],i-1),
+    c,mat,0,[n(j-1,i-1),n(j-1,i),n(j,i),n(j,i-1)]);
  };
  pad([[.225,-.31,.76],[.253,-.25,.93],[.263,.13,1],[.256,.30,.91]],.29,13,seat);
  pad([[.254,.27,1],[.41,.365,.94],[.55,.428,.88],[.66,.50,.68],[.685,.51,.54]],.26,13,seat);
@@ -780,6 +795,15 @@ function makePearlTaxi(){
   ribbon(rows.slice(0,5).map(r=>r[6]),.012,light,1.8);
   ribbon(rows.slice(10).map(r=>r[5]),.017,[1,.24,.14],1.62);
   ribbon(rows.slice(3,11).map(r=>[sign*Math.abs(r[2][0])*.97,r[2][1]-.011,r[2][2]]),.013,blue,1.55);
+  // Warm channels sit on the fixed body, separate from the blue floor accents.
+  const rails=[
+   [[.725,.929,-.52],[.752,.936,.15],[.730,.906,.77]],
+   [[.742,-.067,-.53],[.821,-.063,.17],[.779,-.067,.87]],
+  ];
+  for(const rail of rails){
+   const at=(out,dy)=>rail.map(([x,y,z])=>[sign*(x+out),y+dy,z]);
+   ribbon(at(.006,0),.007,cabinAmber,1.91);
+  }
   // Broad step and blue cabin light strip below the open doorway.
   const steps=[[-.56,.77],[.17,.84],[.88,.79]];
   for(let i=1;i<steps.length;i++){
@@ -796,11 +820,13 @@ function makePearlTaxi(){
   }
  }
 
- const seat=[.14,.18,.24],piping=[.65,.71,.75],lining=[.22,.29,.37];
+ const seat=cabinCoal,piping=[.65,.71,.75],lining=[.22,.29,.37];
  const cushion=(rows,w,c,m)=>{
   const p=([y,z,t],i)=>{const q=2*i/4-1,k=1-q*q;return [q*w*t,y+.033*k,z-.034*k];};
+  const at=(r,j)=>p(rows[r],j),n=(r,j)=>cushionNormal(at,r,j,rows.length-1,4);
   for(let i=1;i<rows.length;i++)for(let j=1;j<=4;j++)
-   quad(p(rows[i-1],j-1),p(rows[i-1],j),p(rows[i],j),p(rows[i],j-1),c,m);
+   quad(p(rows[i-1],j-1),p(rows[i-1],j),p(rows[i],j),p(rows[i],j-1),
+    c,m,0,[n(i-1,j-1),n(i-1,j),n(i,j),n(i,j-1)]);
  };
  quad([-.67,-.063,-1.12],[.67,-.063,-1.12],[.68,-.060,1.08],[-.68,-.06,1.08],black,9,0,[up,up,up,up]);
  quad([-.51,.235,-1.14],[.51,.235,-1.14],[.62,.193,-.89],[-.62,.193,-.89],lining,9,0,[up,up,up,up]);

@@ -35,6 +35,8 @@ The orange fixtures and reflective surfaces carry the café’s design into a sp
 The avenue and taxi views are captured in the game engine. The café views are renders of the actual room geometry, not concept art. The redesigned taxis are included in this repository; not every other production asset is bundled.
 
 
+See the [changelog](CHANGELOG.md) for current public changes and differences from the private playtest.
+
 ## One city, two stories
 
 **Your story starts with the Threshold Laboratory.** Explore the district, meet the people who live there, and follow clues about who brought you here and why. The investigation gives you a reason to look closer, without making every resident a quest giver.

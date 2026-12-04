@@ -19,6 +19,12 @@ This changelog tracks the public source preview. Private game deployments have a
 - Added a deterministic, key-free [canteen demo](examples/cantine-demo.mjs) covering delivery, save and reload, and meal service.
 - Added opt-in OpenAI dialogue for testers running the prototype locally with their own credentials. The default game still runs without a key. See [local dialogue setup](README.md#optional-use-your-own-openai-key-for-direct-dialogue).
 
+### Taxi cabins and retail supply
+
+- Added warm cabin trim and smoother charcoal upholstery to the public fleet without changing the sliding-door travel.
+- Grocery special orders are charged to the store budget, not the owner’s wallet. Delivery still requires staff at the counter.
+- These are supported public changes. The private playtest includes additional grocery, bakery, and canteen systems that are not part of this snapshot.
+
 ## Public source preview · v301 · 2026-12-04
 
 - First public snapshot: 3D district, 50 simulated residents, and the Threshold Laboratory investigation.

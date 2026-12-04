@@ -1767,8 +1767,9 @@ cityTexts=createCityTexts(stored?.cityTexts,{known:id=>!!life.get(id),hasContact
 playerShop=createPlayerShopOrders({saved:stored?.playerShop,known:id=>!!life.get(id),
  isClerkAtCounter:(venue,clerk,minute)=>shopClerks(venue,minute).includes(clerk),
  authorizeSupplier:r=>{
-  const owner=ownership.venue(r.venue)?.ownerId||r.clerk;
-  return cityDirector.paySupply(owner,r.minute,r.total,'Commande au fournisseur par téléphone : '+r.name+'.');
+  const store=r.venue==='epicerie'?r.venue:undefined;
+  const owner=(store&&venueBudgets.get(store)?.manager)||ownership.venue(r.venue)?.ownerId||r.clerk;
+  return cityDirector.paySupply(owner,r.minute,r.total,'Commande au fournisseur par téléphone : '+r.name+'.',store);
  },
  payRegional:r=>cityDirector.payRegionalBananas(ownership.venue(r.venue)?.ownerId||r.clerk,r.minute,r.total),
  localBananas:()=>{

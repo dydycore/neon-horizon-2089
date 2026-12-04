@@ -826,8 +826,8 @@ export function createCityDirector({residents=[],saved,fresh=false,plotIds,enabl
   },
   paySupply(id,minute,cost,note,place){
    const n=actors.get(id)?.n;if(!n||!validActor(n)||!int(cost,1,70))return false;
-   // Legacy suppliers have no venue account; the Cantine must never use its manager's wallet in a live game.
-   if(place==='cantine'&&venueBudget){
+   // Keep staffed food suppliers on the venue account, never the manager’s personal wallet.
+   if((place==='cantine'||place==='epicerie')&&venueBudget){
     if(stock.treasury+cost>MAX||!venueBudget.spend({place,manager:id,kind:'supplies',amount:cost,minute}))return false;
     stock.treasury+=cost;
    }else{
