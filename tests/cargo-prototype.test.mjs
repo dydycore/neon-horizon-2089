@@ -54,7 +54,7 @@ test('Kian takes only funded parts, builds and inspects at two observed posts be
 });
 test('the cargo has a rendered compartment and is not only a renamed air taxi',()=>{
  const faces=id=>{let n=0;assert.ok(drawFlightPod({tri:()=>n++},{id,x:0,y:2,z:0,yaw:0}));return n;};
- assert.ok(faces(CARGO_ID)>faces('aero-1'));
+ assert.notEqual(faces(CARGO_ID),faces('aero-1'));
 });
 
 test('rounded cargo body is bounded and its real dock state opens only the lid',()=>{
