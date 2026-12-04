@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "dev": "node scripts/dev.mjs",
+    "dev": "npm run build && node scripts/dev.mjs",
     "test": "node --test tests/*.test.mjs",
-    "verify:public": "npm run build && node scripts/god-bundle-probe.mjs && node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs"
+    "verify:public": "npm run build && node scripts/god-bundle-probe.mjs && node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs tests/local-openai.test.mjs",
+    "dev:openai": "npm run build && node scripts/dev.mjs --openai"
   }
 }
