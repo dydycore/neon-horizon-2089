@@ -12,6 +12,28 @@ Néon Horizon is a first-person 3D simulation by **DMTeam**. I wanted to build a
 | --- | --- | --- |
 | v301 · working prototype | First-person, browser-based 3D | An explorable district, 50 residents, and a narrative investigation |
 
+## A look at the world
+
+![Elevated view down Aurora's main avenue at dusk, with lit storefronts and pedestrian bridges](docs/media/gameplay/aurora-avenue.jpg)
+
+*Aurora at dusk. The avenue connects street-level shops, homes, and elevated crossings.*
+
+| Café des Aurores | Flying taxis |
+| --- | --- |
+| ![Café des Aurores counter, glass pastry cabinet and illuminated menu](docs/media/gameplay/cafe-des-aurores.jpg) | ![Two city air taxis hovering by the curb at the terminus](docs/media/gameplay/air-taxi.jpg) |
+| The service counter, glass pastry display, and rotating menu. | Compact vehicles at the aerial terminus. |
+
+<details>
+<summary>See the café's restroom design</summary>
+
+![Rounded orange sink and toilet in a reflective restroom at Café des Aurores](docs/media/gameplay/cafe-restroom.jpg)
+
+The orange fixtures and reflective surfaces carry the café’s design into a space the player can enter.
+
+</details>
+
+These are captures from the v301 game engine and renders from the café’s actual scene geometry, not concept art. The public source snapshot does not bundle every production asset shown here.
+
 ## One city, two stories
 
 **Your story starts with the Threshold Laboratory.** Explore the district, meet the people who live there, and follow clues about who brought you here and why. The investigation gives you a reason to look closer, without making every resident a quest giver.
