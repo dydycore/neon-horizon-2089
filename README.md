@@ -2,77 +2,84 @@
 
 # Néon Horizon 2089
 
-**A first-person 3D city simulation by DMTeam.**
+**You wake up in 2089 with one question: why are you here? The city has a question of its own: what should it become?**
 
-At 10:00 a.m., you wake up in the Threshold Laboratory. Outside, residents are already at work, shops are opening, and goods are moving through the district. You have an investigation of your own, but the city has plans that have nothing to do with you.
+It’s 10:00 a.m. at the Threshold Laboratory. You don’t know why you woke up there. Outside, shops are opening, a courier has a delivery to make, and fifty residents are getting on with lives that don’t revolve around you.
 
-Néon Horizon is built around a simple premise: **if something happens in the city, there should be a reason you can discover.** When a canteen runs out of food, the explanation might be an empty water reserve, an ingredient that hasn't been harvested, or a paid crate still waiting at a closed station. Those are changes in the game world, not just lines of dialogue.
+Néon Horizon is a first-person 3D simulation by **DMTeam**. I wanted to build a game where AI characters do more than talk to you. They work, build relationships, run into problems, and pursue goals that can outlast a conversation. You have a mystery to solve. The residents have a city to keep running.
 
-| Snapshot | Format | Scope |
+| Development snapshot | Format | Scope |
 | --- | --- | --- |
-| v301 development prototype | First person · browser-based 3D | One explorable district, 50 residents, and a narrative investigation |
+| v301 · working prototype | First-person, browser-based 3D | An explorable district, 50 residents, and a narrative investigation |
 
-## The experience
+## One city, two stories
 
-- **Explore a district with a daily rhythm.** Follow residents between homes and workplaces, enter shops and public venues, and discover what people do when you are not talking to them. Residents have routines, occupations, relationships, and projects of their own.
-- **Investigate without putting the city on hold.** Collect clues, meet people, and choose what to pursue. Your investigation runs alongside everyday activity instead of replacing it.
-- **Interact with objects that have a job to do.** Machines, terminals, doors, and containers support work and play. At Café des Aurores, customers order from the counter; the coffee machines belong to the staff's work area.
-- **Recognize a city designed for 2089.** Suspended furniture, curved shells, integrated lighting, technical materials, and indoor planting give the café a visual identity distinct from a present-day shop. The current rendering is stylized rather than photorealistic.
+**Your story starts with the Threshold Laboratory.** Explore the district, meet the people who live there, and follow clues about who brought you here and why. The investigation gives you a reason to look closer, without making every resident a quest giver.
 
-## How the city works
+**The city’s story starts with what its residents need.** They have homes, schedules, work, friendships, and projects. A shop needs someone to run it, goods to sell, and a way to restock. A cook can’t make a meal from ingredients that aren’t there. When a courier is delayed, the consequences should reach the people waiting on that delivery. The aim is to make those dependencies visible enough that players can follow them through the world.
 
-The simulation tracks **who is available, what they have, where it is, and what it takes to use it**. A payment, a delivery, and a meal are separate events. Together they give occupations a practical reason to exist.
+## A world that can ask to change
 
-| Stage | Example from the v301 food chain |
+Residents are not meant to be limited forever to the objects and jobs they started with. If a courier repeatedly falls behind, they could ask for better work equipment. If a cook wants to try a new recipe, they could request new ingredients. A request is a starting point, not permission to conjure a solution. The idea is to identify what is actually missing, decide whether the change fits the city, and verify that it solves the original problem.
+
+| Role | What it contributes |
 | --- | --- |
-| Supply | Harvests replenish eligible stock. Fruit from outside the city retains its origin through a tested grocery-to-canteen route. |
-| Purchase | A paid crate belongs to a specific order. Closing the station delays collection without charging the buyer again. |
-| Delivery | A worker picks up the crate and hands it over in person. Saving and reloading preserves the tested delivery in progress. |
-| Preparation | The canteen needs water, ingredients, and a worker to prepare a bowl. Missing ingredients leave the meal unavailable. |
-| Service | The menu reflects what is actually ready. A purchase transfers one bowl; the service animation depicts that transaction rather than creating it. |
+| **Residents** | Form goals, try to meet their needs, and encounter bottlenecks that can drive new requests. |
+| **Echo** | Gives the city a voice through its electronics. Her translucent rotating emblem appears above active terminals. She can surface a resident’s request or service problem to God and the Angels. |
+| **The Angels** | Investigate specific problems, gather evidence, and help test proposed changes. |
+| **God** | Acts as the simulation’s overseer. It evaluates whether a proposal is feasible and coherent with the existing world before a change is retained. |
 
-The wider design extends this logic to shop management, outdoor rooftop cultivation, water access, and tools for other trades. The shelter is the deliberate exception to the commercial food chain: a free meal is a safety net, not a substitute for the city's kitchens. These systems do not yet have the same coverage in every venue.
+**The design loop:** a resident encounters a need → a request makes it visible → the Angels investigate → God evaluates a proposed change → the result is checked in the simulation.
 
-## God, the Angels, and Echo
+That loop is the project’s long-term direction. The v301 prototype contains bounded simulations and local rehearsal tools. It does not give agents unrestricted authority to rewrite or publish the game. Not every planned request, role, or Echo interaction is implemented.
 
-**God** is the city's overseer in the simulation design. It evaluates problems and proposed changes against the world state. **The Angels** are specialized agents that investigate specific problems and gather evidence. **Echo** is the character residents encounter through the city's electronics, represented by a translucent rotating geometric emblem above an active terminal. Echo can surface a problem to God and the Angels rather than silently changing the rules.
+## What the prototype has demonstrated
 
-Agent reasoning is separate from ordinary simulation. Hours, movement, inventory, and transactions are tracked by the game engine; a language model does not need to decide every routine action. Not every planned Echo integration or agent capability is available in this snapshot.
+The food supply chain is the clearest example. A crate can be paid for without appearing in the buyer’s inventory. If the station is closed, the courier must wait. The delivery remains in progress after a save and reload. A cook then needs the actual ingredients and potable water to prepare a bowl. The canteen lists the meal only when it exists, and serving it does not create a second portion or charge.
 
-## Run locally
+| Mechanism | Evidence in v301 |
+| --- | --- |
+| **Goods have an origin and a destination** | A tested fruit shipment remains traceable through the grocery store, delivery, and canteen reception. |
+| **Time and people matter** | Station opening, collection, physical handoff, and staffing are separate conditions. |
+| **The economy reflects real actions** | Charges, ingredients, and finished portions are recorded independently. A missing ingredient prevents the corresponding meal. |
+| **Presentation reflects simulation** | Cooking and service gestures correspond to work or transactions that actually happened. |
 
-Use a recent version of Node.js. This export was checked with Node.js 24. No API key is required to start the local prototype or run the test suite.
+The same idea guides the planned links between rooftop cultivation, water, shop budgets, trades, and equipment. The shelter is a deliberate exception to the commercial food chain: a free survival meal is a safety net.
+
+## The AI design question
+
+**How much agency can you give a character without losing track of why something happened?**
+
+I’m exploring a separation between **intent** and **execution**. The engine owns facts such as time, movement, inventory, and payments. Agents can reason about those facts, talk about them, or propose changes, but their statements do not become world state on their own. If an agent says a problem is fixed, the simulation still has to prove it. This also means the city can run ordinary routines without making a model call for every step.
+
+The project is a game first, but it’s also a test of whether a simulated society can remain understandable while its characters gain more room to act. The player’s investigation asks what happened in this city. The simulation asks what its inhabitants might do next.
+
+## Run the public source snapshot
+
+Use a recent Node.js version; this export was checked with **Node.js 24**. You don’t need an API key to start the local prototype.
 
 ```sh
 npm run dev
 ```
 
-Open **http://localhost:5173** in a browser. Use **WASD / ZQSD** or the arrow keys to move, **E** to talk, **F** to interact, **M** for the map, **J** for missions, and **Tab** for inventory. Press **Esc** to close an interface. Touch controls are also available.
+Open **http://localhost:5173**. Move with **WASD / ZQSD** or the arrow keys. Use **E** to talk, **F** to interact, **M** for the map, **J** for missions, **Tab** for inventory, and **Esc** to close an interface. Touch controls are available.
 
 ```sh
 npm run build
 node scripts/god-bundle-probe.mjs
-npm test
+node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs
 ```
-
-## Repository guide
 
 | Location | Contents |
 | --- | --- |
-| `public/` | Browser interface, rendering, controls, and interaction logic |
-| `simulation.mjs`, `characters.mjs`, `relationships.mjs` | World simulation, resident definitions, and social systems |
-| `campaign.mjs`, `lore.mjs` | Investigation, narrative progression, and world history |
+| `public/` | Browser interface, rendering, controls, and interactions |
+| `simulation.mjs`, `characters.mjs`, `relationships.mjs` | World simulation, residents, and social systems |
+| `campaign.mjs`, `lore.mjs` | Narrative progression and world history |
 | `interiors.mjs`, `cafe-aurores-room.mjs` | Interior layouts and the Café des Aurores scene |
-| `assets/source/`, `docs/`, `tests/` | Source assets and credits, technical decisions, and regression tests |
+| `assets/source/`, `tests/` | Source asset credits and regression tests |
 
-## Development status
+### Status and scope
 
-v301 verifies a specific slice of the city: stock can be collected, transported, saved mid-delivery, turned into a meal, and served without duplicating charges or inventory. The private build and bundle checks passed. Its v301 regression run recorded **2,283 passes, 13 known failures, and one skipped case**. The project is still a prototype; broader coverage across trades, venues, and electronic systems is ongoing.
+The public snapshot passed its build, bundle check, and **21 focused tests**. The broader private v301 regression run recorded **2,283 passes, 13 known failures, and one skipped case**. Those are not results for the public snapshot’s full suite; some tests depend on private assets.
 
-### Public source snapshot
-
-This repository is separate from the private playable build. It contains the simulation and its procedural rendering, not the complete production asset library. Resident meshes and opening decorations with unverified public redistribution rights, supplementary gallery and audio files, private document excerpts, production credentials, and personal saves are not included. Resident rendering falls back to the procedural models. Some tests exercise private assets and are not expected to pass in this snapshot.
-
-For a focused local smoke test, run `node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs`.
-
-Public access is not an open-source license grant. Existing third-party assets retain their original terms and attributions. For earlier milestones and technical notes, see the [development history](docs/ancien-readme-et-historique.md).
+This repository is separate from the private playable build. It does not contain production credentials, personal saves, or private PDF files. It uses procedural resident models instead of assets whose public redistribution rights have not been confirmed. Existing third-party assets retain their own terms. Public access to this repository is not an open-source license grant.
