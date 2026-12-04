@@ -541,50 +541,127 @@ function drawCargoPod(tri,v){
  return true;
 }
 
-/** Geometry of a cabin sculpted from three tapered sections. The one animation
- * fraction comes from the fleet's stationary door state, not from camera time. */
+// Passenger fleet: one common landing envelope, three recognizably different
+// silhouettes. Build the local meshes once; transforms never change flight state.
+const taxiDesigns=[
+ {skin:[.43,.58,.63],light:[.32,.90,1],nose:.64,waist:.93,tail:.78,roof:.61,sweep:-.05},
+ {skin:[.65,.43,.23],light:[1,.61,.27],nose:.49,waist:.91,tail:.89,roof:.69,sweep:.14},
+ {skin:[.26,.47,.39],light:[.46,.93,.66],nose:.73,waist:.96,tail:.70,roof:.56,sweep:-.15}
+];
+const taxiMeshes=[];
+function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
+ const faces=[],carbon=[.073,.115,.145],nickel=[.44,.55,.59],glass=[.071,.159,.211],white=[.77,.96,1],red=[.96,.20,.12];
+ const unit=x=>{const l=Math.hypot(...x)||1;return x.map(k=>k/l);};
+ function quad(a,b,c,d,col,mat,wing=0,ns=null){
+  const u=b.map((v,i)=>v-a[i]),w=c.map((v,i)=>v-a[i]);
+  const normal=unit([u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]);
+  const n=ns??[normal,normal,normal,normal];
+  faces.push([a,b,c,n[0],n[1],n[2],col,mat,wing],[a,c,d,n[0],n[2],n[3],col,mat,wing]);
+ }
+ // Tapered, bevelled shell with a darker carbon keel. Normal smoothing is
+ // around each section; the knuckle at the horizontal belt remains visible.
+ const sections=[[-1.64,nose*.28,.088,.115,.068],[-1.42,nose*.86,.093,.192,.108],
+  [-1.02,waist*.96,.125,.226,.122],[-.30,waist,.119,.254,.137],
+  [.58,waist,.118,.254,.135],[1.18,tail,.107,.217,.113],[1.49,tail*.63,.092,.15,.075],[1.58,tail*.31,.083,.094,.049]];
+ const ring=(row,i)=>{
+  const [z,w,y,depth,cap]=row,a=i*Math.PI/4,cy=Math.sin(a);
+  return [w*Math.cos(a),y+cy*(cy<0?depth:cap),z];
+ };
+ const norm=i=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4),0];
+ for(let j=1;j<sections.length;j++)for(let i=0;i<8;i++){
+  const a=sections[j-1],b=sections[j],top=i<4;
+  quad(ring(a,i+1),ring(a,i),ring(b,i),ring(b,i+1),top?skin:carbon,top?21:9,0,
+   [norm(i+1),norm(i),norm(i),norm(i+1)]);
+ }
+ for(const [row,sign] of [[sections[0],-1],[sections.at(-1),1]]){
+  const center=[0,row[2],row[0]],n=[0,0,sign];
+  for(let i=0;i<8;i++){
+   const a=ring(row,i),b=ring(row,i+1);
+   faces.push([center,sign<0?b:a,sign<0?a:b,n,n,n,carbon,9,0]);
+  }
+ }
+
+ // The windshield climbs into a metallic spine. Two framed doors move as
+ // single pieces about their roof hinges, with no changes to boarding logic.
+ const s0=-.94+sweep*.35,s1=-.57+sweep,s2=.46+sweep,s3=.98+sweep*.45;
+ const p=(side,upper,rear)=>[side*(upper?.40:.70),upper?roof:.222,upper?(rear?s2:s1):(rear?s3:s0)];
+ // The glass wraps around the nose with a compound curve and a ridge
+ // rather than reading as four flat faces of a pyramid.
+ const mids={front:.088,rear:.060},darker=[.054,.122,.168];
+ for(const rear of [false,true]){
+  const edge=(i,top)=>{
+   const t=i/4,q=2*t-1,w=1-q*q;
+   return [q*(top?.40:.70),(top?roof:.222)+(top?.036:.010)*w,
+    (top?(rear?s2:s1):(rear?s3:s0))+(rear?1:-1)*w*(top?.035:rear?mids.rear:mids.front)];
+  };
+  for(let i=0;i<4;i++){
+   const a=edge(i,false),b=edge(i+1,false),c=edge(i+1,true),d=edge(i,true);
+   quad(...(rear?[a,b,c,d]:[b,a,d,c]),i===1||i===2?glass:darker,4);
+  }
+ }
+ for(let i=0;i<4;i++){
+  const edge=(j,rear)=>{
+   const q=j/2-1,w=1-q*q;
+   return [q*.40,roof+.036*w,(rear?s2:s1)+(rear?.035:-.035)*w];
+  };
+  quad(edge(i+1,true),edge(i+1,false),edge(i,false),edge(i,true),skin,21);
+ }
+ const line=(path,h,col,m,side=0)=>{
+  for(let i=1;i<path.length;i++){
+   const a=path[i-1],b=path[i],q=side||Math.sign(a[0]+b[0])||1;
+   const shift=(v,k)=>[v[0]+q*.005,v[1]+k*h,v[2]];
+   quad(shift(a,1),shift(b,1),shift(b,-1),shift(a,-1),col,m,side);
+  }
+ };
+ for(const side of [-1,1]){
+  const a=p(side,false,false),b=p(side,false,true),c=p(side,true,true),d=p(side,true,false);
+  const bend=(a,b)=>[a[0]*.49+b[0]*.51+side*.041,a[1]*.49+b[1]*.51,(a[2]+b[2])*.5];
+  const near=bend(a,d),far=bend(b,c);
+  const panel=(a,b,c,d,col)=>quad(...(side===1?[b,a,d,c]:[a,b,c,d]),col,4,side);
+  panel(a,b,far,near,darker);
+  panel(near,far,c,d,glass);
+  line([a,b],.016,nickel,21,side);
+  line([a,d,c,b],.013,carbon,9,side);
+  line([[side*.703,.234,s1+.20],[side*.703,.234,s1+.39]],.012,light,1.64,side);
+
+  // Wing-shaped sill, independent light signatures, and recessed lift coils.
+  const sill=[[-1.24,.62,-.036],[-.86,.91,-.044],[-.34,1.022,-.052],[.57,1.024,-.058],[1.20,.76,-.043]]
+   .map(([z,x,y])=>[side*x,y,z]);
+  line(sill,.033,carbon,9);
+  line(sill.map(([x,y,z])=>[x+side*.015,y+.01,z]),.010,light,1.56);
+  line([[side*nose*.16,.130,-1.648],[side*nose*.53,.154,-1.54],[side*nose*.79,.182,-1.438],[side*waist*.74,.229,-1.225]],.016,white,1.76);
+  line([[side*tail*.17,.125,1.584],[side*tail*.44,.147,1.514],[side*tail*.73,.160,1.377]],.017,red,1.65);
+  for(const z of [-.59,.74]){
+   const fan=(i,r,y)=>[side*.58+Math.cos(i*Math.PI/4)*r,y,z+Math.sin(i*Math.PI/4)*r];
+   for(let i=0;i<8;i++){
+    quad(fan(i,.264,-.165),fan(i+1,.264,-.165),fan(i+1,.226,-.278),fan(i,.226,-.278),carbon,9);
+    quad(fan(i,.224,-.279),fan(i+1,.224,-.279),fan(i+1,.174,-.283),fan(i,.174,-.283),light,1.62);
+   }
+  }
+ }
+ // Tiny taxi roof marker flush with the spine, distinct from the rear lights.
+ const r=roof+.044,z=s1+.18;
+ quad([.15,r,z+.045],[.15,r,z-.045],[-.15,r,z-.045],[-.15,r,z+.045],light,1.67);
+ return {faces,roof};
+}
+
 export function drawFlightPod({tri},v){
  if(typeof tri!=='function'||![v?.x,v?.y,v?.z,v?.yaw].every(Number.isFinite))return false;
  if(v.id==='cargo-1')return drawCargoPod(tri,v);
- const c=Math.cos(v.yaw),s=Math.sin(v.yaw),model=v.id==='aero-1'?0:v.id==='aero-2'?1:2;
- const light=[[.17,.89,1],[1,.54,.16],[.27,.89,.42]][model],
-  body=[[.23,.34,.39],[.47,.37,.26],[.23,.33,.30]][model],trim=[.105,.165,.197],skin=[.30,.43,.46],glass=[.074,.157,.217];
- const p=(x,y,z)=>[v.x+x*c-z*s,v.y+y,v.z+x*s+z*c];
- const normal=(a,b,d)=>{
-  const u=b.map((f,i)=>f-a[i]),w=d.map((f,i)=>f-a[i]),n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n)||1;return n.map(q=>q/l);
- };
- const slab=(a,b,d,e,col,m=0)=>{a=p(...a);b=p(...b);d=p(...d);e=p(...e);let n=normal(a,b,d);const radial=[(a[0]+b[0]+d[0])/3-v.x,(a[1]+b[1]+d[1])/3-v.y+.04,(a[2]+b[2]+d[2])/3-v.z];if(n.reduce((r,k,i)=>r+k*radial[i],0)<0)n=n.map(k=>-k);tri(a,b,d,n,col,m);tri(a,d,e,n,col,m);};
- const edges=[[-1.59,.46,.00],[-1.05,.92,.10],[.85,.92,.09],[1.46,.54,-.045]];
- for(let i=1;i<edges.length;i++){
-  const [z0,w0,y0]=edges[i-1],[z1,w1,y1]=edges[i];
-  slab([-w0,y0,z0],[w0,y0,z0],[w1,y1,z1],[-w1,y1,z1],body.map(x=>x*.96),21);
-  slab([w0*.82,-.25,z0],[-w0*.82,-.25,z0],[-w1*.82,-.25,z1],[w1*.82,-.25,z1],trim,9);
-  for(const q of [-1,1]){
-   const y=Math.min(y0,y1)-.022;
-   slab([q*w0*.82,-.25,z0],[q*w1*.82,-.25,z1],[q*w1,y1,z1],[q*w0,y0,z0],body,9);
-   slab([q*(w0+.009),y,z0],[q*(w1+.009),y,z1],[q*(w1+.028),y-.052,z1],[q*(w0+.028),y-.052,z0],light,1.60);
+ const model=v.id==='aero-1'?0:v.id==='aero-2'?1:2;
+ const {faces,roof}=taxiMeshes[model]??=makeTaxiShell(taxiDesigns[model]);
+ const c=Math.cos(v.yaw),s=Math.sin(v.yaw),open=Number.isFinite(v.dock?.open)?clamp01(v.dock.open):0;
+ const angle=open*1.12,ca=Math.cos(angle),sa=Math.sin(angle);
+ function transform([x,y,z],wing,vector){
+  if(wing&&open){
+   const px=vector?0:wing*.4,py=vector?0:roof,dx=x-px,dy=y-py;
+   x=px+dx*ca-wing*dy*sa;y=py+wing*dx*sa+dy*ca;
   }
+  return [x*c-z*s+(vector?0:v.x),y+(vector?0:v.y),x*s+z*c+(vector?0:v.z)];
  }
- slab([-.67,.09,-.84],[.67,.09,-.84],[.51,.57,-.50],[-.51,.57,-.50],glass,4);
- slab([.65,.08,.86],[-.65,.08,.86],[-.51,.55,.46],[.51,.55,.46],glass,4);
- slab([-.52,.57,-.50],[.52,.57,-.50],[.52,.56,.46],[-.52,.56,.46],skin,21);
- slab([-.43,.03,-1.598],[.43,.03,-1.598],[.43,-.055,-1.602],[-.43,-.055,-1.602],[1,.73,.43],1.7);
- slab([.51,-.028,1.468],[-.51,-.028,1.468],[-.51,-.083,1.47],[.51,-.083,1.47],light,1.31);
- const open=Math.max(0,Math.min(1,v.dock?.open||0));
- for(const q of [-1,1]){
-  // Double thin leaves lift above the fixed cabin sides.
-  const roofX=q*.515,roofY=.565;
-  const leaf=(x,y,z)=>{
-   const b=open*1.39,dx=x-roofX,dy=y-roofY;
-   return [roofX+dx*Math.cos(b)-q*dy*Math.sin(b),roofY+q*dx*Math.sin(b)+dy*Math.cos(b),z];
-  };
-  const glassPane=[[q*.71,.104,-.65],[q*.71,.104,.60],[roofX,roofY,.46],[roofX,roofY,-.49]].map(k=>leaf(...k));
-  slab(...(q===1?glassPane:glassPane.toReversed()),glass,4);
-  const border=[[q*.73,.11,-.64],[q*.73,.11,.60],[q*.72,.156,.59],[q*.72,.156,-.63]].map(k=>leaf(...k));
-  slab(...(q===1?border:border.toReversed()),light,1.48);
-  slab([q*.78,-.235,-.82],[q*.78,-.235,.82],[q*1.025,-.162,.64],[q*1.025,-.162,-.64],trim,21);
-  slab([q*.86,-.248,.52],[q*.86,-.248,-.52],[q*.973,-.242,-.52],[q*.973,-.242,.52],light,1.75);
- }
+ for(const [a,b,d,na,nb,nd,col,mat,wing] of faces)
+  tri(transform(a,wing,false),transform(b,wing,false),transform(d,wing,false),
+   [transform(na,wing,true),transform(nb,wing,true),transform(nd,wing,true)],col,mat);
  return true;
 }
 export function balconyGateProgress(balcony,dock){
