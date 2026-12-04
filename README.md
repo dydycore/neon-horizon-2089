@@ -20,8 +20,8 @@ Néon Horizon is a first-person 3D simulation by **DMTeam**. I wanted to build a
 
 | Café des Aurores | Flying taxis |
 | --- | --- |
-| ![Café des Aurores counter, glass pastry cabinet and illuminated menu](docs/media/gameplay/cafe-des-aurores.jpg) | ![Redesigned silver-blue and copper air taxis hovering over the avenue](docs/media/gameplay/air-taxi.jpg) |
-| The service counter, glass pastry display, and rotating menu. | The redesigned passenger taxis have sculpted bodies, framed gull-wing doors, and illuminated lift coils. |
+| ![Café des Aurores counter, glass pastry cabinet and illuminated menu](docs/media/gameplay/cafe-des-aurores.jpg) | ![A seated passenger behind the silver-blue taxi’s transparent windshield, beside a copper taxi with its gull-wing doors raised](docs/media/gameplay/air-taxi.jpg) |
+| The service counter, glass pastry display, and rotating menu. | The autonomous taxis have transparent, neon-edged windshields and articulated gull-wing doors. A seated passenger is visible in the foreground taxi. |
 
 <details>
 <summary>See the café's restroom design</summary>

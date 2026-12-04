@@ -2574,17 +2574,18 @@ function residentNeedsPresentation(n){
   return {...n,activityPose:'garden-tend'};
  return n;
 }
-function person(n,t){const visual=residentCostumeRender(n.id);if(visual.pending)return;const design=residentCostume(n.id);if(design)n={...n,height:design.height};const activity=visibleActionFor(n);const motion=n.held&&chatNpc?.id===n.id?{...n,conversationGesture:performance.now()<chatVoiceUntil&&!dialogueRequests.get(n.id)?'talk':'listen'}:activity?{...n,activityPose:activity.pose,visibleGesture:activity.gesture}:n;const dist=Math.hypot(n.x-player.x,n.z-player.z),detail=getResidentDetail({distance:dist,webgl:!!gl,mode:graphics.quality,tier:budget.tier,farDetail:budget.farDetail}),mesh=poseCache.mesh(presentWalkingResident({...motion,...visual,reduceMotion:reducedMotion,wardrobe:styling.forActor(n)?.outfit}),samplePoseTime(n.held&&chatNpc?.id===n.id?t:n.motionTime??t,{mode:dist>16?'eco':graphics.quality,tier:budget.tier,animationHz:dist>16?Math.min(18,budget.animationHz):budget.animationHz,speed:life.speed}),detail,{sampleGait:dist>16||graphics.quality==='eco'||(graphics.quality==='auto'&&budget.tier>0)}),desired=n.held?Math.atan2(player.x-n.x,player.z-n.z):(activity?.gesture==='survey'&&n.outdoorWork?.key===n.plan?.key?life.get(n.id)?.heading??n.heading:n.heading)+(!reducedMotion&&n.walking&&alcohol.stage(n.id)>=2?.12*Math.sin(t*3):0),scene=explore.current?JSON.stringify(explore.current):'street',heading=residentOrientations.resolve(n.id,desired,presentationDelta,scene);const cs=Math.cos(heading),sn=Math.sin(heading),height=n.height||1,width=(design?.width??(1+(n.skin%3)*.045))*(nutrition?.report(n.id)?.bodyScale||1);
-if(Number.isFinite(mesh.labelHeight)){residentLabelHeights.set(n.id,mesh.labelHeight);speechHeadHeights.set(n.id,(n.roofHeight||0)+mesh.labelHeight);}
+function person(n,t,taxi=null){const visual=residentCostumeRender(n.id);if(visual.pending&&!taxi)return;const design=residentCostume(n.id);if(design)n={...n,height:design.height};const activity=taxi?null:visibleActionFor(n);const motion=n.held&&chatNpc?.id===n.id?{...n,conversationGesture:performance.now()<chatVoiceUntil&&!dialogueRequests.get(n.id)?'talk':'listen'}:activity?{...n,activityPose:activity.pose,visibleGesture:activity.gesture}:n;const dist=Math.hypot(n.x-player.x,n.z-player.z),detail=getResidentDetail({distance:dist,webgl:!!gl,mode:graphics.quality,tier:budget.tier,farDetail:budget.farDetail}),mesh=poseCache.mesh(presentWalkingResident({...motion,...visual,reduceMotion:reducedMotion,wardrobe:styling.forActor(n)?.outfit}),samplePoseTime(n.held&&chatNpc?.id===n.id?t:n.motionTime??t,{mode:dist>16?'eco':graphics.quality,tier:budget.tier,animationHz:dist>16?Math.min(18,budget.animationHz):budget.animationHz,speed:life.speed}),detail,{sampleGait:dist>16||graphics.quality==='eco'||(graphics.quality==='auto'&&budget.tier>0)}),desired=n.held?Math.atan2(player.x-n.x,player.z-n.z):(activity?.gesture==='survey'&&n.outdoorWork?.key===n.plan?.key?life.get(n.id)?.heading??n.heading:n.heading)+(!reducedMotion&&n.walking&&alcohol.stage(n.id)>=2?.12*Math.sin(t*3):0),scene=explore.current?JSON.stringify(explore.current):'street',heading=taxi?Math.PI-taxi.yaw:residentOrientations.resolve(n.id,desired,presentationDelta,scene);const cs=Math.cos(heading),sn=Math.sin(heading),height=(n.height||1)*(taxi?.yScale??1),width=(design?.width??(1+(n.skin%3)*.045))*(nutrition?.report(n.id)?.bodyScale||1);
+if(!taxi&&Number.isFinite(mesh.labelHeight)){residentLabelHeights.set(n.id,mesh.labelHeight);speechHeadHeights.set(n.id,(n.roofHeight||0)+mesh.labelHeight);}
 const hs=Math.sin(mesh.headYaw||0),hc=Math.cos(mesh.headYaw||0),twist=mesh.torsoYaw||0,shift=mesh.weight||0;
 for(const [arr,bob,turnHead]of [[mesh.body,mesh.bob,true],[mesh.limbs,0,false]])for(let i=0;i<arr.length;i+=10){
  let x=arr[i],z=arr[i+2],nx=arr[i+3],nz=arr[i+5];
  if(turnHead&&hs&&i>=mesh.headStart){const x0=x,nx0=nx;x=x0*hc+z*hs;z=z*hc-x0*hs;nx=nx0*hc+nz*hs;nz=nz*hc-nx0*hs;}
  if(turnHead&&twist){const upper=Math.max(0,Math.min(1,(arr[i+1]-.94)*2.1));const a=twist*upper,x0=x,nx0=nx;x+=z*a+shift*(1-upper*.45);z-=x0*a;nx+=nz*a;nz-=nx0*a;}
- x*=width;D.push(n.x+x*cs+z*sn,(n.roofHeight||0)+(arr[i+1]+bob)*height,n.z-x*sn+z*cs,nx*cs+nz*sn,arr[i+4],-nx*sn+nz*cs,arr[i+6],arr[i+7],arr[i+8],arr[i+9]);
+ x*=width*(taxi?.xScale??1);z*=taxi?.zScale??1;D.push(n.x+x*cs+z*sn,(n.roofHeight||0)+(arr[i+1]+bob)*height,n.z-x*sn+z*cs,nx*cs+nz*sn,arr[i+4],-nx*sn+nz*cs,arr[i+6],arr[i+7],arr[i+8],arr[i+9]);
 }
 // The cast direction comes from the closest side of the avenue; indoors it
 // follows the room fill. The depth-tested floor occludes shadows behind props.
+if(taxi)return;
 const inner=explore.indoors,nearSide=Math.sign(n.x)||1,off=inner?.23:.45,y=(n.roofHeight||0)+(inner?.041:.061);
 contactShadow(tri,n.x,y,n.z,.42,.38,-nearSide*off,inner?.27:.60,.88,dist<13?10:6);
 }
@@ -7353,6 +7354,7 @@ function npcAirDestination(n){
  return airVenue(plan.place);
 }
 function drawAirFleet(){
+ const glassTri=(...args)=>{if(args[5]!==43)return tri(...args);const v=vertices;vertices=parkGlass;tri(...args);vertices=v;};
  const docks=new Map(airFleet.flatMap(v=>v.dock?.balcony?[[v.dock.stopId,v.dock]]:[]));
  for(const r of homeBalconies){
   if(Math.hypot(r.x-player.x,r.z-player.z)>83)continue;
@@ -7360,7 +7362,14 @@ function drawAirFleet(){
  }
  for(const v of airFleet){
   if(Math.hypot(v.x-player.x,v.z-player.z)>90)continue;
-  drawFlightPod({tri},v);
+  drawFlightPod({tri:glassTri},v);
+  if(v.id==='cargo-1'||Math.hypot(v.x-player.x,v.z-player.z)>19)continue;
+  // Draw only the authoritative rider, never a passenger before boarding.
+  // The local player keeps the normal first-person cabin camera.
+  const rider=v.riderId&&life.get(v.riderId);
+  if(rider)person({...rider,x:v.x-.22*Math.sin(v.yaw),z:v.z+.22*Math.cos(v.yaw),roofHeight:v.y-.18,
+   heading:Math.PI-v.yaw,route:[],walking:false,held:false,streetTransitionPhase:null,motionPhase:'active',
+   activityPose:'sit-social',conversationGesture:null,visibleGesture:null,motionQueued:false,motionTime:0,seatHeight:.61},0,{yaw:v.yaw,yScale:.61,xScale:.84,zScale:.75});
  }
 }
 function airEvent(e){
