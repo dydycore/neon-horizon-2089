@@ -706,9 +706,138 @@ function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
  return {faces,roof};
 }
 
+// Pearlescent cabin: a continuous nose-to-roof profile with glass set into
+// the graphite belt. Four opposed sliding panels share the existing dock.
+function makePearlTaxi(){
+ const faces=[],pearl=[.76,.80,.82],silver=[.50,.58,.63],black=[.049,.070,.093],
+  glass=[.36,.57,.74],blue=[.12,.33,1],light=[.36,.67,1],up=[0,1,0],top=[.64,.70,.75];
+ const unit=(n)=>{const l=Math.hypot(...n)||1;return n.map(x=>x/l);};
+ // z, shoulder width, waist height, roof height, roof-width ratio, belly.
+ const profiles=[
+  [-1.645,.19,.075,.14,.57,-.063],[-1.52,.41,.145,.28,.60,-.146],
+  [-1.31,.64,.266,.46,.65,-.245],[-1.05,.80,.346,.665,.70,-.287],
+  [-.78,.90,.408,.851,.76,-.302],[-.55,.958,.425,.944,.81,-.303],
+  [-.22,.993,.423,.967,.81,-.303],[.17,1.010,.420,.968,.81,-.302],
+  [.51,1.003,.421,.959,.80,-.29],[.83,.964,.421,.933,.79,-.269],
+  [1.08,.852,.419,.838,.76,-.233],[1.28,.678,.421,.711,.69,-.183],
+  [1.48,.438,.439,.585,.62,.113],[1.593,.145,.454,.494,.58,.343],
+ ];
+ // These points are ordered from the underside to the central roof spine.
+ function half(row,q){
+  const [z,w,y,h,k,b]=row, f=h-y;
+  return [[0,b,z],[q*w*.44,b+.014,z],[q*w*.73,b+.073,z],[q*w*.914,b+(y-b)*.28,z],
+   [q*w*.991,b+(y-b)*.56,z],[q*w,y-.028,z],
+   [q*w*.994,y+.011,z],[q*w*(.52+.48*k),h-f*.47,z],
+   [q*w*(k+.023),h-f*.13,z],[q*w*k,h-f*.041,z],
+   [q*w*k*.82,h,z],[0,h+.008,z]];
+ }
+ function point(sign,[x,y,z]){return [sign*x,y,z];}
+ function quad(a,b,c,d,col,mat,leaf=0,ns=null){
+  const u=b.map((x,i)=>x-a[i]),w=c.map((x,i)=>x-a[i]);const n=unit([u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]);
+  const [i,j,k,l]=ns??[n,n,n,n];
+  faces.push([a,b,c,i,j,k,col,mat,leaf],[a,c,d,i,k,l,col,mat,leaf]);
+ }
+ for(const sign of [-1,1]){
+  const rows=profiles.map(row=>half(row,sign));
+  const normal=(j,k)=>{
+   const u=rows[Math.min(j+1,rows.length-1)][k].map((x,i)=>x-rows[Math.max(j-1,0)][k][i]),
+    w=rows[j][Math.min(k+1,11)].map((x,i)=>x-rows[j][Math.max(k-1,0)][i]);
+   return unit([u[2]*w[1]-u[1]*w[2],u[0]*w[2]-u[2]*w[0],u[1]*w[0]-u[0]*w[1]].map(x=>x*sign));
+  };
+  for(let j=1;j<rows.length;j++){
+   const a=rows[j-1],b=rows[j];
+   for(let k=0;k<11;k++){
+    const moving=(j>=6&&j<=9)&&k>=3&&k<=8,leaf=moving?sign*(j<=7?1:2):0;
+    // In the front and rear, glazing runs between the two side arcs
+    // without leaving a naked dashboard gap or an external roof plate.
+    const band=k===6||k===7||(j<=4&&k>=8)||(j>=12&&k>=8);
+    const material=band?43:k<=1?9:k===5||k===8?9:21;
+    const color=band?glass:k<=1||k===5||k===8?black:k===2?silver:k>=9?top:pearl;
+    const n=[normal(j-1,k),normal(j,k),normal(j,k+1),normal(j-1,k+1)];
+    if(sign===1)quad(a[k],b[k],b[k+1],a[k+1],color,material,leaf,n);
+    else quad(b[k],a[k],a[k+1],b[k+1],color,material,leaf,[n[1],n[0],n[3],n[2]]);
+   }
+  }
+  for(const [j,s] of [[0,-1],[13,1]]){
+   const row=rows[j],n=[0,0,s],center=[0,profiles[j][2],profiles[j][0]];
+   for(let k=1;k<=10;k++){
+    const a=row[k-1],b=row[k];if(Math.hypot(a[0]-b[0],a[1]-b[1])<1e-7)continue;
+    const [i,l]=sign*s>0?[a,b]:[b,a];faces.push([center,i,l,n,n,n,k>=6?black:pearl,21,0]);
+   }
+  }
+  const ribbon=(p,h,c,m,leaf=0)=>{
+   for(let i=1;i<p.length;i++){
+    const a=p[i-1],b=p[i],f=(r,k)=>[r[0]+sign*.008,r[1]+k*h,r[2]];
+    quad(f(a,1),f(b,1),f(b,-1),f(a,-1),c,m,leaf);
+   }
+  };
+  for(const [i,leaf] of [[5,sign],[7,sign],[7,sign*2],[9,sign*2]]){
+   const row=rows[i],p=row.slice(3,10).map(([x,y,z])=>[x+.005*sign,y,z+((i===5||leaf===sign*2&&i===7)?.006:-.006)]);
+   ribbon(p,.008,black,9,leaf);
+  }
+  ribbon([[sign*.979,.343,-.305],[sign*.994,.339,-.168]],.015,silver,21,sign);
+  ribbon([[sign*1.012,.346,.581],[sign*.997,.346,.713]],.015,silver,21,sign*2);
+  ribbon(rows.slice(0,5).map(r=>r[6]),.012,light,1.8);
+  ribbon(rows.slice(10).map(r=>r[5]),.017,[1,.24,.14],1.62);
+  ribbon(rows.slice(3,11).map(r=>[sign*Math.abs(r[2][0])*.97,r[2][1]-.011,r[2][2]]),.013,blue,1.55);
+  // Broad step and blue cabin light strip below the open doorway.
+  const steps=[[-.56,.77],[.17,.84],[.88,.79]];
+  for(let i=1;i<steps.length;i++){
+   const [z,a]=steps[i-1],[t,b]=steps[i];
+   quad(point(sign,[a-.25,-.058,z]),point(sign,[a,-.058,z]),point(sign,[b,-.058,t]),point(sign,[b-.25,-.058,t]),black,9,0,[up,up,up,up]);
+   quad(point(sign,[a-.021,-.053,z]),point(sign,[a,-.053,z]),point(sign,[b,-.053,t]),point(sign,[b-.021,-.053,t]),light,1.52,0,[up,up,up,up]);
+  }
+  for(const z of [-.56,.65]){
+   const ring=(i,r,y)=>[sign*.53+Math.sin(i*Math.PI/4)*r,y,z+Math.cos(i*Math.PI/4)*r];
+   for(let i=0;i<8;i++){
+    quad(ring(i,.23,-.219),ring(i+1,.23,-.219),ring(i+1,.193,-.306),ring(i,.193,-.306),black,9);
+    quad(ring(i,.193,-.307),ring(i+1,.193,-.307),ring(i+1,.161,-.307),ring(i,.161,-.307),blue,1.52);
+   }
+  }
+ }
+
+ const seat=[.14,.18,.24],piping=[.65,.71,.75],lining=[.22,.29,.37];
+ const cushion=(rows,w,c,m)=>{
+  const p=([y,z,t],i)=>{const q=2*i/4-1,k=1-q*q;return [q*w*t,y+.033*k,z-.034*k];};
+  for(let i=1;i<rows.length;i++)for(let j=1;j<=4;j++)
+   quad(p(rows[i-1],j-1),p(rows[i-1],j),p(rows[i],j),p(rows[i],j-1),c,m);
+ };
+ quad([-.67,-.063,-1.12],[.67,-.063,-1.12],[.68,-.060,1.08],[-.68,-.06,1.08],black,9,0,[up,up,up,up]);
+ quad([-.51,.235,-1.14],[.51,.235,-1.14],[.62,.193,-.89],[-.62,.193,-.89],lining,9,0,[up,up,up,up]);
+ quad([-.24,.242,-1.035],[.24,.242,-1.035],[.21,.218,-.901],[-.21,.218,-.901],black,9,0,[up,up,up,up]);
+ quad([-.13,.246,-1.013],[.13,.246,-1.013],[.13,.237,-.978],[-.13,.237,-.978],light,1.45,0,[up,up,up,up]);
+ cushion([[.208,-.33,.75],[.237,-.25,.96],[.25,.13,1],[.252,.295,.92]],.29,seat,13);
+ cushion([[.25,.27,1],[.375,.337,.93],[.51,.40,.88],[.63,.455,.82],[.665,.474,.67]],.25,seat,13);
+ cushion([[.633,.489,.79],[.671,.503,.96],[.762,.55,.86],[.778,.565,.65]],.15,lining,9);
+ for(const q of [-1,1]){
+  const P=(x,y,z)=>[q*x,y,z];
+  quad(P(.274,.260,-.23),P(.297,.260,-.22),P(.295,.268,.233),P(.272,.268,.232),piping,13);
+  quad(P(.27,.385,-.23),P(.36,.390,-.21),P(.377,.404,.25),P(.285,.400,.265),lining,9);
+  quad(P(.28,.39,-.2),P(.345,.39,-.20),P(.36,.401,.213),P(.292,.401,.232),piping,13);
+  quad(P(.208,.269,.30),P(.225,.274,.30),P(.17,.637,.437),P(.158,.638,.436),piping,13);
+  quad(P(.63,-.051,-.72),P(.656,-.051,-.72),P(.656,-.051,.78),P(.63,-.051,.78),blue,1.62,0,[up,up,up,up]);
+ }
+ return faces;
+}
+let pearlTaxi=null;
+function drawPearlTaxi(tri,v){
+ pearlTaxi??=makePearlTaxi();
+ const c=Math.cos(v.yaw),s=Math.sin(v.yaw),open=Number.isFinite(v.dock?.open)?clamp01(v.dock.open):0;
+ const offset=.202*ease(Math.min(1,open*2.6)),slide=.69*ease(clamp01((open-.20)/.8));
+ const transform=([x,y,z],leaf,vector)=>{
+  if(leaf&&!vector){x+=Math.sign(leaf)*offset;z+=Math.abs(leaf)===1?-slide:slide;}
+  return [x*c-z*s+(vector?0:v.x),y+(vector?0:v.y),x*s+z*c+(vector?0:v.z)];
+ };
+ for(const [a,b,e,na,nb,ne,col,mat,leaf] of pearlTaxi)
+  tri(transform(a,leaf,false),transform(b,leaf,false),transform(e,leaf,false),
+   [transform(na,0,true),transform(nb,0,true),transform(ne,0,true)],col,mat);
+ return true;
+}
+
 export function drawFlightPod({tri},v){
  if(typeof tri!=='function'||![v?.x,v?.y,v?.z,v?.yaw].every(Number.isFinite))return false;
  if(v.id==='cargo-1')return drawCargoPod(tri,v);
+ if(v.id==='aero-1')return drawPearlTaxi(tri,v);
  const model=v.id==='aero-1'?0:v.id==='aero-2'?1:2;
  const {faces,roof}=taxiMeshes[model]??=makeTaxiShell(taxiDesigns[model]);
  const c=Math.cos(v.yaw),s=Math.sin(v.yaw),open=Number.isFinite(v.dock?.open)?clamp01(v.dock.open):0;
