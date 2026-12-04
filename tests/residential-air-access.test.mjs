@@ -86,7 +86,7 @@ test('balcony and taxi doors share a verified stationary stop, and handoff occur
  assert.notDeepEqual(parts(0),parts(1));assert.equal(parts(0).length,4);assert.equal(parts(1).length,5);
  const mesh=v=>{const calls=[];assert.ok(drawFlightPod({tri:(...a)=>calls.push(a)},v));return calls;};
  const cold=mesh(dock0),hot=mesh(open);
- assert.equal(cold.length,hot.length);assert.ok(hot.length<=365);assert.notDeepEqual(cold,hot);
+ assert.equal(cold.length,hot.length);assert.ok(hot.length<=420);assert.notDeepEqual(cold,hot);
  assert.ok(hot.every(([a,b,c,n])=>[...a,...b,...c,...n.flat()].every(Number.isFinite)));
  step(1);step(1);assert.equal(engine.active(),null);assert.equal(dropped,1);
  step(1);assert.equal(dropped,1);
@@ -134,8 +134,8 @@ test('passenger taxis keep three distinct geometries in the same landing envelop
  const points=faces=>faces.flatMap(t=>t.slice(0,3));
  assert.equal(new Set(designs.map(f=>JSON.stringify(points(f)))).size,3,'not three recolors');
  for(const closed of designs){
-  assert.ok(closed.length<=365);
-  assert.ok(points(closed).every(([x,y,z])=>Math.abs(x)<=1.06&&y>=-.29&&y<=.75&&z>=-1.65&&z<=1.60));
+  assert.ok(closed.length<=420);
+  assert.ok(points(closed).every(([x,y,z])=>Math.abs(x)<=1.06&&y>=-.29&&y<=.99&&z>=-1.65&&z<=1.60));
   for(const face of closed){
    const [a,b,c,ns]=face,u=b.map((v,i)=>v-a[i]),v=c.map((x,i)=>x-a[i]);
    assert.ok(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])>1e-8);
@@ -143,9 +143,35 @@ test('passenger taxis keep three distinct geometries in the same landing envelop
   }
  }
  const [closed]=designs,opened=mesh('aero-1',1),fixed=closed.filter((f,i)=>JSON.stringify(f)===JSON.stringify(opened[i]));
- assert.ok(fixed.length>closed.length*.85&&fixed.length<closed.length);
+ assert.ok(fixed.length>closed.length*.79&&fixed.length<closed.length);
  assert.ok(points(opened).some((p,i)=>p[1]>points(closed)[i][1]+.24));
  assert.deepEqual(mesh('aero-1',NaN),closed);
  const rotated=points(mesh('aero-1',0,{x:5,y:3,z:-2,yaw:Math.PI*.5}));
  assert.ok(points(closed).every(([x,y,z],i)=>Math.hypot(rotated[i][0]-(5-z),rotated[i][1]-(3+y),rotated[i][2]-(-2+x))<1e-9));
+});
+
+test('a real passenger becomes visible only after boarding, and the cab renders genuine hinged glass',()=>{
+ const airport=createAirMobility({balance:()=>100,charge:()=>true});
+ const ride=airport.reserve({from:'south',to:'terminus',requestId:'glass-test'}).ride;
+ const taxi=()=>airport.displayFleet().find(v=>v.id===ride.vehicleId);
+ assert.equal(taxi().riderId,undefined);
+ for(let n=0;n<120&&airport.active()?.phase!=='waiting';n++)airport.advance({seconds:.5});
+ assert.equal(taxi().riderId,undefined);assert.equal(taxi().dock.open,0);
+ airport.advance({seconds:.8});
+ assert.ok(taxi().dock.ready);
+ const parts=(open)=>{
+  const glass=[],metal=[];
+  drawFlightPod({tri:(...f)=>(f[5]===43?glass:metal).push(f)}, {...taxi(),dock:{open}});
+  return {glass,metal};
+ };
+ const shut=parts(0),open=parts(1);
+ assert.ok(shut.glass.length>=24);
+ assert.equal(shut.glass.length,open.glass.length);
+ const movable=shut.glass.filter((f,i)=>JSON.stringify(f)!==JSON.stringify(open.glass[i]));
+ assert.ok(movable.length>0&&movable.length<shut.glass.length);
+ assert.ok(open.metal.some((f,i)=>JSON.stringify(f)!==JSON.stringify(shut.metal[i])));
+ assert.equal(airport.board('player',ride.id,{near:true}).ok,true);
+ assert.equal(taxi().riderId,'player');assert.equal(taxi().dock,undefined);
+ for(let n=0;n<120&&airport.active();n++)airport.advance({seconds:.5});
+ assert.equal(taxi().riderId,undefined);
 });

@@ -353,7 +353,7 @@ export function createAirMobility({residents=[],saved,balance=()=>0,charge=()=>f
    const target=r&&stop(r.phase==='aboard'||r.phase==='holding'||r.phase==='landed'?r.drop:r.from,r);
    const dx=(target?.x??v.pos.x)-v.from.x,dz=(target?.z??v.pos.z)-v.from.z;
    const yaw=dock?.balcony?dock.yaw+Math.PI/2:Math.hypot(dx,dz)>.4?Math.atan2(dx,-dz):0;
-   return {...v.pos,id:v.id,phase:v.phase,charge:v.charge,color:FLEET.find(f=>f.id===v.id).color,rideId:v.rideId,kind:'pod',period:v.rideId||('retour:'+v.cycles),yaw,...(dock?{dock}:{})};
+   return {...v.pos,id:v.id,phase:v.phase,charge:v.charge,color:FLEET.find(f=>f.id===v.id).color,rideId:v.rideId,kind:'pod',period:v.rideId||('retour:'+v.cycles),yaw,...(r&&['aboard','holding','landed'].includes(r.phase)?{riderId:r.owner}:{}),...(dock?{dock}:{})};
   }),
   events:owner=>state.events.filter(e=>owner===undefined||e.owner===owner).map(copy),
   snapshot:()=>copy(state),get revision(){return revision;},get time(){return state.time;},get minutes(){return state.minutes;}});
@@ -544,13 +544,13 @@ function drawCargoPod(tri,v){
 // Passenger fleet: one common landing envelope, three recognizably different
 // silhouettes. Build the local meshes once; transforms never change flight state.
 const taxiDesigns=[
- {skin:[.43,.58,.63],light:[.32,.90,1],nose:.64,waist:.93,tail:.78,roof:.61,sweep:-.05},
- {skin:[.65,.43,.23],light:[1,.61,.27],nose:.49,waist:.91,tail:.89,roof:.69,sweep:.14},
- {skin:[.26,.47,.39],light:[.46,.93,.66],nose:.73,waist:.96,tail:.70,roof:.56,sweep:-.15}
+ {skin:[.43,.58,.63],light:[.32,.90,1],nose:.61,waist:.91,tail:.79,roof:.90,sweep:-.05},
+ {skin:[.65,.43,.23],light:[1,.61,.27],nose:.49,waist:.89,tail:.94,roof:.94,sweep:.14},
+ {skin:[.26,.47,.39],light:[.46,.93,.66],nose:.78,waist:.96,tail:.64,roof:.86,sweep:-.15}
 ];
 const taxiMeshes=[];
 function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
- const faces=[],carbon=[.073,.115,.145],nickel=[.44,.55,.59],glass=[.071,.159,.211],white=[.77,.96,1],red=[.96,.20,.12];
+ const faces=[],carbon=[.073,.115,.145],nickel=[.44,.55,.59],glass=[.34,.69,.79],white=[.77,.96,1],red=[.96,.20,.12];
  const unit=x=>{const l=Math.hypot(...x)||1;return x.map(k=>k/l);};
  function quad(a,b,c,d,col,mat,wing=0,ns=null){
   const u=b.map((v,i)=>v-a[i]),w=c.map((v,i)=>v-a[i]);
@@ -583,20 +583,20 @@ function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
 
  // The windshield climbs into a metallic spine. Two framed doors move as
  // single pieces about their roof hinges, with no changes to boarding logic.
- const s0=-.94+sweep*.35,s1=-.57+sweep,s2=.46+sweep,s3=.98+sweep*.45;
- const p=(side,upper,rear)=>[side*(upper?.40:.70),upper?roof:.222,upper?(rear?s2:s1):(rear?s3:s0)];
+ const s0=-1.14+sweep*.32,s1=-.46+sweep,s2=.39+sweep,s3=1.03+sweep*.45;
+ const p=(side,upper,rear)=>[side*(upper?.40:.72),upper?roof:.222,upper?(rear?s2:s1):(rear?s3:s0)];
  // The glass wraps around the nose with a compound curve and a ridge
  // rather than reading as four flat faces of a pyramid.
- const mids={front:.088,rear:.060},darker=[.054,.122,.168];
+ const mids={front:.088,rear:.060},darker=[.21,.48,.59];
  for(const rear of [false,true]){
   const edge=(i,top)=>{
    const t=i/4,q=2*t-1,w=1-q*q;
-   return [q*(top?.40:.70),(top?roof:.222)+(top?.036:.010)*w,
+   return [q*(top?.40:.72),(top?roof:.222)+(top?.036:.010)*w,
     (top?(rear?s2:s1):(rear?s3:s0))+(rear?1:-1)*w*(top?.035:rear?mids.rear:mids.front)];
   };
   for(let i=0;i<4;i++){
    const a=edge(i,false),b=edge(i+1,false),c=edge(i+1,true),d=edge(i,true);
-   quad(...(rear?[a,b,c,d]:[b,a,d,c]),i===1||i===2?glass:darker,4);
+   quad(...(rear?[a,b,c,d]:[b,a,d,c]),i===1||i===2?glass:darker,43);
   }
  }
  for(let i=0;i<4;i++){
@@ -617,12 +617,24 @@ function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
   const a=p(side,false,false),b=p(side,false,true),c=p(side,true,true),d=p(side,true,false);
   const bend=(a,b)=>[a[0]*.49+b[0]*.51+side*.041,a[1]*.49+b[1]*.51,(a[2]+b[2])*.5];
   const near=bend(a,d),far=bend(b,c);
-  const panel=(a,b,c,d,col)=>quad(...(side===1?[b,a,d,c]:[a,b,c,d]),col,4,side);
+  const panel=(a,b,c,d,col)=>quad(...(side===1?[b,a,d,c]:[a,b,c,d]),col,43,side);
   panel(a,b,far,near,darker);
   panel(near,far,c,d,glass);
-  line([a,b],.016,nickel,21,side);
-  line([a,d,c,b],.013,carbon,9,side);
-  line([[side*.703,.234,s1+.20],[side*.703,.234,s1+.39]],.012,light,1.64,side);
+  // An actual leaf with a metal lower panel, chamfered corners and a
+  // flush handle. All of its trim lifts with the same hinge.
+  const low=(q,z,y)=>[side*q,y,z];
+  const f=low(.773,a[2]+.14,.139),r=low(.773,b[2]-.12,.139);
+  panelTrim(a,b,r,f,skin,21);
+  line([f,r],.013,carbon,9,side);
+  line([a,b],.017,nickel,21,side);
+  line([a,near,d,c,far,b],.014,carbon,9,side);
+  line([low(.756,s2-.24,.203),low(.756,s2-.09,.203)],.012,light,1.72,side);
+  line([a,d,c],.005,light,1.22,side);
+  function panelTrim(a,b,c,d,col,mat){quad(...(side===1?[b,a,d,c]:[a,b,c,d]),col,mat,side);}
+  // Screen-free passenger cabin: side supports and floor-level lighting.
+  const fixed=[[side*.60,.236,s0+.11],[side*.61,.235,s1+.32],[side*.59,.232,s3-.13]];
+  line(fixed,.008,light,1.44);
+
 
   // Wing-shaped sill, independent light signatures, and recessed lift coils.
   const sill=[[-1.24,.62,-.036],[-.86,.91,-.044],[-.34,1.022,-.052],[.57,1.024,-.058],[1.20,.76,-.043]]
@@ -639,6 +651,24 @@ function makeTaxiShell({skin,light,nose,waist,tail,roof,sweep}){
    }
   }
  }
+ // Wrap the structural windshield edge with an uninterrupted neon
+ // ribbon instead of painting the pane opaque. The rings are separate.
+ const wind=Array.from({length:5},(_,i)=>{
+  const q=i/2-1,w=1-q*q;
+  return [q*.72,.229+.010*w,s0-.010-mids.front*w];
+ });
+ line(wind,.012,light,1.65);
+ const brow=Array.from({length:5},(_,i)=>{
+  const q=i/2-1,w=1-q*q;
+  return [q*.40,roof+.036*w,s1-.044-.035*w];
+ });
+ line(brow,.010,light,1.58);
+ // One reclining seat facing the nose, no controls or steering column.
+ const seat=[.36,.31,.26],deck=[.12,.18,.20];
+ quad([-.25,.255,-.22],[.25,.255,-.22],[.27,.32,.28],[-.27,.32,.28],seat,13);
+ quad([-.27,.32,.28],[.27,.32,.28],[.24,.60,.47],[-.24,.60,.47],seat,13);
+ quad([-.25,.34,.34],[.25,.34,.34],[.22,.60,.49],[-.22,.60,.49],deck,9);
+ quad([-.50,.245,-.51],[.50,.245,-.51],[.50,.239,.61],[-.50,.239,.61],deck,9);
  // Tiny taxi roof marker flush with the spine, distinct from the rear lights.
  const r=roof+.044,z=s1+.18;
  quad([.15,r,z+.045],[.15,r,z-.045],[-.15,r,z-.045],[-.15,r,z+.045],light,1.67);
@@ -651,7 +681,7 @@ export function drawFlightPod({tri},v){
  const model=v.id==='aero-1'?0:v.id==='aero-2'?1:2;
  const {faces,roof}=taxiMeshes[model]??=makeTaxiShell(taxiDesigns[model]);
  const c=Math.cos(v.yaw),s=Math.sin(v.yaw),open=Number.isFinite(v.dock?.open)?clamp01(v.dock.open):0;
- const angle=open*1.12,ca=Math.cos(angle),sa=Math.sin(angle);
+ const angle=open*1.39,ca=Math.cos(angle),sa=Math.sin(angle);
  function transform([x,y,z],wing,vector){
   if(wing&&open){
    const px=vector?0:wing*.4,py=vector?0:roof,dx=x-px,dy=y-py;
