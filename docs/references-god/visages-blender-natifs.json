@@ -1,0 +1,72 @@
+{
+  "ines": {
+    "head": "BillW07",
+    "wardrobe": "Topa07",
+    "sourceHeadStart": 3636,
+    "triangles": 4194,
+    "headTriangles": 258,
+    "hairTriangles": 300,
+    "height": 1.8456679582595825,
+    "packedBytes": 80009
+  },
+  "maya": {
+    "head": "BillW05",
+    "wardrobe": "Grian06",
+    "sourceHeadStart": 3422,
+    "triangles": 4130,
+    "headTriangles": 314,
+    "hairTriangles": 394,
+    "height": 1.856128215789795,
+    "packedBytes": 76668
+  },
+  "cora": {
+    "head": "BillW03",
+    "wardrobe": "Topa04",
+    "sourceHeadStart": 4262,
+    "triangles": 5196,
+    "headTriangles": 310,
+    "hairTriangles": 624,
+    "height": 1.8188021183013916,
+    "packedBytes": 99366
+  },
+  "tess": {
+    "head": "BillW09",
+    "wardrobe": "Grian09",
+    "sourceHeadStart": 3776,
+    "triangles": 4276,
+    "headTriangles": 260,
+    "hairTriangles": 240,
+    "height": 1.8561877012252808,
+    "packedBytes": 81737
+  },
+  "nami": {
+    "head": "BillW02",
+    "wardrobe": "Grian04",
+    "sourceHeadStart": 4672,
+    "triangles": 5400,
+    "headTriangles": 266,
+    "hairTriangles": 462,
+    "height": 1.8222002983093262,
+    "packedBytes": 103471
+  },
+  "uma": {
+    "head": "BillW10",
+    "wardrobe": "Survival05",
+    "sourceHeadStart": 3316,
+    "triangles": 3892,
+    "headTriangles": 272,
+    "hairTriangles": 304,
+    "height": 1.892905831336975,
+    "packedBytes": 73256
+  },
+  "hana": {
+    "head": "BillW04",
+    "wardrobe": "MilitaryA04",
+    "sourceHeadStart": 5744,
+    "triangles": 6354,
+    "headTriangles": 280,
+    "hairTriangles": 330,
+    "height": 1.8205485343933105,
+    "packedBytes": 119384
+  }
+}

@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chapterInfo,closeNeighbourScene} from '../public/close-neighbour-scenes.js';
+import {createNeighbourLife,validSocialLog} from '../public/neighbour-life.js';
+const actor=(id,personality)=>({id,name:id,personality,energy:85,hunger:14,toilet:6,x:id==='tao'?3:4,z:5,plan:{place:'cafe',kind:'leisure',key:'coffee'}});
+const a=actor('hana','patiente et réservée'),b=actor('tao','direct et franc');
+const opts={place:'cafe',minute:1000,relation:{friendship:62}};
+test('needs proximity, non-work time and sufficient relationship; longer only for close bonds',()=>{
+ assert.equal(closeNeighbourScene(a,b,{...opts,relation:{friendship:15}}),null);
+ assert.equal(closeNeighbourScene(a,{...b,walking:true},opts),null);
+ assert.equal(closeNeighbourScene(a,b,{...opts,respect:n=>n.id!==b.id}),null);
+ assert.equal(closeNeighbourScene(a,b,{...opts,relation:{friendship:43}}).lines.length,6);
+ const deep=closeNeighbourScene(a,b,opts);
+ assert.equal(deep.lines.length,8);assert.equal(closeNeighbourScene(a,b,{...opts,relation:{friendship:77}}).lines.length,10);assert.equal(deep.thoughts.length,8);
+ assert.ok(deep.thoughts.every((s,i)=>s!==deep.lines[i].text));
+ assert.notEqual(closeNeighbourScene({...a,personality:'directe et franche'},b,opts).thoughts[0]+'|'+closeNeighbourScene({...a,personality:'directe et franche'},b,opts).thoughts[1],deep.thoughts[0]+'|'+deep.thoughts[1]);
+});
+test('a second chapter picks up the specific shared subject, never an interrupted talk',()=>{
+ const scene=closeNeighbourScene(a,b,opts),base={beat:scene.beat,minute:1000,lines:scene.lines.map(l=>[l.speakerId,l.text])};
+ const genuine=closeNeighbourScene(a,b,{...opts,minute:1310,history:[{...base,outcome:'complete'}]});
+ assert.equal(chapterInfo(genuine.beat).part,2);
+ assert.equal(chapterInfo(genuine.beat).id,chapterInfo(scene.beat).id);
+ assert.equal(genuine.lines[0].speakerId,scene.lines[0].speakerId);
+ const interrupted=closeNeighbourScene(a,b,{...opts,minute:1310,history:[{...base,outcome:'interrupted'}]});
+ assert.equal(chapterInfo(interrupted.beat).part,1);
+ const later=closeNeighbourScene(a,b,{...opts,minute:1510,history:[{...base,outcome:'complete'},{beat:genuine.beat,minute:1310,outcome:'complete'}]});
+ assert.notEqual(chapterInfo(later.beat).id,chapterInfo(scene.beat).id);
+});
+test('actual indoor conversation closes, saves, and resumes the same chapter after reload',()=>{
+ const residents=[a,b],social={relation:()=>opts.relation,completed(){},priority:()=>0,started(){}};
+ const locate=()=>({type:'venue',venueId:'cafe',buildingId:'fixture'});
+ let s=createNeighbourLife({residents,social,thoughtFor:()=>'',allowClose:()=>true});
+ for(let t=0;t<=44;t+=.5)s.advance({time:t,minute:1000+t/60,locate});
+ const first=s.archive().rows.find(x=>x.beat&&x.outcome==='complete');assert.ok(first);
+ assert.ok(validSocialLog(first,id=>residents.some(n=>n.id===id)));
+ s=createNeighbourLife({residents,saved:s.snapshot(),social,thoughtFor:()=>'',allowClose:()=>true});
+ for(let t=0;t<=45;t+=.5)s.advance({time:t,minute:1310+t/60,locate});
+ const second=s.archive().rows.find(x=>chapterInfo(x.beat)?.part===2&&x.outcome==='complete');assert.ok(second);
+ assert.equal(chapterInfo(first.beat).id,chapterInfo(second.beat).id);
+});

@@ -1,0 +1,65 @@
+// Civic mandate, beneficiary and evidence required. These entries describe
+// what each resident contributes, not outputs the game has already observed.
+const role=(sector,label,recipient,proof,signal)=>Object.freeze({sector,label,recipient,proof,...(signal?{signal}:{})});
+export const RESIDENT_CIVIC_CONTRIBUTIONS=Object.freeze({
+ nova:role('Cadre de vie','Conçoit des lieux où les souvenirs du quartier peuvent être transmis.','Les familles et les visiteurs','Un plan accessible est déposé et une personne le consulte.'),
+ iris:role('Alimentation','Cultive des plantes comestibles et entretient les cultures des toits.','Les jardiniers et l’épicerie','Un lot mûr est récolté puis reçu par un comptoir qui l’inscrit à son stock.'),
+ orion:role('Mobilité','Assure les trajets nocturnes entre les tours et la gare.','Les voyageurs du soir','Un départ et une arrivée sont constatés sur la même liaison.'),
+ elio:role('Culture','Compose des pièces inspirées des sons d’Aurora pour des rencontres publiques.','La Maison des possibles et ses visiteurs','Une pièce enregistrée est écoutée ou jouée lors d’une rencontre.'),
+ sora:role('Vie de quartier','Relie des objets égarés à des signalements documentés.','Les personnes qui ont perdu un objet','Un objet identifié est remis contre une preuve de description ou de propriété.'),
+ tao:role('Alimentation','Transforme les récoltes locales et les surplus en repas.','Les clients du café et de la cantine','Un reçu confirme une portion servie par Tao. La provenance des ingrédients demande un registre séparé.','meal-counter'),
+ lyra:role('Savoir','Produit des observations du ciel utilisables par les guides et les classes.','Ilan et les élèves','Un relevé daté est sauvegardé et sert de support à une observation.'),
+ kael:role('Technique','Répare des robots au lieu d’en commander d’autres.','Les équipes de la Fabrique partagée','Un défaut est identifié et un essai après réparation redémarre le robot.'),
+ ada:role('Savoir','Conserve les traces et les témoignages liés à l’ancienne gare.','La gare et les Archives des voix','Une notice cite une source identifiable, puis est consultée depuis les archives.'),
+ miko:role('Mobilité','Livre des commissions et des colis d’un quartier à l’autre.','Les habitants et les commerces','La prise et la remise du même colis sont confirmées par deux lieux distincts.'),
+ sol:role('Culture','Réalise des fresques qui donnent des repères visuels aux quartiers.','Les visiteurs de la galerie et de la place','Une image finie est installée dans la bonne scène et devient visible.'),
+ vega:role('Vie de quartier','Repère les obstacles qui empêchent les habitants d’utiliser la place.','Les visiteurs avec des besoins variés','Un point bloquant signalé est corrigé puis vérifié lors d’un passage.'),
+ nami:role('Eau et climat','Mesure la réserve d’eau et aide à décider où la distribuer.','La serre et les équipes d’entretien','Un relevé cohérent déclenche une distribution inscrite au registre.'),
+ leon:role('Technique','Entretient les horloges et les repères horaires du quartier.','La gare et les habitants','Un mécanisme remis en service donne l’heure vérifiée sur deux relevés.'),
+ zara:role('Commerce et réemploi','Conçoit des vêtements lumineux dont les pièces peuvent être réparées.','Le Vestiaire des secondes vies','Une pièce usée est remplacée, puis le vêtement est testé et remis au vestiaire.'),
+ remy:role('Savoir','Rend les récits et pistes d’exploration faciles à retrouver.','Les lecteurs de la Mnémothèque','Un lecteur retrouve le récit voulu grâce à une notice de recherche.'),
+ yuna:role('Eau et climat','Règle les installations sonores du jardin en ménageant ses animaux.','Le jardin et les promeneurs','Le pupitre confirme un essai à l’horaire choisi sans dépasser le niveau retenu.'),
+ axel:role('Mobilité','Vérifie et entretient les rails utilisés par les navettes.','Orion et les voyageurs','Un contrôle avant et après intervention confirme la baisse des vibrations.'),
+ lila:role('Culture','Recueille et raconte des histoires de plusieurs générations.','Les familles et les visiteurs de la place','Une lecture est tenue et le récit est conservé avec l’accord de sa source.'),
+ noor:role('Cadre de vie','Aménage des coins calmes et agréables, sans éclairage agressif.','Les habitants qui cherchent une pause','Un espace installé permet à une personne de s’asseoir et d’en repartir librement.'),
+ finn:role('Alimentation','Préserve des graines qui permettent de renouveler les cultures.','Iris et les jardiniers','Une variété est consignée, semée puis reprise dans un bac identifié.'),
+ ines:role('Vie de quartier','Aide les voisins à résoudre des problèmes d’usage des lieux communs.','Les personnes concernées par un désaccord','Deux points de vue sont notés et une mesure convenue fait l’objet d’un suivi.'),
+ rio:role('Mobilité','Teste des parcours de déplacement simples pour les débutants.','Les usagers des terrasses et des passerelles','Une autre personne parcourt le tracé et identifie ses passages difficiles.'),
+ maya:role('Commerce et réemploi','Transforme des composants récupérés en matériel réutilisable.','La Fabrique partagée et les réparateurs','Des composants triés entrent dans un montage dont le fonctionnement est vérifié.'),
+ oscar:role('Alimentation','Sert des boissons abordables et surveille les coûts du café.','Les clients aux budgets différents','Un prix lisible, un stock débité et une boisson remise correspondent au même achat.'),
+ selene:role('Savoir','Assemble les observations de plusieurs personnes en carte du ciel.','Les visiteurs de l’Observatoire','Une carte consultable distingue les observations de leurs interprétations.'),
+ amir:role('Cadre de vie','Fabrique des bancs réparables pour agrandir les espaces de repos.','Les promeneurs et les équipes d’entretien','Un siège installé est utilisé et une pièce reste remplaçable.'),
+ tess:role('Mobilité','Cartographie les chemins abrités lors des rafales.','Miko et les habitants à pied','Un itinéraire signalé est comparé à une mesure du vent et parcouru sans blocage.'),
+ hugo:role('Culture','Prépare et anime des projections accessibles aux voisins.','Le public du Cinéma des lucarnes','L’image apparaît sur l’écran prévu et une séance accueille un spectateur.'),
+ anouk:role('Eau et climat','Fabrique des pots qui gardent l’eau utile aux plantes.','Iris et la serre','Deux bacs comparables sont suivis; le nouveau pot réduit le besoin d’arrosage.'),
+ enzo:role('Technique','Règle des enseignes lisibles avec une consommation réduite.','Les commerces et les visiteurs','Une enseigne reste lisible depuis la rue avec un réglage moins énergivore.'),
+ hana:role('Eau et climat','Relie les habitats des insectes nécessaires aux cultures urbaines.','Les jardiniers et les cultures des toits','Un refuge est posé et les visites d’insectes sont observées sans les déranger.'),
+ lucas:role('Savoir','Préserve des enregistrements avec l’accord de leurs auteurs.','Les habitants et les Archives des voix','Une voix consentie est déposée et retrouvable depuis un support autorisé.'),
+ jade:role('Formation','Enseigne les mesures de passage et les met en pratique sur les terrasses.','Les élèves et les usagers des passerelles','Une personne réussit seule un exercice ou un passage corrigé est testé.','teaching'),
+ pavel:role('Formation','Transmet les échecs lumineux et les rend accessibles à plusieurs âges.','Les débutants de la place','Un débutant termine une partie d’apprentissage et sait expliquer un coup.'),
+ aisha:role('Commerce et réemploi','Propose des parfums à sentir au comptoir, avec des ingrédients identifiables.','Les clients du Marché circulaire','Un parfum vérifié est présenté et toute vente correspond à une remise réelle.'),
+ nils:role('Eau et climat','Publie des alertes météo utiles aux déplacements et aux événements.','Orion, Alba et les promeneurs','Un bulletin relié aux mesures est consultable et une activité s’adapte.'),
+ romy:role('Culture','Organise des chorégraphies qui laissent les oiseaux tranquilles.','Le public de la place et les jardiniers','Une répétition vérifie un volume et un trajet hors des zones sensibles.'),
+ kian:role('Mobilité','Conçoit des taxis volants dont une autre équipe pourra reprendre l’entretien.','Le terminus aérien et les voyageurs','Le prototype identifié passe ses contrôles à la Fabrique; le terminus observe un vrai trajet d’essai de ce taxi.'),
+ lou:role('Mobilité','Documente les accès et trajets sans envoyer les gens dans des zones fermées.','La gare et les équipes d’accès','Un relevé précise les accès autorisés, vérifiés sur le terrain.'),
+ sacha:role('Culture','Restaure des œuvres numériques qui ne peuvent plus être lues.','La Galerie des reflets et ses visiteurs','L’original est conservé; la copie restaurée s’ouvre sur le support prévu.'),
+ emma:role('Cadre de vie','Tisse des protections souples pour créer de l’ombre sur la place.','Les visiteurs de la place','Un auvent posé crée un coin d’ombre sans bloquer un accès.'),
+ diego:role('Culture','Documente les changements visibles d’Aurora par la photographie.','Les archives et les habitants','Une série datée est déposée et les images sont consultables.'),
+ alba:role('Vie de quartier','Coordonne des événements ouverts aux habitants de différents horaires.','Les voisins et les bénévoles','Une invitation, des préparatifs et des présences sont constatés séparément.'),
+ theo:role('Technique','Assemble des ordinateurs et conçoit des jeux de quartier.','La Fabrique partagée et les joueurs','Un ordinateur assemblé démarre, ou un prototype installé se joue sur sa borne.','computer'),
+ freya:role('Formation','Apprend aux habitants à lire les anciens relevés de climat.','Les élèves et les Archives des voix','Une personne compare seule deux relevés et trouve la bonne conclusion.','teaching'),
+ malik:role('Technique','Entretient les supports d’antennes qui relaient les communications.','Les points d’information de la ville','Un support réparé est testé et un signal atteint le point de contrôle.'),
+ cora:role('Commerce et réemploi','Répare des vêtements de déplacement et les remet en circulation.','Le vestiaire et les voyageurs','Un vêtement réparé est rendu à son propriétaire ou inscrit en stock.'),
+ ilan:role('Formation','Guide les habitants qui veulent apprendre à observer le ciel.','Les familles et les visiteurs de l’Observatoire','Une visite a lieu et une personne y reconnaît un repère céleste.'),
+ uma:role('Formation','Apprend à diagnostiquer et à choisir des machines réparables.','Les élèves et les équipes de fabrication','Une personne isole seule la bonne pièce sur un exercice distinct.','teaching')
+});
+
+// Coverage still requiring dedicated evidence or a distinct service rather
+// than assigning new qualifications to a resident from their title alone.
+export const CIVIC_ROLE_GAPS=Object.freeze([
+ Object.freeze({sector:'Santé',label:'Médecin et soins cliniques',status:'non-couvert',note:'L’hôpital a un accueil d’orientation assuré par Miko et Lila. Cet accueil n’est pas un service de soins. Prévoir un rôle qualifié et une relève avant d’afficher la disponibilité clinique.'}),
+ Object.freeze({sector:'Mobilité',label:'Taxis et relève de conduite',status:'partiel',note:'La régie répartit les trajets aériens automatiquement; Orion et Axel assurent le balisage et l’entretien. Un reçu de trajet ne prouve pas qu’un personnage a conduit un taxi.'}),
+ Object.freeze({sector:'Alimentation',label:'Du jardin au menu de la cantine',status:'partiel',note:'Les récoltes, les stocks de comptoir et les portions servies ont des journaux distincts. Relier un lot à un ingrédient précis avant d’afficher un repas fait avec cette récolte.'}),
+ Object.freeze({sector:'Technique',label:'Création d’un nouveau jeu sur une borne',status:'partiel',note:'Les montages d’ordinateur et les jeux prévus existent. Un éditeur ne peut annoncer un nouveau jeu comme livré qu’après un test jouable.'}),
+ Object.freeze({sector:'Commerce et réemploi',label:'Réseau de boutiques et relève',status:'partiel',note:'Des achats et des livraisons ont des reçus. Vérifier les stocks et les comptoirs dotés d’une relève avant d’annoncer toute la chaîne disponible.'})
+]);

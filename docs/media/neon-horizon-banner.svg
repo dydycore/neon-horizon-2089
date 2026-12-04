@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="480" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
+  <title id="title">Neon Horizon 2089</title>
+  <desc id="desc">An editorial banner with a dark city skyline, teal technical lines, and an amber orbital shape. Concept art, not a game screenshot.</desc>
+  <defs>
+    <linearGradient id="sky" x2="100%" y2="100%"><stop stop-color="#070d13"/><stop offset="1" stop-color="#102732"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#196d73" stop-opacity=".44"/><stop offset="1" stop-color="#0d202b" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#3c6973" stroke-opacity=".24"/></pattern>
+  </defs>
+  <rect width="1440" height="480" fill="url(#sky)"/>
+  <ellipse cx="1080" cy="218" rx="410" ry="246" fill="url(#light)"/>
+  <path d="M760 0h680v480H760Z" fill="url(#grid)"/>
+  <g fill="none" stroke="#69dfd5"><circle cx="1095" cy="224" r="150" opacity=".30"/><circle cx="1095" cy="224" r="116" opacity=".46"/><circle cx="1095" cy="224" r="174" stroke-dasharray="2 10" opacity=".58"/><path d="M1095 57v33m0 268v38M928 224h32m268 0h35" opacity=".66"/></g>
+  <g stroke="#f7a862" fill="none"><path d="m1095 110 100 173H995Z" stroke-width="2"/><path d="m1095 338 100-173H995Z" stroke-width="2" opacity=".75"/><ellipse cx="1095" cy="224" rx="151" ry="56" transform="rotate(-29 1095 224)" opacity=".64"/><circle cx="1195" cy="283" r="5" fill="#f7a862"/><circle cx="995" cy="165" r="4" fill="#f7a862"/></g>
+  <path d="M0 437h675v-22h58v-59h38v-42h34v68h35v-48h50v-47h43v64h43v49h43v-28h38v-30h42v42h42v-31h32v-45h44v-50h32v75h48v-41h38v102h36v-67h33v-36h36v134H0Z" fill="#081219" stroke="#24434d"/>
+  <path d="M38 403H700m63-30h29m58-8h22m37-53h10m262 41h31m49 1h28m28 31h14" stroke="#61e5d8" opacity=".70"/>
+  <path d="M50 49h47M50 49v33m1293-33h47m0 0v33M50 430v-20m1340 20v-20" stroke="#6f9aa2"/>
+  <text x="81" y="109" fill="#84e2d6" font-family="monospace" font-size="20" letter-spacing="8">DMTEAM / SIMULATION PROJECT</text>
+  <text x="77" y="230" fill="#edf6f7" font-family="Arial,sans-serif" font-weight="700" font-size="88" letter-spacing="-4">NÉON HORIZON</text>
+  <text x="79" y="313" fill="#f7a862" font-family="Arial,sans-serif" font-weight="700" font-size="68" letter-spacing="9">2089</text>
+  <text x="83" y="366" fill="#b9cdd2" font-family="Arial,sans-serif" font-size="25" letter-spacing="2">A first-person simulation of a living city</text>
+  <text x="1360" y="452" text-anchor="end" fill="#a4b9bf" font-family="monospace" font-size="13" letter-spacing="3">CONCEPT GRAPHIC</text>
+</svg>

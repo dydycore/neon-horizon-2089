@@ -1,0 +1,898 @@
+{
+ "version": 1,
+ "schema": "NHBR14-components-v1",
+ "models": {
+  "Bergs04": {
+   "components": {
+    "head": {
+     "id": "bergs04-head",
+     "file": "bergs04-head.bin.gz",
+     "original": "/Game/CR/LQ/Modular_001_Bergs04/Mesh/SKM_Bergs04_Head_2",
+     "sourceFbxSha256": "40edeec3ec9553f0d5298ca64a0fd0b200f0559c4a9475cf02128f9b992ea5c3",
+     "materialSlots": [
+      "1_10",
+      "5",
+      "7",
+      "8",
+      "4"
+     ],
+     "triangles": 270,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "6b7c0491e85c36a92a5257aaf10f13abb3ce4319c26fb8ead86267bae327b565",
+     "bytes": 4663,
+     "bounds": [
+      [
+       -0.11351,
+       -0.14726,
+       1.49374
+      ],
+      [
+       0.11351,
+       0.09829,
+       1.8102
+      ]
+     ]
+    },
+    "hair": {
+     "id": "bergs04-hair",
+     "file": "bergs04-hair.bin.gz",
+     "original": "/Game/CR/LQ/Modular_001_Bergs04/Mesh/SKM_Bergs04_Hair_1",
+     "sourceFbxSha256": "c043fe07fca4eedc049b791b977efa91e1c8811ea2c182502f9e2929ba714e3e",
+     "materialSlots": [
+      "5_4"
+     ],
+     "triangles": 534,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "018dfb1a09321551115a5665c4f96cc5540e5fcd39d3737cca1d07c5b9f0c663",
+     "bytes": 8895,
+     "bounds": [
+      [
+       -0.1595,
+       -0.14256,
+       1.52466
+      ],
+      [
+       0.1595,
+       0.18585,
+       1.83974
+      ]
+     ]
+    },
+    "top": {
+     "id": "bergs04-top",
+     "file": "bergs04-top.bin.gz",
+     "original": "/Game/CR/LQ/Modular_001_Bergs04/Mesh/SKM_Bergs04_Chest_1",
+     "sourceFbxSha256": "be432847e4c509402038572665a07de8c6c262c22e93b5ba52ccad8fd6898bfe",
+     "materialSlots": [
+      "1_4",
+      "2_4"
+     ],
+     "triangles": 390,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "5d3e7ba583b7a744937c9450009569094dc4ebf5bea6911cd4f164d8cfa32b09",
+     "bytes": 7629,
+     "bounds": [
+      [
+       -0.40174,
+       -0.15421,
+       1.04903
+      ],
+      [
+       0.40174,
+       0.10685,
+       1.52968
+      ]
+     ]
+    },
+    "hand": {
+     "id": "bergs04-hand",
+     "file": "bergs04-hand.bin.gz",
+     "original": "/Game/CR/LQ/Modular_001_Bergs04/Mesh/SKM_Bergs04_Hand_1",
+     "sourceFbxSha256": "a102f41e9fd23eae0301913ebf0717fa0a869717ec914eb6955d3e0034561b60",
+     "materialSlots": [
+      "1_8"
+     ],
+     "triangles": 540,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "0381bf6fe9d2553c74565cf57b47cdd5c6635cfd120485c4c9488e4a38bb89a2",
+     "bytes": 9858,
+     "bounds": [
+      [
+       -0.51799,
+       -0.25342,
+       0.89745
+      ],
+      [
+       0.51799,
+       -0.01982,
+       1.16558
+      ]
+     ]
+    },
+    "trousers": {
+     "id": "bergs04-trousers",
+     "file": "bergs04-trousers.bin.gz",
+     "original": "/Game/CR/LQ/Modular_001_Bergs04/Mesh/SKM_Bergs04_Leg_1",
+     "sourceFbxSha256": "3801dd5fc4318604fae59df5db80f858e9ae35585fbf3e532dc362ec6f92687e",
+     "materialSlots": [
+      "1_2",
+      "2_2"
+     ],
+     "triangles": 224,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "7b6cba614d53d672e12c3bd3fefce3c4e3d9b70e8790f29a1991a87a26bdbe12",
+     "bytes": 4576,
+     "bounds": [
+      [
+       -0.154,
+       -0.10698,
+       0.34517
+      ],
+      [
+       0.154,
+       0.11076,
+       1.10114
+      ]
+     ]
+    },
+    "shoe": {
+     "id": "bergs04-shoe",
+     "file": "bergs04-shoe.bin.gz",
+     "original": "/Game/CR/LQ/Modular_001_Bergs04/Mesh/SKM_Bergs04_Foot_1",
+     "sourceFbxSha256": "74d5fb6938c5522df7e34efc931243b4063c5f987ae81b153d4396b3623a75d8",
+     "materialSlots": [
+      "1_7"
+     ],
+     "triangles": 152,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "4e0d5328ce27ad18be56b9d3d2514f5512dad64ff0ae0860d7f4ee4ffe0c9eaa",
+     "bytes": 2944,
+     "bounds": [
+      [
+       -0.21119,
+       -0.20985,
+       -0.00141
+      ],
+      [
+       0.21119,
+       0.04302,
+       0.34856
+      ]
+     ]
+    }
+   },
+   "designSourceGender": "woman",
+   "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89"
+  },
+  "Bergs06": {
+   "components": {
+    "head": {
+     "id": "bergs06-head",
+     "file": "bergs06-head.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_001_Bergs06/Mesh/SKM_Bergs06_Head_2",
+     "sourceFbxSha256": "602774f218e4c1fdcb16ace2db2863f9b9cd36bdaed6bd41d0c271a2560b1fca",
+     "materialSlots": [
+      "1",
+      "5",
+      "4",
+      "10"
+     ],
+     "triangles": 254,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "43e29a9287f71dcc0540bc4e4f353d9f1eae83fcd5005ef0a58abb0a00ad0eeb",
+     "bytes": 4427,
+     "bounds": [
+      [
+       -0.11351,
+       -0.14726,
+       1.49374
+      ],
+      [
+       0.11351,
+       0.09829,
+       1.8102
+      ]
+     ]
+    },
+    "hair": {
+     "id": "bergs06-hair",
+     "file": "bergs06-hair.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_001_Bergs06/Mesh/SKM_Bergs06_Hair_1",
+     "sourceFbxSha256": "a4f97712541c9809b71ddd74eaac609faeb20064ec593ad2c45168fc104cad3a",
+     "materialSlots": [
+      "5_4"
+     ],
+     "triangles": 708,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "a5eebef94b793518092f4f219178da1fa8a809bf51aa78bff7068bce6f71c0ad",
+     "bytes": 11703,
+     "bounds": [
+      [
+       -0.13932,
+       -0.1479,
+       1.50732
+      ],
+      [
+       0.15238,
+       0.17945,
+       1.84345
+      ]
+     ]
+    },
+    "top": {
+     "id": "bergs06-top",
+     "file": "bergs06-top.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_001_Bergs06/Mesh/SKM_Bergs06_Chest_1",
+     "sourceFbxSha256": "6b24dac58dc936a386629fdaf2b69859b5f488036a6f3c4185116ee23d6ed063",
+     "materialSlots": [
+      "1_4",
+      "2_4"
+     ],
+     "triangles": 623,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "1a956e4664e03770857f7662a0e62624d9cb498bb933f9d751ae5eaa460611a8",
+     "bytes": 11779,
+     "bounds": [
+      [
+       -0.40174,
+       -0.15421,
+       1.04903
+      ],
+      [
+       0.40174,
+       0.10685,
+       1.52968
+      ]
+     ]
+    },
+    "hand": {
+     "id": "bergs06-hand",
+     "file": "bergs06-hand.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_001_Bergs06/Mesh/SKM_Bergs06_Hand_1",
+     "sourceFbxSha256": "e780eb9dceec645c29a39b87b3c9f963fd1e6e8323b88e4bd60c52b2f627103a",
+     "materialSlots": [
+      "1_7",
+      "7_3"
+     ],
+     "triangles": 708,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "c7b0e45816a26095137fad765e1a2834baccca6ee43951f73e084fc78ba1d5bc",
+     "bytes": 12871,
+     "bounds": [
+      [
+       -0.51799,
+       -0.25342,
+       0.89745
+      ],
+      [
+       0.51799,
+       -0.01326,
+       1.17167
+      ]
+     ]
+    },
+    "trousers": {
+     "id": "bergs06-trousers",
+     "file": "bergs06-trousers.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_001_Bergs06/Mesh/SKM_Bergs06_Leg_1",
+     "sourceFbxSha256": "1814e2a16c9a1acc46e21a750d010b2dfec0a009f53f534dd6cd1800d12f94eb",
+     "materialSlots": [
+      "1_2",
+      "2_2"
+     ],
+     "triangles": 378,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "e909f7fd6774b4822d24b63df5a5313843d62c220fd03c3cf45d3dee59fb9d22",
+     "bytes": 7603,
+     "bounds": [
+      [
+       -0.16295,
+       -0.11705,
+       0.34517
+      ],
+      [
+       0.16295,
+       0.11453,
+       1.09937
+      ]
+     ]
+    },
+    "shoe": {
+     "id": "bergs06-shoe",
+     "file": "bergs06-shoe.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_001_Bergs06/Mesh/SKM_Bergs06_Foot_1",
+     "sourceFbxSha256": "7e6ae361a76229e39bdcff6a1584e6808aea52e066c51fc7a3503bfa2121a477",
+     "materialSlots": [
+      "1_6",
+      "6_3",
+      "8_3"
+     ],
+     "triangles": 724,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "bd468279f291c7b524e0c94551c94bb7c11c4489a48cfb8f4bb99a6c84e6781d",
+     "bytes": 12884,
+     "bounds": [
+      [
+       -0.2256,
+       -0.22127,
+       0.0002
+      ],
+      [
+       0.2256,
+       0.07357,
+       0.35597
+      ]
+     ]
+    }
+   },
+   "designSourceGender": "woman",
+   "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89"
+  },
+  "Bill01": {
+   "components": {
+    "head": {
+     "id": "bill01-head",
+     "file": "bill01-head.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill01_Head_3",
+     "sourceFbxSha256": "ba6807b5f857955a223e210b2d6e98ba21ac682bf939986dfaacd4809ed614d3",
+     "materialSlots": [
+      "1_10",
+      "6",
+      "8"
+     ],
+     "triangles": 260,
+     "bindQuantizationMaxMeters": 0.0001221,
+     "runtimeSha256": "51923c8be0d442838861371c690f6e1db58a1615b4532b8a47d6f6c13b1d3b39",
+     "bytes": 4636,
+     "bounds": [
+      [
+       -0.11351,
+       -0.1494,
+       1.49374
+      ],
+      [
+       0.11351,
+       0.09829,
+       1.8102
+      ]
+     ]
+    },
+    "hair": {
+     "id": "bill01-hair",
+     "file": "bill01-hair.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill01_Hair_1",
+     "sourceFbxSha256": "6bf107777eed1b09172a1c60830b162eae05e4028f8aea5bd9403ff15a541d5d",
+     "materialSlots": [
+      "6_4"
+     ],
+     "triangles": 436,
+     "bindQuantizationMaxMeters": 0.0001221,
+     "runtimeSha256": "3add8f78bf79305250a58ab264271ccb957c73fac2eb78c37bc78b8198750ce9",
+     "bytes": 8032,
+     "bounds": [
+      [
+       -0.13758,
+       -0.18205,
+       1.53145
+      ],
+      [
+       0.14592,
+       0.15118,
+       1.8503
+      ]
+     ]
+    },
+    "top": {
+     "id": "bill01-top",
+     "file": "bill01-top.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill01_Chest_1",
+     "sourceFbxSha256": "f192561adf4a54b6d69f4c3e568df09ed2d5cde8570a7fed78287dafbb83e98d",
+     "materialSlots": [
+      "1_4"
+     ],
+     "triangles": 837,
+     "bindQuantizationMaxMeters": 0.0001221,
+     "runtimeSha256": "2a8bc98d57c8bc4cd1541031138614f61aa2351f8e45cccdd5bf274167a1c923",
+     "bytes": 17764,
+     "bounds": [
+      [
+       -0.42766,
+       -0.16732,
+       1.04013
+      ],
+      [
+       0.42766,
+       0.16758,
+       1.63367
+      ]
+     ]
+    },
+    "hand": {
+     "id": "bill01-hand",
+     "file": "bill01-hand.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill01_Hand_1",
+     "sourceFbxSha256": "2a40c07ed58f0692b8be73a173900deb79371710207ecdac18f5c803529f03c1",
+     "materialSlots": [
+      "1_7"
+     ],
+     "triangles": 564,
+     "bindQuantizationMaxMeters": 0.0001221,
+     "runtimeSha256": "7df42ec335772fc95512e5e0e467969d140419e18446e4114149c47ffdc47761",
+     "bytes": 10233,
+     "bounds": [
+      [
+       -0.52045,
+       -0.25701,
+       0.89755
+      ],
+      [
+       0.52045,
+       0.00066,
+       1.17919
+      ]
+     ]
+    },
+    "trousers": {
+     "id": "bill01-trousers",
+     "file": "bill01-trousers.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill01_Leg_1",
+     "sourceFbxSha256": "e4f39222e8bc9727af7e5f055d31cbf055784619726a14528d993090ed6e6cf5",
+     "materialSlots": [
+      "1_2",
+      "2_2"
+     ],
+     "triangles": 656,
+     "bindQuantizationMaxMeters": 0.0001221,
+     "runtimeSha256": "83cb21e3b22baaba82c327d31d4f9e805a90757c7ed49c99a82769d45921c685",
+     "bytes": 12902,
+     "bounds": [
+      [
+       -0.21863,
+       -0.1562,
+       0.22379
+      ],
+      [
+       0.21709,
+       0.16889,
+       1.10976
+      ]
+     ]
+    },
+    "shoe": {
+     "id": "bill01-shoe",
+     "file": "bill01-shoe.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill01_Foot_1",
+     "sourceFbxSha256": "7e4087aa3c1ad08e662a3b84383006ddbbe3b2d384880e75f8ff38d43db0ab7f",
+     "materialSlots": [
+      "1_6"
+     ],
+     "triangles": 374,
+     "bindQuantizationMaxMeters": 0.0001221,
+     "runtimeSha256": "78ecc890ef98f4cd542d1659e7b9c5bb2e47f69c1c4dcc2f0e5d66746681ea24",
+     "bytes": 6747,
+     "bounds": [
+      [
+       -0.25653,
+       -0.2531,
+       0.0016
+      ],
+      [
+       0.25653,
+       0.08156,
+       0.35961
+      ]
+     ]
+    }
+   },
+   "designSourceGender": "man",
+   "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89"
+  },
+  "Bill02": {
+   "components": {
+    "head": {
+     "id": "bill02-head",
+     "file": "bill02-head.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill02_Head_3",
+     "sourceFbxSha256": "eb5444be210972f3be271629645a92fd72b136181737916e22ae9712d8f06a6d",
+     "materialSlots": [
+      "1_10",
+      "2"
+     ],
+     "triangles": 464,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "8e9fae0d8452dd65c6df2b9e5fa08e98680abb9ad5f13ab7f94722da6fbf5f37",
+     "bytes": 7237,
+     "bounds": [
+      [
+       -0.11351,
+       -0.16961,
+       1.49374
+      ],
+      [
+       0.11351,
+       0.13017,
+       1.84595
+      ]
+     ]
+    },
+    "hair": {
+     "id": "bill02-hair",
+     "file": "bill02-hair.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill02_Hair_1",
+     "sourceFbxSha256": "dbaab3c36155f2a2b886bdfe8264c72225729b28af6f0bc944729a7513614470",
+     "materialSlots": [
+      "2_3"
+     ],
+     "triangles": 214,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "fb893cd14a34cc8165e8a4775907f8327c6094c1b1b3b414a4b2b85f8cf4b5e3",
+     "bytes": 3856,
+     "bounds": [
+      [
+       -0.11297,
+       -0.16961,
+       1.59694
+      ],
+      [
+       0.11297,
+       0.13017,
+       1.84595
+      ]
+     ]
+    },
+    "top": {
+     "id": "bill02-top",
+     "file": "bill02-top.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill02_Chest_1",
+     "sourceFbxSha256": "b04ab06ed0ce13969df8bf470a8d094bb33f113f10410cab8f749352f55e50fd",
+     "materialSlots": [
+      "1_4"
+     ],
+     "triangles": 735,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "9d16b50a0c2b34d73327435aa0d63b521c02b9fbc10220dd521ddc0f674f57fd",
+     "bytes": 15485,
+     "bounds": [
+      [
+       -0.42766,
+       -0.16554,
+       1.0421
+      ],
+      [
+       0.42766,
+       0.17036,
+       1.63367
+      ]
+     ]
+    },
+    "hand": {
+     "id": "bill02-hand",
+     "file": "bill02-hand.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill02_Hand_1",
+     "sourceFbxSha256": "0779c872e0dbe151f931ce92eaa27f4e4aa36831be0ff85ebb8b6a3e81467fba",
+     "materialSlots": [
+      "1_7"
+     ],
+     "triangles": 548,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "15161a7afc8828c64db00e2d3feb2b25b1052c318087066fd4b3f222fe2505e3",
+     "bytes": 10048,
+     "bounds": [
+      [
+       -0.52045,
+       -0.25701,
+       0.89755
+      ],
+      [
+       0.52045,
+       0.00066,
+       1.17919
+      ]
+     ]
+    },
+    "trousers": {
+     "id": "bill02-trousers",
+     "file": "bill02-trousers.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill02_Leg_1",
+     "sourceFbxSha256": "51c9aebeadc31b7f324c693ed363994e2ed8b0b530d5cc78466eb801c515e6ab",
+     "materialSlots": [
+      "1_3",
+      "6_3"
+     ],
+     "triangles": 658,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "9c6076286a4c05c6dd02a745ffe909293754d3b6ff4086ae8d779857b60463a7",
+     "bytes": 12900,
+     "bounds": [
+      [
+       -0.20921,
+       -0.14372,
+       0.22379
+      ],
+      [
+       0.20921,
+       0.16799,
+       1.10791
+      ]
+     ]
+    },
+    "shoe": {
+     "id": "bill02-shoe",
+     "file": "bill02-shoe.bin.gz",
+     "original": "/Game/CR/LQ/CharacterModular/Modular_015_Bill/Mesh/SKM_Bill02_Foot_1",
+     "sourceFbxSha256": "566556e78aa5340276bf64fb7bef0536c4d62df55874acb7a8fd1608079b8faf",
+     "materialSlots": [
+      "1_6",
+      "8_3"
+     ],
+     "triangles": 488,
+     "bindQuantizationMaxMeters": 0.0,
+     "runtimeSha256": "ef869d87446abeedde84287893be25a6747c82925989ff40b9885acc5f2cff6b",
+     "bytes": 8890,
+     "bounds": [
+      [
+       -0.25653,
+       -0.2531,
+       0.0016
+      ],
+      [
+       0.25653,
+       0.08156,
+       0.35961
+      ]
+     ]
+    }
+   },
+   "designSourceGender": "man",
+   "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89"
+  }
+ },
+ "compatibleCombos": {
+  "femme": [
+   {
+    "top": "bergs04-top",
+    "trousers": "bergs04-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0521,
+    "waistWitness": [
+     [
+      "1.06",
+      0.246,
+      0.2937
+     ],
+     [
+      "1.07",
+      0.269,
+      0.2909
+     ],
+     [
+      "1.08",
+      0.2675,
+      0.2882
+     ],
+     [
+      "1.09",
+      0.259,
+      0.2373
+     ],
+     [
+      "1.10",
+      0.2487,
+      0.1523
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   },
+   {
+    "top": "bergs04-top",
+    "trousers": "bergs06-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0503,
+    "waistWitness": [
+     [
+      "1.06",
+      0.246,
+      0.3192
+     ],
+     [
+      "1.07",
+      0.269,
+      0.3164
+     ],
+     [
+      "1.08",
+      0.2675,
+      0.2924
+     ],
+     [
+      "1.09",
+      0.259,
+      0.2374
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   },
+   {
+    "top": "bergs06-top",
+    "trousers": "bergs04-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0521,
+    "waistWitness": [
+     [
+      "1.06",
+      0.246,
+      0.2937
+     ],
+     [
+      "1.07",
+      0.269,
+      0.2909
+     ],
+     [
+      "1.08",
+      0.2675,
+      0.2882
+     ],
+     [
+      "1.09",
+      0.259,
+      0.2373
+     ],
+     [
+      "1.10",
+      0.2487,
+      0.1523
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   },
+   {
+    "top": "bergs06-top",
+    "trousers": "bergs06-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0503,
+    "waistWitness": [
+     [
+      "1.06",
+      0.246,
+      0.3192
+     ],
+     [
+      "1.07",
+      0.269,
+      0.3164
+     ],
+     [
+      "1.08",
+      0.2675,
+      0.2924
+     ],
+     [
+      "1.09",
+      0.259,
+      0.2374
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   }
+  ],
+  "homme": [
+   {
+    "top": "bill01-top",
+    "trousers": "bill01-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0696,
+    "waistWitness": [
+     [
+      "1.05",
+      0.2426,
+      0.3356
+     ],
+     [
+      "1.06",
+      0.2903,
+      0.3292
+     ],
+     [
+      "1.07",
+      0.296,
+      0.3228
+     ],
+     [
+      "1.08",
+      0.2952,
+      0.3164
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   },
+   {
+    "top": "bill01-top",
+    "trousers": "bill02-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0678,
+    "waistWitness": [
+     [
+      "1.05",
+      0.2426,
+      0.3209
+     ],
+     [
+      "1.06",
+      0.2903,
+      0.3161
+     ],
+     [
+      "1.07",
+      0.296,
+      0.3114
+     ],
+     [
+      "1.08",
+      0.2952,
+      0.3056
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   },
+   {
+    "top": "bill02-top",
+    "trousers": "bill01-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0677,
+    "waistWitness": [
+     [
+      "1.05",
+      0.2204,
+      0.3356
+     ],
+     [
+      "1.06",
+      0.2944,
+      0.3292
+     ],
+     [
+      "1.07",
+      0.2981,
+      0.3228
+     ],
+     [
+      "1.08",
+      0.3018,
+      0.3164
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   },
+   {
+    "top": "bill02-top",
+    "trousers": "bill02-trousers",
+    "rigKey": "39c64c31114b39f7efa07ad54f57eb2fb1a822a68cb66e3a3057bdf006d41c89",
+    "verticalOverlapMeters": 0.0658,
+    "waistWitness": [
+     [
+      "1.05",
+      0.2204,
+      0.3209
+     ],
+     [
+      "1.06",
+      0.2944,
+      0.3161
+     ],
+     [
+      "1.07",
+      0.2981,
+      0.3114
+     ],
+     [
+      "1.08",
+      0.3018,
+      0.3056
+     ]
+    ],
+    "status": "rest-seam-verified-not-animation"
+   }
+  ]
+ }
+}

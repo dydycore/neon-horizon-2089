@@ -1,0 +1,324 @@
+{
+  "schemaVersion": 1,
+  "verifiedAt": "2026-11-10",
+  "creator": "Quaternius",
+  "pack": "Cyberpunk Game Kit",
+  "sourcePage": "https://quaternius.com/packs/cyberpunkgamekit.html",
+  "officialDownloadFolder": "https://drive.google.com/drive/folders/1GyKLypoBxrpLN6GERF9U610Wiub48v9y",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "licenseSource": "https://drive.google.com/file/d/1-hNes9woutDvbaJCpPYOKJlvO_cTMSU8/view",
+  "licenseFile": "quaternius-cyberpunk/License.txt",
+  "attributionRequired": false,
+  "optionalAttribution": "Cyberpunk Game Kit by Quaternius (CC0 1.0). https://quaternius.com/packs/cyberpunkgamekit.html",
+  "purchaseRequired": false,
+  "sourceFilesModified": false,
+  "files": [
+    {
+      "file": "Tank.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/19-8HRZ2tnJgnN9woiZmrt4YFK_QecHus/view?usp=drivesdk",
+      "sourceBytes": 595,
+      "bytes": 595,
+      "sha256": "27d1272b5afa880a4f30c83fa3d47711b48c988f819e7bfe0c6704073f68e517"
+    },
+    {
+      "file": "Tank.obj",
+      "sourceUrl": "https://drive.google.com/file/d/1Cxmj88LGilGMZjCzQp5KmzDuuGXELI2i/view?usp=drivesdk",
+      "sourceBytes": 79669,
+      "bytes": 79669,
+      "sha256": "e1bcbaaee47476b2058b04197b44564e6a8e35e161d895d6cddf115f76e69656",
+      "geometry": {
+        "vertices": 744,
+        "faces": 672,
+        "trianglesAfterFanTriangulation": 1392,
+        "materials": [
+          "Black",
+          "LightGrey",
+          "Orange"
+        ],
+        "boundsMin": [
+          -0.28449,
+          -0.415475,
+          -0.0
+        ],
+        "boundsMax": [
+          0.284487,
+          0.415475,
+          0.618976
+        ],
+        "triangleSoupBytes10Float32": 167040
+      }
+    },
+    {
+      "file": "Lootbox.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/1boDCs7WAr6yFI9PehKZa-KCEFIljZPFO/view?usp=drivesdk",
+      "sourceBytes": 596,
+      "bytes": 596,
+      "sha256": "076a5b955e02a9bc4e4f478c00794317a07efa458124e692d681205252d9f7d5"
+    },
+    {
+      "file": "Lootbox.obj",
+      "sourceUrl": "https://drive.google.com/file/d/1mXi7e-QKuy-vy9u9PHsJIFiOJC5cDlH5/view?usp=drivesdk",
+      "sourceBytes": 33562,
+      "bytes": 33562,
+      "sha256": "d08937128d302596b4107f878eb48f9d49a6d704bb3854981322a296c1b8599a",
+      "geometry": {
+        "vertices": 508,
+        "faces": 462,
+        "trianglesAfterFanTriangulation": 940,
+        "materials": [
+          "DarkGrey",
+          "Grey",
+          "Orange"
+        ],
+        "boundsMin": [
+          -0.295968,
+          -0.000473,
+          -0.313101
+        ],
+        "boundsMax": [
+          0.295968,
+          0.511585,
+          0.295034
+        ],
+        "triangleSoupBytes10Float32": 112800
+      }
+    },
+    {
+      "file": "Lever.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/17JApy06gAn5gw6Zpc1Yexa06U0USEbjh/view?usp=drivesdk",
+      "sourceBytes": 594,
+      "bytes": 594,
+      "sha256": "2876e88e9e9c10bfcd85c55100117bc91120cc120016041c57d8584e7a28669c"
+    },
+    {
+      "file": "Lever.obj",
+      "sourceUrl": "https://drive.google.com/file/d/1zb7A8Di47Ey7KjAfBSa-5nTN-AqO424J/view?usp=drivesdk",
+      "sourceBytes": 11411,
+      "bytes": 11411,
+      "sha256": "04abff7a53ac8a1a7310e0b67b682a806ed30c3c14d1e1c62d915438dc240d38",
+      "geometry": {
+        "vertices": 172,
+        "faces": 138,
+        "trianglesAfterFanTriangulation": 328,
+        "materials": [
+          "Black",
+          "Grey",
+          "LightGrey"
+        ],
+        "boundsMin": [
+          -0.198988,
+          -0.014738,
+          -0.39093
+        ],
+        "boundsMax": [
+          0.199002,
+          0.430952,
+          0.271501
+        ],
+        "triangleSoupBytes10Float32": 39360
+      }
+    },
+    {
+      "file": "Collectible_Board.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/1CMrK5N9ZOAxhpfTQrWLsJ0sZOugvlbuU/view?usp=drivesdk",
+      "sourceBytes": 783,
+      "bytes": 783,
+      "sha256": "d326115e604666dd1a5f8d60a509f7e1e11ad5a897c632813552f96f7743b8a6"
+    },
+    {
+      "file": "Collectible_Board.obj",
+      "sourceUrl": "https://drive.google.com/file/d/1hrtenD_caSMBBTf2H6Kle4MYt46kzNYa/view?usp=drivesdk",
+      "sourceBytes": 8851,
+      "bytes": 8851,
+      "sha256": "6d3f79105f3196f946dac534ca5d435e04b320787d5bf6c6daee5a229fc59d1e",
+      "geometry": {
+        "vertices": 148,
+        "faces": 140,
+        "trianglesAfterFanTriangulation": 280,
+        "materials": [
+          "DarkGrey",
+          "Gold",
+          "Green",
+          "Grey"
+        ],
+        "boundsMin": [
+          -0.189467,
+          -0.134757,
+          -0.02339
+        ],
+        "boundsMax": [
+          0.164504,
+          0.187781,
+          0.02339
+        ],
+        "triangleSoupBytes10Float32": 33600
+      }
+    },
+    {
+      "file": "TV_2.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/1iXAhmFVxo0YgviL_4iKRAOUb6-ICVghc/view?usp=drivesdk",
+      "sourceBytes": 785,
+      "bytes": 785,
+      "sha256": "ae6929a772e6c3c7870875f939b006a4fbfd7355adfe38a4d1c4c4f7e11887ce"
+    },
+    {
+      "file": "TV_2.obj",
+      "sourceUrl": "https://drive.google.com/file/d/10v5JKFgA9YkpmCrqF1UxCwOXSuaLbYdq/view?usp=drivesdk",
+      "sourceBytes": 19759,
+      "bytes": 19759,
+      "sha256": "c7f41df40bed533782b1eff106049721b975ad801ab7f99887b98217f12f54ea",
+      "geometry": {
+        "vertices": 228,
+        "faces": 160,
+        "trianglesAfterFanTriangulation": 336,
+        "materials": [
+          "Grey",
+          "LightGrey",
+          "MetalLight",
+          "Texture_Signs"
+        ],
+        "boundsMin": [
+          -0.172397,
+          -0.226603,
+          -0.236614
+        ],
+        "boundsMax": [
+          0.634076,
+          0.985205,
+          0.10818
+        ],
+        "triangleSoupBytes10Float32": 40320
+      }
+    },
+    {
+      "file": "TV_1.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/1lKn2uw_ScxC9FC0uXWTb0m6BGbbmcK0P/view?usp=drivesdk",
+      "sourceBytes": 785,
+      "bytes": 785,
+      "sha256": "e895f272bfd0dddad5f0f27c44bd0d192e71a8708402a67419ee56c086ab80a2"
+    },
+    {
+      "file": "TV_1.obj",
+      "sourceUrl": "https://drive.google.com/file/d/1iHLKWe_lzBNI5ZlSptd83I5XmLUp5Kn7/view?usp=drivesdk",
+      "sourceBytes": 18427,
+      "bytes": 18427,
+      "sha256": "033492c5787ede85f0a3d6bb186ca6cfd3bb6ec8ae453c6dc102b2aef78bb612",
+      "geometry": {
+        "vertices": 212,
+        "faces": 148,
+        "trianglesAfterFanTriangulation": 312,
+        "materials": [
+          "Grey",
+          "LightGrey",
+          "MetalLight",
+          "Texture_Signs"
+        ],
+        "boundsMin": [
+          -0.204778,
+          -0.204778,
+          -0.281056
+        ],
+        "boundsMax": [
+          0.998675,
+          1.17025,
+          0.128499
+        ],
+        "triangleSoupBytes10Float32": 37440
+      }
+    },
+    {
+      "file": "Sign_Small_1.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/1EKcTAHB9SkB0yyvQ_pAt2YnsrE72JG-o/view?usp=drivesdk",
+      "sourceBytes": 426,
+      "bytes": 426,
+      "sha256": "5bab750a43a2e904a59646cba847743b97615a439da8e05dd5f78d2aa1335e4a"
+    },
+    {
+      "file": "Sign_Small_1.obj",
+      "sourceUrl": "https://drive.google.com/file/d/177CXoL6K7i-8GN1fK1jS6hxTT-JRiVf0/view?usp=drivesdk",
+      "sourceBytes": 2768,
+      "bytes": 2768,
+      "sha256": "6015846b6011aa2c304d9abaa443a7c971459b7096af270822ac9ae98ece22b0",
+      "geometry": {
+        "vertices": 32,
+        "faces": 26,
+        "trianglesAfterFanTriangulation": 52,
+        "materials": [
+          "Grey",
+          "Texture_Signs"
+        ],
+        "boundsMin": [
+          -0.240099,
+          -0.227916,
+          -0.034196
+        ],
+        "boundsMax": [
+          0.240099,
+          0.23432,
+          0.027572
+        ],
+        "triangleSoupBytes10Float32": 6240
+      }
+    },
+    {
+      "file": "Rail_Short.mtl",
+      "sourceUrl": "https://drive.google.com/file/d/1KqRgbabNRKFBstTIfWJ3rWczsgZ0WEu6/view?usp=drivesdk",
+      "sourceBytes": 238,
+      "bytes": 238,
+      "sha256": "68b9ef809fc51d4dde0d58365c3cb5d55856ff43d151115603e31cd892518e53"
+    },
+    {
+      "file": "Rail_Short.obj",
+      "sourceUrl": "https://drive.google.com/file/d/1n82SCJOzWP1yEu5idPAvD_XNn0O7WaZd/view?usp=drivesdk",
+      "sourceBytes": 16317,
+      "bytes": 16317,
+      "sha256": "2f2a930f3f1a48514ee6b184a1f9f46e01bf3796e7f8a7052a6391b311cc1dda",
+      "geometry": {
+        "vertices": 144,
+        "faces": 128,
+        "trianglesAfterFanTriangulation": 256,
+        "materials": [
+          "Black"
+        ],
+        "boundsMin": [
+          -0.627242,
+          -0.007305,
+          -0.030198
+        ],
+        "boundsMax": [
+          0.627242,
+          0.229209,
+          0.030321
+        ],
+        "triangleSoupBytes10Float32": 30720
+      }
+    }
+  ],
+  "notes": [
+    "Files retrieved from the creator-linked public Google Drive folder through the Google Drive connector. No purchase, account creation or executable software installation was performed.",
+    "OBJ and MTL are source data only, not executable code. Preserve the source geometry and use a build-time converter rather than a new runtime renderer dependency.",
+    "Use Kd material colors. The screen/sign material Texture_Signs has no map_Kd path in these selected MTL files: it will be plain grey unless replaced with original emissive artwork.",
+    "The OBJ source includes UV coordinates, but this selection contains no texture files. Recolor and replace sign graphics with original in-game designs.",
+    "Only selected lightweight source files are included; the full 71-model pack is not bundled."
+  ],
+  "totalSourceBytes": 195566,
+  "totalTriangles": 3896,
+  "runtimeModule": "public/models.js",
+  "runtimeNormalization": {
+    "upAxis": "Y",
+    "baseY": 0,
+    "height": 1,
+    "centeredAxes": [
+      "X",
+      "Z"
+    ],
+    "axisRotationExceptions": {
+      "Tank": "(x,y,z) -> (x,z,-y)"
+    }
+  },
+  "runtimeTexturesIncluded": false,
+  "triangulation": "Ear clipping with dominant-plane projection; original vertex normal indices and material Kd colors retained.",
+  "licenseFileBytes": 368,
+  "licenseFileSha256": "1e7741941054577bc37e366eac85893c044db807278607eff88a75e626edde06"
+}

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "verifiedAt": "2026-11-10",
+  "status": "source-research-only-download-blocked",
+  "integratedModels": [],
+  "sources": [
+    {
+      "creator": "Kenney",
+      "pack": "Furniture Kit",
+      "sourcePage": "https://kenney.nl/assets/furniture-kit",
+      "licenseShownOnSourcePage": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "includedLicenseVerified": false,
+      "downloadBlocker": {
+        "operation": "GET public download-link endpoint referenced by official page",
+        "target": "https://kenney.nl/download-link/6173736574732f6675726e69747572652d6b6974",
+        "result": "HTTP 403 Forbidden",
+        "retried": false
+      }
+    },
+    {
+      "creator": "Quaternius",
+      "pack": "Ultimate House Interior Pack",
+      "sourcePage": "https://quaternius.com/packs/ultimatehomeinterior.html",
+      "licenseShownOnSourcePage": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "officialDownloadFolder": "https://drive.google.com/drive/folders/1SNK9PwPi8xqqxmpU5xEZeiQjB26C1oX6",
+      "objFolder": "https://drive.google.com/drive/folders/1LQTY5A0u17mgjsJzDDbL7Nssx9SynaqJ",
+      "includedLicenseVerified": false,
+      "licenseFileView": "https://drive.google.com/file/d/1UF65ItPpj1rIxmewMDtVnpJk_WikvnyJ/view",
+      "downloadBlockers": [
+        {
+          "file": "License.txt",
+          "target": "https://drive.google.com/uc?export=download&id=1UF65ItPpj1rIxmewMDtVnpJk_WikvnyJ",
+          "result": "HTTP 200 HTML error page titled Google Drive - Quota exceeded; not a license file"
+        },
+        {
+          "file": "Bed_Single.obj",
+          "target": "https://drive.google.com/uc?export=download&id=17jXxTC-2zGHUNZe6bQTOkofZa1mktlUf",
+          "result": "HTTP 200 HTML error page titled Google Drive - Quota exceeded; not OBJ geometry"
+        }
+      ],
+      "retried": false,
+      "relevantVisibleFiles": [
+        {
+          "file": "Bed_Single.mtl",
+          "viewUrl": "https://drive.google.com/file/d/1lQWeEKAD_6Qzq9gt95oYPwuBCUKgAgTX/view"
+        },
+        {
+          "file": "Bed_Single.obj",
+          "viewUrl": "https://drive.google.com/file/d/17jXxTC-2zGHUNZe6bQTOkofZa1mktlUf/view"
+        },
+        {
+          "file": "Bookshelf.mtl",
+          "viewUrl": "https://drive.google.com/file/d/1PDJOW9OSyWZkkQ_uI7WeH6LNoPvFHmK4/view"
+        },
+        {
+          "file": "Bookshelf.obj",
+          "viewUrl": "https://drive.google.com/file/d/1D01n-91KspUftV3y8jvc5doeA8NvglRA/view"
+        },
+        {
+          "file": "Chair_1.mtl",
+          "viewUrl": "https://drive.google.com/file/d/1-qCIvHcpMEIT8b2EHs_fY1z8EUx1SXT5/view"
+        },
+        {
+          "file": "Chair_1.obj",
+          "viewUrl": "https://drive.google.com/file/d/14Bebl1kn6_BnnwuEXsLW6VKLnXEURAfg/view"
+        },
+        {
+          "file": "Chair_2.mtl",
+          "viewUrl": "https://drive.google.com/file/d/1gkvc2vdHRGlHrlCkcNnvdq-kJtNVC5B0/view"
+        },
+        {
+          "file": "Chair_2.obj",
+          "viewUrl": "https://drive.google.com/file/d/1LPB-O1FPNOnsHMMXVS_9qKm0LrPw0p7L/view"
+        },
+        {
+          "file": "Chair_3.mtl",
+          "viewUrl": "https://drive.google.com/file/d/1OuNr6XNl7FxFZdVLpSqMChsJBFp-P7_Y/view"
+        },
+        {
+          "file": "Chair_3.obj",
+          "viewUrl": "https://drive.google.com/file/d/1hfsdOYvgG7ZXCfTEiXgE4G0cb7WE7yGm/view"
+        },
+        {
+          "file": "Chair_4.mtl",
+          "viewUrl": "https://drive.google.com/file/d/130hoZFm5alMTX0sMewxg5XvdfJtz2D9A/view"
+        },
+        {
+          "file": "Chair_4.obj",
+          "viewUrl": "https://drive.google.com/file/d/1N9SlzDPvhIeV9CIbCkn5pPZvWajsqJRA/view"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "No restricted endpoint was retried. No software installed. No downloaded error page represented as licensed geometry.",
+    "The official source pages currently label these packs CC0, but that is distinct from verifying the included license bytes. No source geometry, geometry hashes or triangle counts are claimed.",
+    "All implementation files outside assets/source/interior-kit remain unchanged by this research task."
+  ]
+}

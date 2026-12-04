@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {characters} from '../characters.mjs';
+import {createLifeSimulation} from '../simulation.mjs';
+import {createResidentEscort} from '../public/resident-escort.js';
+import {createWalkRituals,WALK_SPOTS,validWalkRituals} from '../public/walk-rituals.js';
+import {prepareSaveExport,parseSaveImport} from '../public/save-transfer.js';
+const known=id=>characters.some(p=>p.id===id);
+const place={...WALK_SPOTS['east-resonance'],spot:'east-resonance'};
+const actor={id:'aisha',name:'Aïsha',x:9,z:-32,energy:70,hunger:15,toilet:15,plan:{kind:'social',place:'jardin'}};
+const person={x:10,z:-32};
+const arrived={id:'aisha',kind:'lead',scene:'street',reason:'arrived',landmark:place};
+test('only real arrivals give a local, delayed reason to invite Cindy again',()=>{
+ const r=createWalkRituals(null,{known}),walk=createResidentEscort();
+ assert.ok(walk.start({actor,person,kind:'lead',scene:'street',landmark:place}));
+ assert.equal(r.complete(walk.stop(),100),false);
+ assert.ok(walk.start({actor,person,kind:'lead',scene:'street',landmark:place}));
+ assert.equal(walk.tick({actor:{...actor,...place},person:{x:14,z:-32},scene:'street',dt:.1,enabled:false}),null);
+ const event=walk.tick({actor:{...actor,...place},person:{x:14,z:-32},scene:'street',dt:.1});
+ assert.equal(r.complete({...event,landmark:{...place,x:0}},100),false);
+ assert.ok(r.complete(event,100));assert.equal(r.complete(event,100),false);
+ assert.equal(r.offer('aisha',{minute:119,trust:44}),null);
+ assert.equal(r.offer('aisha',{minute:120,trust:28}),null);
+ assert.equal(r.offer('aisha',{minute:120,trust:90,blocked:true}),null);
+ assert.equal(r.offer('nova',{minute:120,trust:95}),null);
+ assert.match(r.offer('aisha',{minute:120,trust:44}).text,/notre dernière promenade au Jardin des résonances/);
+ assert.equal(r.get('aisha').times,1);
+});
+test('a second real excursion, deferral, refusal and forgetting survive the save boundary correctly',()=>{
+ const r=createWalkRituals(null,{known});
+ assert.equal(r.complete({...arrived,scene:'private'},100),false);
+ assert.ok(r.complete(arrived,100));assert.ok(r.delay('aisha',120));
+ assert.equal(r.offer('aisha',{minute:121,trust:60}),null);
+ assert.ok(r.offer('aisha',{minute:360,trust:60}));
+ assert.ok(r.complete(arrived,361));assert.equal(r.get('aisha').times,2);
+ const world=createLifeSimulation(characters,null,1000,{startMinute:361});
+ const source={...world.snapshot(),walkRituals:r.snapshot()};
+ const restored=createWalkRituals(parseSaveImport(prepareSaveExport(source).text).save.walkRituals,{known});
+ assert.equal(restored.get('aisha').times,2);
+ assert.ok(restored.delay('aisha',480,true));assert.equal(restored.offer('aisha',{minute:9999,trust:90}),null);
+ assert.equal(restored.complete(arrived,9999),false);
+ assert.equal(walkRestore(restored).get('aisha').stopped,true);
+ assert.ok(restored.forget('aisha'));assert.equal(walkRestore(restored).get('aisha'),null);
+ assert.equal(validWalkRituals({version:1,rows:[{...r.get('aisha'),secret:'x'}]},known),false);
+ assert.equal(validWalkRituals({version:1,rows:[{...r.get('aisha'),spot:'secret-home'}]},known),false);
+});
+function walkRestore(r){return createWalkRituals(JSON.parse(JSON.stringify(r.snapshot())),{known});}

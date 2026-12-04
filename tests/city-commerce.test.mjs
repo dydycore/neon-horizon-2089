@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCityDirector,validateDirectorSave} from '../public/city-director.js';
+import {createLifeSimulation} from '../simulation.mjs';
+import {characters} from '../characters.mjs';
+const resident=(id,credits=20,x=0)=>({id,name:id,credits, x,z:0,walking:false,route:[],xp:3,hunger:40,plan:{kind:'work',place:'epicerie',key:'counter',label:'Tient le comptoir'}});
+const ledger=(d,a)=>d.overview().treasury+a.reduce((sum,n)=>sum+n.credits,0);
+const venue=id=>id==='epicerie'?{name:'Épicerie',ownerId:'finn',operatorId:'finn',employees:['jade'],staff:[{npcId:'finn'},{npcId:'jade'}]}:null;
+test('the named owner receives real money; a present clerk negotiates the recorded price and deliveries occur only after arrival',()=>{
+ const buyer=resident('nova'),owner=resident('finn'),staff=resident('jade'),actors=[buyer,owner,staff];
+ const d=createCityDirector({residents:actors,resolveVenue:venue});
+ const start=ledger(d,actors),food=d.overview().food;
+ buyer.plan={kind:'errand',directorTag:'pantry',key:'errand',place:'epicerie',label:'Fait ses provisions'};
+ assert.equal(d.act(buyer,120),false);assert.equal(d.act(buyer,131),true);
+ assert.equal(buyer.credits,16);assert.equal(owner.credits,24);
+ assert.equal(ledger(d,actors),start);assert.equal(d.overview().food,food-3);
+ assert.equal(d.report(owner.id).shopSales,4);
+ const scene=d.marketScene(buyer,owner,{place:'epicerie',minute:135});
+ assert.equal(scene.lines.length,5);assert.match(scene.lines[0].text,/4 crédits/);
+ assert.equal(d.act(buyer,140),false);
+ buyer.plan=d.route(buyer,{kind:'rest',key:'home',place:'home',label:'Rentre se reposer'},141);
+ buyer.walking=true;assert.equal(d.act(buyer,142),false);
+ assert.equal(d.report(buyer.id).cargo.pantry,3);
+ buyer.walking=false;d.act(buyer,145);
+ const r=d.report(buyer.id);
+ assert.equal(r.cargo.pantry,0);assert.equal(r.pantry,6);
+ assert.deepEqual(r.journey.map(j=>j.place),['home','epicerie']);
+ assert.equal(r.events[0].action,'delivery');assert.deepEqual(d.lastAction(buyer.id),{action:'delivery',minute:145,note:r.events[0].note});
+ assert.equal(d.wage(staff,150),true);assert.equal(d.report(owner.id).shopPayroll,5);
+ assert.equal(ledger(d,actors),start);
+ const save=d.snapshot();assert.ok(validateDirectorSave(save,id=>actors.some(r=>r.id===id)));
+ assert.deepEqual(createCityDirector({residents:actors,saved:save,resolveVenue:venue}).snapshot(),save);
+});
+test('an offer can be refused without a sale; neither party nor stock changes',()=>{
+ const owner=resident('finn'),buyer=resident('nova'),actors=[buyer,owner],save=createCityDirector({residents:actors}).snapshot();
+ save.stock.food=20;
+ const d=createCityDirector({residents:actors,saved:save,resolveVenue:venue});
+ buyer.plan={kind:'errand',directorTag:'pantry',key:'weekday-3',place:'epicerie',label:'Course'};
+ assert.equal(d.act(buyer,2*1440),false);assert.equal(d.act(buyer,2*1440+11),false);
+ assert.deepEqual(actors.map(n=>n.credits),[20,20]);assert.equal(d.overview().food,20);
+ const r=d.report(buyer.id);assert.equal(r.events[0].action,'bargain');assert.equal(r.events[0].cost,0);assert.equal(r.events[0].receipt.units,0);
+ assert.equal(d.marketScene(buyer,owner,{place:'epicerie',minute:2*1440+11}).lines.length,5);
+});
+test('the counter does not invent a nearby clerk when the owner is out and treasury plus wallets balance for all residents',()=>{
+ const buyer=resident('nova'),owner=resident('finn',20,45);
+ const d=createCityDirector({residents:[buyer,owner],resolveVenue:venue});
+ buyer.plan={kind:'errand',directorTag:'pantry',key:'errand',place:'epicerie',label:'Achète au comptoir'};
+ d.act(buyer,1);assert.equal(d.act(buyer,12),true);
+ const receipt=d.report(buyer.id).events[0].receipt;
+ assert.equal(receipt.clerkId,null);assert.equal(buyer.credits,14);assert.equal(owner.credits,26);
+ assert.equal(d.marketScene(buyer,owner,{place:'epicerie',minute:13}),null);
+ const sim=createLifeSimulation(characters,null,1,{offlineCatchUp:false,directorFactory:s=>createCityDirector({residents:s.residents,fresh:true,resolveVenue:venue})});
+ const start=ledger(sim.director,sim.residents);let seen=false;
+ for(let i=0;i<1550;i++){sim.advance(.6);if(i%100===0){
+  assert.equal(ledger(sim.director,sim.residents),start);
+  assert.ok(validateDirectorSave(sim.director.snapshot(),id=>sim.get(id)!==undefined));
+  seen ||= sim.residents.some(n=>sim.director.report(n.id).journey.length>1);
+ }}
+ assert.ok(seen);
+});

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {SESSION_START_MINUTE} from '../public/real-game-clock.js';
+import {createInteriorRoom} from '../interiors.mjs';
+import {buildServiceCatalog,getVenueServiceStatus} from '../services.mjs';
+import {LIFE_PROFILES,PLACES} from '../simulation.mjs';
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+test('new and reset runs use the real Seuil, a valid start at 10, and ordinary saves resume normally',()=>{
+ const g=read('public/game.js'),xp=read('public/exploration.js');
+ assert.equal(SESSION_START_MINUTE,600);
+ const state=getVenueServiceStatus('seuil',{minute:600,catalog:buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES})});
+ assert.equal(state.deskOpen,false,'the specialized arrival does not fake a staffed shift');
+ assert.match(g,/if\(openInSeuil\)\{void enterWorld\(false,true\);return;\}/);
+ assert.match(g,/if\(!openInSeuil\|\|!explore.enterAtSeuilForOpening\(\)\)/);
+ assert.match(g,/const restored=fromSeuil\|\|\(!artPreview&&explore.restoreLocation\(\)\)/);
+ assert.match(xp,/restoreSeuil\?seuilArrivalDoor:p.type==='bridge'/);
+ const room=createInteriorRoom({id:'test-seuil',venueIds:['seuil'],floorCount:3},{type:'venue',venueId:'seuil'});
+ assert.ok(room.spawn&&room.exit);
+});
+test('only the opening or the already-saved lab location can bypass the reception hours',()=>{
+ const xp=read('public/exploration.js');
+ const a=xp.slice(xp.indexOf(' let seuilOpeningUsed='),xp.indexOf(' function enter(buildingId'));
+ let taps=[],saved={},catalog={venueBuilding:{seuil:'building'}},current=null;
+ const testFn=new Function('catalog','saved','enter','current','seuilArrivalDoor',a+'\nreturn enterAtSeuilForOpening;');
+ const go=testFn(catalog,saved,(id,sel,token)=>(taps.push([id,sel,token]),true),null,Symbol('seuilArrivalDoor'));
+ assert.equal(go(),true);assert.equal(go(),false);
+ assert.equal(taps.length,1);assert.deepEqual(taps[0].slice(0,2),['building',{type:'venue',venueId:'seuil'}]);
+ for(const v of [{campaign:{}},{location:{type:'street'}}])assert.equal(testFn(catalog,v,()=>{throw Error('normal resume cannot start a new run');})(),false);
+ assert.match(xp,/state\?\.venueOpen===false&&\!\(seuilArrival&&selection.venueId==='seuil'&&building.id===catalog.venueBuilding.seuil\)/);
+});
