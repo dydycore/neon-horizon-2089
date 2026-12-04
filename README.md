@@ -54,6 +54,16 @@ I’m exploring a separation between **intent** and **execution**. The engine ow
 
 The project is a game first, but it’s also a test of whether a simulated society can remain understandable while its characters gain more room to act. The player’s investigation asks what happened in this city. The simulation asks what its inhabitants might do next.
 
+## Try one simulation loop in your terminal
+
+```sh
+node examples/cantine-demo.mjs
+```
+
+No install or API key is required with Node.js 24. This example drives the same food-chain and water modules the game uses, with predefined positions, staff availability, and a simulated clock. Watch one fruit move from Iris’s harvest to Miko’s delivery, survive a save and reload, wait for a receiver and potable water, and become one meal with one charge. The final assertions fail if the game logic invents a portion or charges twice.
+
+[Read the example](examples/cantine-demo.mjs) to see where the world state comes from and where the engine validates it. This is a reproducible example, not a recording of live agents or a substitute for the 3D prototype.
+
 ## Run the public source snapshot
 
 Use a recent Node.js version; this export was checked with **Node.js 24**. You don’t need an API key to start the local prototype.
@@ -65,9 +75,7 @@ npm run dev
 Open **http://localhost:5173**. Move with **WASD / ZQSD** or the arrow keys. Use **E** to talk, **F** to interact, **M** for the map, **J** for missions, **Tab** for inventory, and **Esc** to close an interface. Touch controls are available.
 
 ```sh
-npm run build
-node scripts/god-bundle-probe.mjs
-node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs
+npm run verify:public
 ```
 
 | Location | Contents |
