@@ -377,7 +377,7 @@ function staticBody(n,p,detail,seated=false) {
 }
 
 const LEISURE_POSES=new Set(['play-ball','jump-rope','dance','stretch','practice-skate']);
-const ACTIVITY_POSES=new Set(['idle','walk','work','eat','read','repair','serve','serve-bowl','sit-eat','sit-drink','drink-water','cafe-wash','cantine-stir','sit-read','sit-work','sit-social','home-clean','home-tidy','home-project','garden-tend','yuna-listen','yuna-test','yuna-read',...LEISURE_POSES]);
+const ACTIVITY_POSES=new Set(['idle','walk','work','eat','read','repair','serve','serve-bowl','sit-eat','sit-drink','drink-water','cafe-wash','cantine-stir','sit-read','sit-work','sit-social','sit-passenger','home-clean','home-tidy','home-project','garden-tend','yuna-listen','yuna-test','yuna-read',...LEISURE_POSES]);
 // Only these authored current plans authorize a personal gesture. In particular,
 // a profession, passion, age or a mention of plants/music does not select a prop.
 // Keep this small allowlist aligned with simulation.mjs; unknown plans stay neutral.
@@ -544,7 +544,7 @@ export function residentActivityPose(n={},time=0){
   }
   if(rope)footLift=hop;
   if(dance){const step=Math.max(0,side*rhythm);footLift=.08*step*step;swing=.15*step;}
-  const foot=seated?[side*.14,.095,.51]:skate?[side*.064,.177,side*.232]:[side*(.108+(dance?.10*Math.max(0,side*rhythm):0)),.095+footLift,swing];
+  const foot=seated?[side*.14,kind==='sit-passenger'?.265:.095,.51]:skate?[side*.064,.177,side*.232]:[side*(.108+(dance?.10*Math.max(0,side*rhythm):0)),.095+footLift,swing];
   const knee=reaching?[side*.124,.52-.26*pickupBend,.04+.22*pickupBend]:seated?[side*.14,seat+.055,.43]:skate?[side*.10+lean*.55,.56+bob,side*.16+.08+lead]:[side*.112,.52+bob+footLift*.28,swing*.52+.025+footLift*.12];
   legs.push({side,hip:[side*.102+lean*.68+weight,seated?seat+.11:.94+bob,lead-(reaching?.10*pickupBend:0)],knee,ankle:[foot[0],foot[1]+.05,foot[2]],foot});
   const rootX=p.shoulder*.78;
@@ -554,6 +554,11 @@ export function residentActivityPose(n={},time=0){
   let elbow=[side*(p.shoulder+.026)+weight*.44,1.12+bob,-swing*.55*armGain+.019*follow],
    hand=[side*(p.shoulder+.028)+weight*.36,.89+bob+Math.abs(swing)*.20,-swing*.82*armGain+.033*follow];
   if(seated)hand=[side*.2,seat+.23,.24];
+  if(kind==='sit-passenger'){
+   // The two hands rest separately on their thighs; there is no driving pose.
+   hand=[side*(side===1?.138:.153),seat+(side===1?.113:.102),side===1?.31:.38];
+   elbow=[side*.212,seat+.31,side===1?.075:.12];
+  }
   if(!n.held&&!gesture){
    if(eating||drinking){
     // The utensil/cup approaches the lower face, then returns to the plate.

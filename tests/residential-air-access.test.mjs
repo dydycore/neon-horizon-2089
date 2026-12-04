@@ -86,7 +86,7 @@ test('balcony and taxi doors share a verified stationary stop, and handoff occur
  assert.notDeepEqual(parts(0),parts(1));assert.equal(parts(0).length,4);assert.equal(parts(1).length,5);
  const mesh=v=>{const calls=[];assert.ok(drawFlightPod({tri:(...a)=>calls.push(a)},v));return calls;};
  const cold=mesh(dock0),hot=mesh(open);
- assert.equal(cold.length,hot.length);assert.ok(hot.length<=420);assert.notDeepEqual(cold,hot);
+ assert.equal(cold.length,hot.length);assert.ok(hot.length<=781);assert.notDeepEqual(cold,hot);
  assert.ok(hot.every(([a,b,c,n])=>[...a,...b,...c,...n.flat()].every(Number.isFinite)));
  step(1);step(1);assert.equal(engine.active(),null);assert.equal(dropped,1);
  step(1);assert.equal(dropped,1);
@@ -134,7 +134,7 @@ test('passenger taxis keep three distinct geometries in the same landing envelop
  const points=faces=>faces.flatMap(t=>t.slice(0,3));
  assert.equal(new Set(designs.map(f=>JSON.stringify(points(f)))).size,3,'not three recolors');
  for(const closed of designs){
-  assert.ok(closed.length<=420);
+  assert.ok(closed.length<=781);
   assert.ok(points(closed).every(([x,y,z])=>Math.abs(x)<=1.06&&y>=-.29&&y<=.99&&z>=-1.65&&z<=1.60));
   for(const face of closed){
    const [a,b,c,ns]=face,u=b.map((v,i)=>v-a[i]),v=c.map((x,i)=>x-a[i]);
@@ -143,7 +143,7 @@ test('passenger taxis keep three distinct geometries in the same landing envelop
   }
  }
  const [closed]=designs,opened=mesh('aero-1',1),fixed=closed.filter((f,i)=>JSON.stringify(f)===JSON.stringify(opened[i]));
- assert.ok(fixed.length>closed.length*.79&&fixed.length<closed.length);
+ assert.ok(fixed.length>closed.length*.68&&fixed.length<closed.length);
  assert.ok(points(opened).some((p,i)=>p[1]>points(closed)[i][1]+.24));
  assert.deepEqual(mesh('aero-1',NaN),closed);
  const rotated=points(mesh('aero-1',0,{x:5,y:3,z:-2,yaw:Math.PI*.5}));
@@ -174,4 +174,15 @@ test('a real passenger becomes visible only after boarding, and the cab renders 
  assert.equal(taxi().riderId,'player');assert.equal(taxi().dock,undefined);
  for(let n=0;n<120&&airport.active();n++)airport.advance({seconds:.5});
  assert.equal(taxi().riderId,undefined);
+});
+
+test('the cabin is recessed and passengers rest both hands individually on their thighs',async()=>{
+ const {residentActivityPose}=await import('../public/visuals.js');
+ const pose=residentActivityPose({profile:{index:1},height:1,activityPose:'sit-passenger',seatHeight:.59},0);
+ assert.equal(pose.seated,true);assert.equal(pose.prop,null);
+ assert.ok(pose.hands.every(([x,y,z])=>Math.abs(x)<.17&&y<.72&&z>.25));
+ assert.notEqual(pose.hands[0][2],pose.hands[1][2]);
+ const mesh=[];
+ drawFlightPod({tri:(...face)=>mesh.push(face)},{id:'aero-1',x:0,y:0,z:0,yaw:0});
+ assert.ok(!mesh.some(f=>f[5]===21&&f.slice(0,3).some(([x,y,z])=>Math.abs(x)<.1&&y>.19&&y<.3&&Math.abs(z)<.28)));
 });
