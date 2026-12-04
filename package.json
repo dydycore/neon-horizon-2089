@@ -1,1 +1,12 @@
-{"name":"neon-horizon","version":"1.0.0","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","dev":"node scripts/dev.mjs","test":"node --test tests/*.test.mjs"}}
+{
+  "name": "neon-horizon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "verify:public": "npm run build && node scripts/god-bundle-probe.mjs && node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs"
+  }
+}
