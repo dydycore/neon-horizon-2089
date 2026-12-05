@@ -2,6 +2,12 @@
 
 This changelog tracks the public source preview. Private game deployments have a separate version history.
 
+## Resident sleep schedules · 2026-12-05
+
+- The 50 residents now have individualized schedules with six to eight hours of sleep. Existing work shifts and waking times stay in place; free time reclaimed before bed can be spent quietly at home.
+- Romy keeps her 14:55 wake-up and evening duties. Her sleep window is 07:25–14:55, or seven and a half hours.
+- Public tests check four days of schedules, main meals, private breaks, and compatible shared outings. The full household hydration changes are not part of this public source update.
+
 ## Resident life update · 2026-12-05
 
 - Added a runnable, API-free [resident emotions example](examples/resident-emotions-demo.mjs) and the standalone reaction module it exercises.

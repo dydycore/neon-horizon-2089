@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {characters} from '../characters.mjs';
 import {getCharacterLifeProfile, SOCIAL_GRAPH} from '../lore.mjs';
-import {createLifeSimulation, LIFE_PROFILES, LATE_SLEEP_ROUTINES, INDIVIDUAL_ROUTINES, FRIEND_VISITS, individualDayPlan, lifePlan, makeRoute, pedestrianSpeed, PLACES, lifeContextText} from '../simulation.mjs';
+import {createLifeSimulation, LIFE_PROFILES, LATE_SLEEP_ROUTINES,residentSleepMinutes, INDIVIDUAL_ROUTINES, FRIEND_VISITS, individualDayPlan, lifePlan, makeRoute, pedestrianSpeed, PLACES, lifeContextText} from '../simulation.mjs';
 import {SERVICE_PLACES, getServicePlan, buildServiceCatalog, getVenueServiceStatus} from '../services.mjs';
 import {buildInteriorCatalog, residentInterior} from '../interiors.mjs';
 
@@ -46,7 +46,7 @@ test('all 50 residents keep canon interests, values and contacts with a bounded 
 });
 
 test('individual days never move service work, main meals, sleep or bathroom windows',()=>{
- for(const [id,p]of Object.entries(LIFE_PROFILES))for(let day=0;day<4;day++)for(const local of [0,90,179,180,210,239,240,300,479,840,854,855,1364,1365,1379,1380,1439]){
+ for(const [id,p]of Object.entries(LIFE_PROFILES))for(let day=0;day<4;day++)for(const local of [0,90,179,180,210,239,240,300,479,1350-residentSleepMinutes(id),1364-residentSleepMinutes(id),1365-residentSleepMinutes(id),1364,1365,1379,1380,1439]){
   const minute=p.shift+day*1440+local,plan=lifePlan(id,minute);
   if(local<180||local>=240&&local<480){const duty=getServicePlan(id,minute,p);assert.equal(plan.kind,'work');assert.equal(plan.place,duty?.place||p.work);assert.equal(!!plan.serviceInterior,!!duty);}
   else if(local<240){assert.equal(plan.stage,'meal');assert.equal(plan.place,p.meal);}
@@ -57,7 +57,7 @@ test('individual days never move service work, main meals, sleep or bathroom win
    }
    continue;
   }
-  else if(local<855||local>=1365&&local<1380){assert.equal(plan.kind,'hygiene');assert.equal(plan.place,'home');}
+  else if(local<1365-residentSleepMinutes(id)||local>=1365&&local<1380){assert.equal(plan.kind,'hygiene');assert.equal(plan.place,'home');}
   else if(local<1365){assert.equal(plan.stage,'rest');assert.equal(plan.place,'home');}
   else assert.equal(plan.stage,'breakfast');
   assert.equal(plan.meetingId,undefined);
@@ -153,7 +153,7 @@ test('four complete days keep all 50 fed, preserve real service coverage and bou
    maxCluster=Math.max(maxCluster,outside.filter(other=>!other.walking&&distance(n,other)<3).length);
   }
   for(const n of walkers)maxLine=Math.max(maxLine,walkers.filter(other=>Math.abs(other.x-n.x)<.1&&Math.abs(other.z-n.z)<25&&Math.abs(other.heading-n.heading)<.1).length);
-  for(let i=0;i<outside.length;i++)for(let j=i+1;j<outside.length;j++){pairSamples++;const gap=distance(outside[i],outside[j]);minSeparation=Math.min(minSeparation,gap);if(gap<.55)close++;}
+  for(let i=0;i<outside.length;i++)for(let j=i+1;j<outside.length;j++){pairSamples++;const gap=distance(outside[i],outside[j]);minSeparation=Math.min(minSeparation,gap);if(gap<.55){close++;t.diagnostic(JSON.stringify([life.minute,gap,outside[i].id,outside[i].plan.stage,outside[i].x,outside[i].z,outside[j].id,outside[j].plan.stage,outside[j].x,outside[j].z]));}}
   if(life.minute%3===0)for(const id of Object.keys(services)){
    const status=getVenueServiceStatus(id,{minute:life.minute,catalog:services,residents:life.residents,residentLocations:locations});
    if(status.deskOpen){staff[day][id]+=3;for(const npcId of status.staffPresentIds){const n=life.get(npcId);assert.equal(n.plan.kind,'work');assert.equal(n.walking,false);assert.equal(locations[npcId]?.venueId,id);}}

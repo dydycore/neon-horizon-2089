@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {characters} from '../characters.mjs';
-import {LIFE_PROFILES,PLACES,LIFE_VERSION,createLifeSimulation,lifePlan,LATE_SLEEP_ROUTINES,lifeContextText,demoLifeReply} from '../simulation.mjs';
+import {LIFE_PROFILES,PLACES,LIFE_VERSION,createLifeSimulation,lifePlan,residentSleepMinutes,lifeContextText,demoLifeReply} from '../simulation.mjs';
 import {COMMUNITY_DUTIES,SERVICE_PLACES,getCommunityDuty,getServicePlan,buildServiceCatalog,getVenueServiceStatus,getServiceActionAvailability,getServiceDialogue} from '../services.mjs';
 import {buildInteriorCatalog,residentInterior} from '../interiors.mjs';
 import {LOCATIONS,createCampaignState,getCampaignView} from '../campaign.mjs';
@@ -39,7 +39,7 @@ test('secondary duties preserve all main professions, projects, private breaks a
   const duty=COMMUNITY_DUTIES.find(d=>d.npcId===id),plans=Array.from({length:1440},(_,m)=>lifePlan(id,p.shift+m));
   assert.equal(plans.filter(p=>p.kind==='work').length,420,id);
   assert.equal(plans.filter(p=>p.kind==='hygiene').length,30,id);
-  assert.equal(plans.filter(p=>p.kind==='rest').length,LATE_SLEEP_ROUTINES[id]?.duration??510,id);
+  assert.equal(plans.filter(p=>p.kind==='rest').length,residentSleepMinutes(id),id);
   assert.ok(plans.some(plan=>plan.kind==='work'&&!plan.communityDuty&&plan.place===p.work),`${id}: primary profession remains`);
   if(duty){const plan=lifePlan(id,p.shift+(duty.block==='a'?0:240));assert.equal(plan.place,duty.venueId);assert.equal(plan.serviceInterior,true);assert.equal(plan.label,duty.label);assert.equal(getCommunityDuty(id,duty.block).id,duty.id);}
  }

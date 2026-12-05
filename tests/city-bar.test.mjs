@@ -80,12 +80,12 @@ test('some neighbors actually travel to the listening bar after work but never g
 });
 
 test('four late workers sleep at different real hours, keep their jobs, and take bathroom breaks after work',()=>{
- const expected={noor:[135,510],hugo:[120,465],orion:[250,480],axel:[430,495]};
+ const expected={noor:[165,480],hugo:[120,465],orion:[250,480],axel:[460,465]};
  const m=(t)=>(t+1440)%1440;
  for(const [id,[start,rest]] of Object.entries(expected)){
   const p=LATE_SLEEP_ROUTINES[id];
   assert.deepEqual([p.start,p.duration],[start,rest]);
-  assert.ok(rest>=7*60&&rest<=9*60);
+  assert.ok(rest>=6*60&&rest<=8*60);
   assert.equal(lifePlan(id,m(start-15)).stage,'hygiene-evening');
   assert.notEqual(lifePlan(id,m(start-16)).kind,'hygiene');
   for(let i=0;i<rest;i++){const sleep=lifePlan(id,m(start+i));assert.equal(sleep.kind,'rest',id);assert.equal(sleep.place,'home');}
@@ -100,9 +100,9 @@ test('four late workers sleep at different real hours, keep their jobs, and take
   assert.equal(lifePlan(id,m(pShift+479)).kind,'work');
  }
  assert.equal(lifePlan('noor',1439).place,'bar');
- assert.equal(lifePlan('noor',1440+135).kind,'rest');
+ assert.equal(lifePlan('noor',1440+165).kind,'rest');
  assert.equal(lifePlan('axel',360).kind,'work');
- assert.equal(lifePlan('axel',450).kind,'rest');
+ assert.equal(lifePlan('axel',460).kind,'rest');
  const early=lifePlan('leon',230);assert.notEqual(early.kind,lifePlan('axel',230).kind);
 });
 

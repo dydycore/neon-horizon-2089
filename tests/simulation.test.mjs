@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {characters} from '../characters.mjs';
-import {LIFE_VERSION,LIFE_PROFILES,LATE_SLEEP_ROUTINES,PLACES,createLifeSimulation,makeRoute,lifePlan,MAX_OFFLINE_SECONDS,lifeContextText,formatWorldTime,demoLifeReply,placeNameLife} from '../simulation.mjs';
+import {LIFE_VERSION,LIFE_PROFILES,LATE_SLEEP_ROUTINES,residentSleepMinutes,PLACES,createLifeSimulation,makeRoute,lifePlan,MAX_OFFLINE_SECONDS,lifeContextText,formatWorldTime,demoLifeReply,placeNameLife} from '../simulation.mjs';
 
 const ADDED_PLACES=['bar','cantine','boulangerie','sport','cinema','musique','jeux','bibliotheque','laverie','hopital','belvedere','epicerie','ecole','police','electronique','vetements','consigne','pawnshop'];
 
@@ -234,10 +234,11 @@ test('every resident has two private bathroom breaks around sleep without changi
   for(const character of characters){
     const shift=LIFE_PROFILES[character.id].shift;
     if(LATE_SLEEP_ROUTINES[character.id])continue; // Explicit wall-clock cases are covered by city-bar.test.mjs.
-    for(const [offset,kind,stage] of [[839,'leisure','leisure'],[840,'hygiene','hygiene-evening'],[854.99,'hygiene','hygiene-evening'],[855,'rest','rest'],[1364.99,'rest','rest'],[1365,'hygiene','hygiene-morning'],[1379.99,'hygiene','hygiene-morning'],[1380,'meal','breakfast']]){
+    const bed=1365-residentSleepMinutes(character.id);
+    for(const [offset,kind,stage] of [[bed-16,'leisure','leisure'],[bed-15,'hygiene','hygiene-evening'],[bed-.01,'hygiene','hygiene-evening'],[bed,'rest','rest'],[1364.99,'rest','rest'],[1365,'hygiene','hygiene-morning'],[1379.99,'hygiene','hygiene-morning'],[1380,'meal','breakfast']]){
       const p=lifePlan(character.id,shift+offset);
       // The existing evening rendez-vous may replace leisure, but never private time.
-      if(offset===839){assert.ok(['leisure','social'].includes(p.kind));continue;}
+      if(offset===bed-16){assert.ok(['leisure','social'].includes(p.kind));continue;}
       assert.equal(p.kind,kind,character.id);assert.equal(p.stage,stage,character.id);
       if(kind==='hygiene'||kind==='rest')assert.equal(p.place,'home');
     }

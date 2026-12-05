@@ -259,7 +259,7 @@ test('ARCH-T07: a real physical trip through the Poste threshold is distinct fro
 });
 
 
-test('the real Alba/Vega week keeps its obligations and can book a proven off-grid window',async t=>{
+test('the real Alba/Vega week keeps its obligations and books the first valid shared slot',async t=>{
  const {createCityOutings}=await import('../public/city-outings.js');
  const service=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
  const {life}=world(860),a=life.get('alba'),b=life.get('vega');
@@ -272,7 +272,9 @@ test('the real Alba/Vega week keeps its obligations and can book a proven off-gr
  t.diagnostic(JSON.stringify({shared,longest,windows}));
  assert.ok(windows.length>0);
  const [start,end]=windows[0];
- assert.ok(end-start>=28&&Math.ceil(start/15)*15+28>end,'the first shared slot does not fit the quarter-hour grid');
+ assert.ok(end-start>=28,'the full meeting fits the updated schedules');
+ const quarter=Math.ceil(start/15)*15;
+ const booked=quarter+28<=end?quarter:start;
  // Make only the conversation setup available in this fixture. The
  // availability resolver uses the unmodified authored calendars.
  for(const n of [a,b])Object.assign(n,{plan:{kind:'social',key:'test-pause',place:'place'},walking:false,route:[],held:false,sleeping:false,busy:false,energy:85,hunger:20,toilet:20,social:n.id==='alba'?12:68});
@@ -280,10 +282,10 @@ test('the real Alba/Vega week keeps its obligations and can book a proven off-gr
   isOpen:(id,m)=>cityVenueOpenAt(service,id,m)});
  const now=start-45,result=outings.scene(a,b,{minute:now,place:'place'});
  assert.ok(result);assert.equal(result.outing.status,'planned');
- assert.equal(result.outing.start,start);assert.equal(result.outing.metAt,null);
+ assert.equal(result.outing.start,booked);assert.equal(result.outing.metAt,null);
  assert.ok(outings.complete(result.outing,{minute:now+1}));
- assert.equal(outings.bookedSlot(a.id,start-1),null);
- assert.equal(outings.bookedSlot(a.id,start).place,'place');
+ assert.equal(outings.bookedSlot(a.id,booked-1),null);
+ assert.equal(outings.bookedSlot(a.id,booked).place,'place');
 });
 
 test('a guest attending supper at the same refuge cannot fulfill a scheduled date',async t=>{

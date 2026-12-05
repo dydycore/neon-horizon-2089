@@ -119,11 +119,23 @@ const AFTER_WORK_BAR=new Set(['elio','miko','zara','lila','romy','cora','ilan','
 // Real wall-clock wind-down schedules. These blocks only replace free time;
 // the existing scheduled work and break remain authoritative.
 export const LATE_SLEEP_ROUTINES=Object.freeze({
- noor:Object.freeze({start:135,duration:510}), // 02:15–10:45, after her bar closes
+ noor:Object.freeze({start:165,duration:480}), // 02:45–10:45, after her bar closes
  hugo:Object.freeze({start:120,duration:465}), // 02:00–09:45, after the cinema
  orion:Object.freeze({start:250,duration:480}), // 04:10–12:10, after the night route
- axel:Object.freeze({start:430,duration:495}) // 07:10–15:25, after the rails
+ axel:Object.freeze({start:460,duration:465}) // 07:40–15:25, after the rails
 });
+// Each fictional resident has an authored preferred sleep duration in minutes.
+ // Quiet rechargers and short sleepers coexist; neither profession nor
+ // appearance determines the value. Keeping the morning protects their work.
+export const RESIDENT_SLEEP_MINUTES=Object.freeze({
+ nova:450,iris:465,orion:480,elio:420,sora:450,tao:390,lyra:480,kael:405,ada:450,remy:465,
+ lucas:420,freya:450,uma:435,miko:420,sol:390,vega:465,nami:480,leon:420,zara:435,yuna:450,
+ axel:465,lila:450,noor:480,finn:435,ines:420,rio:390,maya:465,oscar:435,selene:450,amir:420,
+ tess:465,hugo:465,anouk:450,enzo:360,hana:450,jade:420,pavel:390,aisha:435,nils:480,romy:450,
+ kian:405,lou:450,sacha:420,emma:465,diego:390,alba:435,theo:360,malik:420,cora:450,ilan:480
+});
+export function residentSleepMinutes(id){return LATE_SLEEP_ROUTINES[id]?.duration??RESIDENT_SLEEP_MINUTES[id]??450;}
+
 const BREAKFAST_PLACES = {nova:'boulangerie',iris:'cafe',orion:'boulangerie',elio:'cafe',sora:'boulangerie',tao:'cafe',lyra:'boulangerie',kael:'cafe'};
 const MEAL_LABELS = {home:'Prépare et prend son repas chez soi',cafe:'Prend un repas au café',cantine:'Prend son repas à la cantine du quartier',boulangerie:'Prend une soupe avec du pain chaud',marche:'Mange au comptoir du marché',epicerie:'Prend un repas au comptoir de l’épicerie'};
 const BREAKFAST_LABELS = {home:'Prépare et prend son petit-déjeuner chez soi',cafe:'Prend son petit-déjeuner au café',boulangerie:'Prend du pain frais pour son petit-déjeuner'};
@@ -292,15 +304,16 @@ export function worldDay(minute){return Math.floor(minute/1440)+1;}
 function dailyActivityLife(profile,activities,day){return activities[modLife(day+profile.index%2,activities.length)];}
 export function lifePlan(id, minute, {parkPlans=false,pocketVisits=false,greenhouseWork=false,foundPropertyRound=false}={}) {
   const p=LIFE_PROFILES[id],local=modLife(minute-p.shift,1440),day=Math.floor((minute-p.shift)/1440);
-  const individual=individualDayPlan(id,day);
+  const individual=individualDayPlan(id,day),sleepStarts=1365-residentSleepMinutes(id);
   let kind,place,label,stage,meetingId,companionId;
   if(local<180){kind='work';place=p.work;label=p.tasks[0];stage='work-a';}
   else if(local<240){kind='meal';place=p.meal;label=MEAL_LABELS[place];stage='meal';}
   else if(local<480){kind='work';place=p.work;label=p.tasks[1];stage='work-b';}
   else if(local<individual.errandEnd){kind='errand';({place,label}=dailyActivityLife(p,p.errands,day));stage='errand';}
   else if(local<individual.socialEnd){kind='social';place=Math.floor(p.index/2)%2?'place':'cafe';label='Retrouve le voisinage';stage='social';}
+  else if(local>=840&&local<sleepStarts-15){kind='leisure';place='home';label=INDIVIDUAL_ROUTINES[id].homeActivity;stage='personal-home';}
   else if(local<840){kind='leisure';if(individual.quiet){place='home';label=INDIVIDUAL_ROUTINES[id].homeActivity;stage='personal-home';}else{({place,label}=dailyActivityLife(p,p.leisureActivities,day));stage='leisure';}}
-  else if(local<855){kind='hygiene';place='home';label='Fait une pause aux toilettes avant de dormir';stage='hygiene-evening';}
+  else if(local<sleepStarts){kind='hygiene';place='home';label='Fait une pause aux toilettes avant de dormir';stage='hygiene-evening';}
   else if(local<1365){kind='rest';place='home';label='Dort chez soi';stage='rest';}
   else if(local<1380){kind='hygiene';place='home';label='Passe aux toilettes et se prépare après le réveil';stage='hygiene-morning';}
   else {kind='meal';place=p.breakfast==='home'||modLife(day+1,2)===1?'home':p.breakfast;label=BREAKFAST_LABELS[place];stage='breakfast';}
@@ -326,7 +339,7 @@ export function lifePlan(id, minute, {parkPlans=false,pocketVisits=false,greenho
     }
   }
 
-  if(kind==='leisure'&&!individual.quiet&&AFTER_WORK_BAR.has(id)&&clock>=840&&clock<1440&&modLife(day+p.index,3)===1){
+  if(kind==='leisure'&&!(stage==='personal-home'&&local>=840)&&!individual.quiet&&AFTER_WORK_BAR.has(id)&&clock>=840&&clock<1440&&modLife(day+p.index,3)===1){
     place='bar';label='Passe au Virage écouter et retrouver du monde';stage='after-work-bar';
   }
   if(street&&!individual.quiet&&clock>=street.meeting.start&&clock<street.meeting.end&&['errand','social','leisure'].includes(kind)){
