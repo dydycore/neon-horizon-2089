@@ -37,6 +37,16 @@ The avenue and taxi views are captured in the game engine. The café views are r
 
 See the [changelog](CHANGELOG.md) for current public changes and differences from the private playtest.
 
+### December 5 update: resident reactions
+
+The private playtest now includes five emotion gauges, preferences for household chores, and a tested example of a resident seeking advice on a personal project. The full private playtest is not part of this public snapshot. To try the underlying emotion logic without an API key, run:
+
+```sh
+node examples/resident-emotions-demo.mjs
+```
+
+The example gives Iris and Pavel the same line. Iris reacts to the gardening idea, Pavel stays neutral, and the reaction fades without granting skills or altering the world. [Read the release notes](docs/updates/2026-12-05-resident-life.md) for what was tested and what remains open.
+
 ## One city, two stories
 
 **Your story starts with the Threshold Laboratory.** Explore the district, meet the people who live there, and follow clues about who brought you here and why. The investigation gives you a reason to look closer, without making every resident a quest giver.

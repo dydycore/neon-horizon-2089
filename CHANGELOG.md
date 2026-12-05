@@ -2,6 +2,12 @@
 
 This changelog tracks the public source preview. Private game deployments have a separate version history.
 
+## Resident life update · 2026-12-05
+
+- Added a runnable, API-free [resident emotions example](examples/resident-emotions-demo.mjs) and the standalone reaction module it exercises.
+- Documented the [private playtest update](docs/updates/2026-12-05-resident-life.md), including household preferences, evidence-based conversations, and what has not yet been verified in an ordinary game.
+- Kept the public launcher, assets, and audience unchanged. This release does not export private saves, documents, keys, or the private site configuration.
+
 ## Unreleased
 
 - Add one public verification command for the build, bundle probe, and focused tests.
