@@ -3634,8 +3634,8 @@ for(const [value,label] of [['','Choisir…'],['cindy','Mon parcours seulement']
  const option=textEl('option',label);option.value=value;restartScope.append(option);
 }
 restartScopeLabel.append(restartScope);
-restartDialog.querySelector('h2').textContent='Recommencer sans effacer la ville';
-restartDialog.querySelector('p:not([id])').textContent='Tu repars au Laboratoire du Seuil à 10 h (10:00 AM), aujourd’hui si cette heure n’est pas passée, sinon le lendemain. Les heures sautées ne sont pas simulées. Ton parcours repart sans tes crédits, objets portés, missions, échanges ou accès personnels. Les travaux d’Aurora, les comptes des habitants, les engagements déjà payés, les logements acquis et God restent. Ta clé de connexion est conservée. Son journal et les fichiers déjà archivés restent consultables.';
+restartDialog.querySelector('h2').textContent='Recommencer au prologue d’origine';
+restartDialog.querySelector('p:not([id])').textContent='Dans les deux modes, tu reprends dans le prologue d’origine : la feuille, la mallette et la porte à ouvrir. Le jeu repart à 10 h, le lendemain si cette heure est passée. Les heures sautées ne sont pas simulées. Ton parcours repart sans tes crédits, objets portés, missions, échanges ou accès personnels. Les travaux d’Aurora, les comptes des habitants, les engagements déjà payés, les logements acquis et God restent. Ta clé de connexion est conservée. Son journal et les fichiers déjà archivés restent consultables.';
 $('#restartStatus').before(restartScopeLabel);
 $('#restartGame').setAttribute('aria-label','Recommencer sans effacer la ville');
 $('#confirmRestart').textContent='Confirmer et recommencer';
@@ -3682,7 +3682,8 @@ $('#confirmRestart').onclick=async()=>{
 };
 const arrivalHud=$('#arrivalOpening'),arrivalOpening=createArrivalOpening();
 const showArrival=needsArrivalOpening(stored)&&!localSaveInvalid;
-const openInSeuil=showArrival&&(!qaMode||query.get('laboTrial')==='1');
+// The Seuil is a separate venue, available here only as an explicit QA preview.
+const openInSeuil=showArrival&&qaMode&&query.get('laboTrial')==='1';
 const arrivalPlayer={...ARRIVAL_SPAWN};let arrivalLookForConsole=false;
 let openingBusy=false,arrivalActive=false,arrivalLast=0,arrivalGeometry=[],arrivalBuffer=null,arrivalMeshKey='',arrivalHintUntil=0;
 const arrivalTarget=$('#arrivalTarget');
@@ -10736,3 +10737,6 @@ if(gameRelease&&!qaMode){
  };
  setInterval(()=>void watchRelease.tick({visible:!document.hidden}),2500);
 }
+
+// An explicit restart returns to the original playable prologue.
+if(showArrival&&!qaMode&&stored?.exploration?.arrivalPending===true)queueMicrotask(openArrivalRoom);

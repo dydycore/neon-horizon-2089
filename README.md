@@ -4,7 +4,7 @@
 
 **You wake up in 2089 with one question: why are you here? The city has a question of its own: what should it become?**
 
-It’s 10:00 a.m. at the Threshold Laboratory. You don’t know why you woke up there. Outside, shops are opening, a courier has a delivery to make, and fifty residents are getting on with lives that don’t revolve around you.
+It’s 10:00 a.m. in a dim service room. A sheet of paper falls to the floor. A briefcase sits on a bench, and the door is locked. Outside, shops are opening, a courier has a delivery to make, and fifty residents are getting on with lives that don’t revolve around you.
 
 Néon Horizon is a first-person 3D simulation by **DMTeam**. I wanted to build a game where AI characters do more than talk to you. They work, build relationships, run into problems, and pursue goals that can outlast a conversation. You have a mystery to solve. The residents have a city to keep running.
 
@@ -49,7 +49,7 @@ The example gives Iris and Pavel the same line. Iris reacts to the gardening ide
 
 ## One city, two stories
 
-**Your story starts with the Threshold Laboratory.** Explore the district, meet the people who live there, and follow clues about who brought you here and why. The investigation gives you a reason to look closer, without making every resident a quest giver.
+**Your story starts in the original playable prologue, “A Beat After the Dark.”** Take the briefcase, find out how to unlock the door, and step into Aurora. Explore the district, meet the people who live there, and follow clues about who brought you here and why. The investigation gives you a reason to look closer, without making every resident a quest giver.
 
 **The city’s story starts with what its residents need.** They have homes, schedules, work, friendships, and projects. A shop needs someone to run it, goods to sell, and a way to restock. A cook can’t make a meal from ingredients that aren’t there. When a courier is delayed, the consequences should reach the people waiting on that delivery. The aim is to make those dependencies visible enough that players can follow them through the world.
 

@@ -57,17 +57,18 @@ test('game wiring uses the city 3D camera, motion and threshold; existing saves 
  assert.match(html,/<section id="arrivalOpening"/);
  assert.doesNotMatch(html,/<dialog id="arrivalOpening"|id="arrivalExit"/);
  const start=game.indexOf('const arrivalHud='),code=game.slice(start,game.indexOf("addEventListener('keydown'",start));
- function install(stored,{allowed=true,invalid=false}={}){
+ function install(stored,{allowed=true,invalid=false,qa=false,params=''}={}){
   const map=new Map(),writes=[],notices=[];
   const $=id=>{if(id==='dialog[open]')return null;if(!map.has(id))map.set(id,{dataset:{},style:{},hidden:true,setAttribute(){},append(){}});return map.get(id);};
-  const ctx={$,stored,avenuePrismPreviewPose:()=>null,query:new URLSearchParams(),localSaveInvalid:invalid,createArrivalOpening,needsArrivalOpening,ARRIVAL_MARK,ARRIVAL_NOTE,ARRIVAL_SPAWN,acquireWorld:async()=>allowed,
-   cityObserver:{startSession(){}},explore:{restoreLocation:()=>writes.push('location'),equipArrivalBag:()=>{writes.push('bag');return true;},arrivalCityHint:({hasBag})=>hasBag?'Premier chemin confirmé':'Sans bagage',campaignView:{loreClues:[]}},
+  const query=new URLSearchParams(params),cafeTrial=qa&&query.get('cafeTrial')==='1';
+  const ctx={$,stored,cafeTrial,avenuePrismPreviewPose:()=>null,query,localSaveInvalid:invalid,createArrivalOpening,needsArrivalOpening,ARRIVAL_MARK,ARRIVAL_NOTE,ARRIVAL_SPAWN,acquireWorld:async()=>allowed,
+   cityObserver:{startSession(){}},cafeAurores:{load(){}},explore:{restoreLocation:()=>writes.push('location'),equipArrivalBag:()=>{writes.push('bag');return true;},arrivalCityHint:({hasBag})=>hasBag?'Premier chemin confirmé':'Sans bagage',campaignView:{loreClues:[]}},
    groundCourts:new Map(),restoreAirRoof(){},syncCitySound(){},graphics:{effects:true,sound:false,volume:0},toast:text=>notices.push(text),discoverClue(){},fx:null,gl:null,reducedMotion:false,
-   refreshLifeUI(){},saveLife:()=>writes.push('save'),canvas:{focus(){}},qaMode:true};
+   refreshLifeUI(){},saveLife:()=>writes.push('save'),canvas:{focus(){}},qaMode:qa,storageAvailable:false};
   const api=new Function(...Object.keys(ctx),'let last,started=false,keys,joy,drag;'+code+'return {interactArrival,enterWorld};')(...Object.values(ctx));
   return {$,writes,notices,allow(){allowed=true;},...api};
  }
- const fresh=install(null),f=fresh.$;f('#start').onclick();
+ const fresh=install(null,{params:'laboTrial=1'}),f=fresh.$;f('#start').onclick();
  assert.equal(f('#arrivalOpening').hidden,false);assert.deepEqual(fresh.writes,[]);assert.equal(await fresh.enterWorld(true),false);
  f('#arrivalRead').onclick();assert.equal(f('#arrivalPaper').hidden,true);
  for(const action of ['bag','inspect','power'])fresh.interactArrival({action});
@@ -241,4 +242,9 @@ test('walk from the actual arrival spawn to the bag, locked door, lever, then cr
  assert.equal(crossed,true);
  assert.ok(steps>35&&p.z< -5.46);
  assert.equal(flow.act('exit'),true);assert.equal(flow.act('exit'),false);
+});
+
+test('a confirmed normal restart goes directly to the original prologue',async()=>{
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ assert.ok(game.includes('if(showArrival&&!qaMode&&stored?.exploration?.arrivalPending===true)queueMicrotask(openArrivalRoom);'));
 });
