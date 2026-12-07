@@ -117,7 +117,7 @@ export function createCityTexts(saved,{known=()=>true,hasContact=()=>false,onEve
   if(processing||open!==true||paused===true||!minute(m)||lastPump===m)return events;
   if(!queue.length)return events;
   lastPump=m;processing=true;
-  const used=new Set();
+  const used=new Set(history.filter(r=>r.minute===m&&r.from==='npc'&&r.kind==='chat').map(r=>r.npcId));
   try{
    for(let i=0;i<queue.length;){
     const q=queue[i];if(q.at>m){i++;continue;}
@@ -165,4 +165,101 @@ export function createCityTexts(saved,{known=()=>true,hasContact=()=>false,onEve
  function markRead(npcId){let changed=0;for(const r of history)if(r.npcId===npcId&&r.unread){r.unread=false;changed++;}return changed;}
  return Object.freeze({send,leaveDoorbell,recordEchoDeep,notify,tick,thread,threads,unread,markRead,number:cityTextNumber,
   snapshot:()=>({version:1,nextId,history:history.map(clone),queue:queue.map(clone),seen:[...seen]})});
+}
+
+// Everyday resident-to-resident texts. Only local, authored exchanges: no
+// real destinations, calendar promises, model requests, or player contacts.
+// Topic IDs are stored by position: append future topics instead of reordering.
+const residentTopics=[
+ ['Ça va de ton côté aujourd’hui ?', 'Oui, pas mal. Ça fait du bien de prendre deux minutes pour jaser.'],
+ ['T’as quelque chose qui t’a fait rire aujourd’hui ?', 'Pas encore, mais juste la question me fait sourire.'],
+ ['Toi, après une grosse journée, tu préfères le silence ou de la musique ?', 'Un peu de silence pour commencer. Après, la musique reprend sa place.'],
+ ['As-tu une idée de collation quand t’en as assez de toujours manger la même chose ?', 'Je changerais juste un ingrédient que t’aimes. Pas besoin de réinventer le repas.'],
+ ['Je cherche une idée pour décrocher un peu. Toi, tu fais quoi ?', 'Une petite marche, sans me donner de destination. Ça me change les idées.'],
+ ['J’essaie de trouver un peu de temps juste pour moi. Des fois je remplis trop ma journée.', 'Je te comprends. Garde-toi au moins un petit bout de temps sans rien de prévu.'],
+ ['T’as tendance à finir un projet avant d’en commencer un autre ?', 'En théorie, oui. En pratique, j’ai souvent deux idées sur la table.'],
+ ['Si t’avais un après-midi libre, tu resterais dans le quartier ou tu partirais marcher ?', 'Je resterais près d’ici, mais je prendrais un chemin différent.'],
+ ['Hé, je prends des nouvelles. Réponds quand t’as un moment.', 'Je viens de voir ton message. Merci d’avoir pensé à moi.'],
+ ['Parfois je préfère regarder la ville que faire quelque chose de spécial. Toi aussi ?', 'Oui. Des fois c’est justement le genre de pause dont j’ai besoin.'],
+ ['Petite question : tu lis jusqu’au bout même si l’histoire ne t’accroche pas ?', 'J’essaie un peu. Après ça je me donne le droit d’en choisir une autre.'],
+ ['J’aime ça avoir un petit projet à côté, sans pression. Toi, ça te tente ou ça te fatigue ?', 'Tant que ça reste pour le plaisir, ça me tente. Dès que je me presse, j’aime moins ça.']
+];
+const residentTextCap=160, replyDelay=4, replyExpiry=180, personalGap=55, pairGap=180;
+const textPair=(a,b)=>[a,b].sort().join(':');
+const textHash=s=>[...s].reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619)>>>0,2166136261);
+export function validateResidentTexts(saved,known){
+ if(!exact(saved,'rows,version')||saved.version!==1||!bounded(saved.rows,residentTextCap))return false;
+ let last=-1;
+ return saved.rows.every(r=>{
+  if(!exact(r,'from,reply,sent,to,topic')||![r.from,r.to].every(v=>id(v)&&v!=='echo'&&known(v))||
+     r.from===r.to||!minute(r.sent)||r.sent<=last||!Number.isInteger(r.topic)||!residentTopics[r.topic]||
+     r.reply!==null&&(!minute(r.reply)||r.reply<r.sent+replyDelay||r.reply>r.sent+replyExpiry))return false;
+  last=r.sent;return true;
+ });
+}
+const canUseHandset=at=>at?.kind==='room'||at?.kind==='private'||
+ at?.kind==='street'&&!at.walking&&!at.waiting;
+export function createResidentTexts(saved,{residents=[],relation,hasDevice,otherwiseFree,presence}={}){
+ const cast=new Map(residents.map(n=>[n.id,n]));
+ const rows=validateResidentTexts(saved,id=>cast.has(id))?saved.rows.map(clone):[];
+ let lastTick=-1;
+ const canTalk=(a,b)=>{
+  const r=relation?.(a,b);
+  return !!r&&(r.enmity||0)<22&&(r.rivalry||0)<36&&(r.status==='couple'||(r.friendship||0)>=32);
+ };
+ const device=v=>hasDevice?.(v)===true;
+ const free=n=>!!n&&!n.held&&!n.busy&&!n.walking&&!n.route?.length&&!n.sleeping&&
+  ['social','leisure','meal'].includes(n.plan?.kind)&&!n.plan.meetingId&&!n.plan.waterDuty&&!['clean','tidy'].includes(n.plan.homeTask)&&
+  otherwiseFree?.(n.id)!==false&&(!presence||canUseHandset(presence(n.id)));
+ function tick({minute:raw,active=false}={}){
+  const m=Math.floor(raw);
+  if(!active||!minute(m)||m<=lastTick)return false;
+  lastTick=m;
+  let changed=false;
+  const sentBy=new Map(),openPairs=new Set(),lastByPair=new Map();
+  for(const row of rows){
+   sentBy.set(row.from,Math.max(sentBy.get(row.from)??-Infinity,row.sent));
+   lastByPair.set(textPair(row.from,row.to),row.sent);
+   if(row.reply!==null)sentBy.set(row.to,Math.max(sentBy.get(row.to)??-Infinity,row.reply));
+  }
+  for(const row of rows){
+   if(row.reply!==null)continue;
+   const pair=textPair(row.from,row.to);
+   if(m>row.sent+replyExpiry)continue;
+   openPairs.add(pair);
+   if(m<row.sent+replyDelay||!free(cast.get(row.to))||!device(row.to)||!device(row.from)||!canTalk(row.to,row.from)||
+      m-(sentBy.get(row.to)??-Infinity)<8)continue;
+   row.reply=m;sentBy.set(row.to,m);changed=true;
+  }
+  // Use the real current minute; loading or jumping time never backfills texts.
+  if(m%12!==5||m<= (rows.at(-1)?.sent??-1))return changed;
+  const options=[];
+  for(const a of cast.values()){
+   if(!free(a)||!device(a.id)||m-(sentBy.get(a.id)??-Infinity)<personalGap)continue;
+   for(const b of cast.values()){
+    if(a===b||!device(b.id)||!canTalk(a.id,b.id))continue;
+    const pair=textPair(a.id,b.id),last=lastByPair.get(pair)??-Infinity;
+    if(openPairs.has(pair)||m-last<pairGap)continue;
+    options.push({from:a.id,to:b.id,pair,last,weight:textHash(a.id+':'+b.id+':'+m)});
+   }
+  }
+  options.sort((a,b)=>a.last-b.last||a.weight-b.weight);
+  const picked=options[0];if(!picked)return changed;
+  const {from,to,pair}=picked;
+  const recent=new Set(rows.filter(r=>textPair(r.from,r.to)===pair).slice(-3).map(r=>r.topic));
+  const start=textHash(from+':'+to+':'+m)%residentTopics.length;
+  const topic=residentTopics.map((_,i)=>(start+i)%residentTopics.length).find(i=>!recent.has(i));
+  rows.push({from,to,topic,sent:m,reply:null});if(rows.length>residentTextCap)rows.shift();
+  return true;
+ }
+ return Object.freeze({tick,
+  snapshot:()=>({version:1,rows:rows.map(clone)}),
+  activity:()=>rows.flatMap(r=>[
+   {from:r.from,to:r.to,minute:r.sent,kind:'sent'},
+   ...(r.reply===null?[]:[{from:r.to,to:r.from,minute:r.reply,kind:'reply'}])
+  ]).sort((a,b)=>b.minute-a.minute),
+  thread:id=>rows.filter(r=>r.from===id||r.to===id).flatMap(r=>[
+   {from:r.from,to:r.to,minute:r.sent,text:residentTopics[r.topic][0]},
+   ...(r.reply===null?[]:[{from:r.to,to:r.from,minute:r.reply,text:residentTopics[r.topic][1]}])]).sort((a,b)=>a.minute-b.minute)
+ });
 }

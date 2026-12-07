@@ -22,7 +22,7 @@ import {validateRoofGarden} from './roof-garden.js';
 import {validateGardenTrolley} from './garden-trolley.js';
 import {isTransferableInventoryItem} from './survival.js';
 import {validateResidentMoves} from './resident-moves.js';
-import {validateCityTexts} from './city-texts.js';
+import {validateCityTexts,validateResidentTexts} from './city-texts.js';
 import {MAX_PLAYER_SHOP_LOG,validatePlayerShopOrders} from './player-shop-orders.js';
 import {validatePlayerHousing,isPlayerHome} from './player-housing.js';
 import {validateCinemaProgram,validateRegisseurWorks} from './cinema-program.js';
@@ -89,7 +89,7 @@ const campaignChoices={main_trace:['trace_local','trace_shared'],main_route:['ro
 const sideMissions=Object.keys(campaignChoices).filter(k=>!k.startsWith('main_')&&k!=='ending');
 const campaignJournalIds=[...campaignPoints.map(id=>'point:'+id),...campaignMissions.map(id=>'mission:'+id),...Object.values(campaignChoices).flat().map(id=>'choice:'+id),'choice:wait_before_choice',...['place','year','threshold','provenance','anchors','cause','route','destination'].map(id=>'fact:'+id),'ending:return_home','ending:stay_in_aurora'];
 const maxDate=253402300799999;
-const saveFields=['foundProperty','version','minute','speed','paused','savedAt','clockEpochDay','events','residents','clues','seen','knowledge','relationships','conversations','exploration','neighbourLife','cityProps','cityInventions','cityFoodChain','cityEquipment','cargoPrototype','gardenTrolley','roofGarden','cityWater','cafeBeans','cafeDishes','cityTraining','residentLifeGoals','residentSkills','playerPractice','cityHousing','citizenMemory','cityOutings','cityAmbitions','cityInfluence','cityCrafting','citySupply','cityRenovations','airMobility','airRoof','airGroundResidence','airRoofGuests','cityDaybook','cityAlcohol','cityNutrition','cityInitiatives','residentInitiatives','residentBeliefs','residentCareers','cityStories','cityDirector','venueBudgets','citySocial','cityPhone','tailorOrders','residentArt','diegoAlbum','cityPlayerRequests','residentDirections','neighbourhoodDispatch','fictionalCreditTransfers','playerFinance','cinemaProgram','regisseurWorks','godLighting','godWorkshop','godTeam','assistanceCases','cinemaSurface','cinemaCaptures','cinemaArchive','playerHousing','civicOffices','cityTexts','playerShop','residentMoves','walkRituals','escortCheckpoint'];
+const saveFields=['foundProperty','version','minute','speed','paused','savedAt','clockEpochDay','events','residents','clues','seen','knowledge','relationships','conversations','exploration','neighbourLife','cityProps','cityInventions','cityFoodChain','cityEquipment','cargoPrototype','gardenTrolley','roofGarden','cityWater','cafeBeans','cafeDishes','cityTraining','residentLifeGoals','residentSkills','playerPractice','cityHousing','citizenMemory','cityOutings','cityAmbitions','cityInfluence','cityCrafting','citySupply','cityRenovations','airMobility','airRoof','airGroundResidence','airRoofGuests','cityDaybook','cityAlcohol','cityNutrition','cityInitiatives','residentInitiatives','residentBeliefs','residentCareers','cityStories','cityDirector','venueBudgets','citySocial','cityPhone','tailorOrders','residentArt','diegoAlbum','cityPlayerRequests','residentDirections','neighbourhoodDispatch','fictionalCreditTransfers','playerFinance','cinemaProgram','regisseurWorks','godLighting','godWorkshop','godTeam','assistanceCases','cinemaSurface','cinemaCaptures','cinemaArchive','playerHousing','civicOffices','cityTexts','residentTexts','playerShop','residentMoves','walkRituals','escortCheckpoint'];
 
 export class SaveTransferError extends Error {
  constructor(code,message){super(message);this.name='SaveTransferError';this.code=code;}
@@ -541,6 +541,7 @@ function validateSave(save){
  optional(save,'tailorOrders',(v,p)=>{if(!validateTailorOrders(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'residentMoves',(v,p)=>{if(!validateResidentMoves(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityTexts',(v,p)=>{if(!validateCityTexts(v,id=>residents.has(id)))invalid(p);},'save');
+ optional(save,'residentTexts',(v,p)=>{if(!validateResidentTexts(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'playerShop',(v,p)=>{if(!validatePlayerShopOrders(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'civicOffices',(v,p)=>{if(!validateCivicOffices(v,{unit:isPlayerHome,known:id=>residents.has(id)}))invalid(p);},'save');
  optional(save,'playerHousing',(v,p)=>{if(!validatePlayerHousing(v))invalid(p);},'save');
@@ -597,7 +598,7 @@ function resetWorldArchive(previous,physicalEffects){
 const persistentSurvival=['elapsedMinutes','allowanceDay','helpCount','nextWorkAt','collectedRecovery','claimedGifts','objectProgress','repeatableProgress'];
 const playerPrivateFields=['playerPractice','clues','seen','knowledge','relationships','conversations','cityTexts','cityPhone','escortCheckpoint','airRoof','airGroundResidence','walkRituals','playerFinance'];
 const residentPrivateFields=['events','neighbourLife','residentSkills','citizenMemory','cityOutings','cityInfluence','cityDaybook',
- 'residentInitiatives','residentLifeGoals','residentCareers','citySocial','airRoofGuests'];
+ 'residentInitiatives','residentTexts','residentLifeGoals','residentCareers','citySocial','airRoofGuests'];
 const publicDrop=scene=>scene==='street'||typeof scene==='string'&&/^building-\d+:(?:venue:[a-z_]+|lobby|landing:\d+)$/.test(scene);
 function resetLuggage(saved){
  if(!saved)return {version:1,bags:[]};

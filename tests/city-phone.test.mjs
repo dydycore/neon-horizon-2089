@@ -209,3 +209,51 @@ test('a relayed invitation is not an arrival: only the available recipient and a
  assert.equal(ask(),true);assert.match(notes.at(-1),/a accepté.*agenda.*pas encore sur place/);assert.equal(bookings,1);
  assert.equal(cityRequests.snapshot().meetings[0].status,'planned');
 });
+
+test('a resident walking or waiting on the way home is busy, not already asleep',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {createCityTexts}=await import('../public/city-texts.js');
+ const source=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
+ const body=source.slice(source.indexOf('function phoneAvailability('),source.indexOf('function tailorRoute('));
+ const resident={id:'hana',plan:{kind:'rest',place:'home'},walking:true,route:[{x:3,z:4}]};
+ let where={kind:'street',walking:true};
+ const availability=new Function('life','residentPresence',body+'\nreturn phoneAvailability;')(
+  {get:id=>id==='hana'?resident:null},()=>where);
+ const phone=createCityPhone();
+ phone.exchange(verified('hana'));
+ const call=minute=>phone.call({...tick(minute),npcId:'hana',availability});
+ const sms=createCityTexts(null,{known:id=>id==='hana',hasContact:id=>id==='hana'});
+ assert.equal(sms.send({npcId:'hana',text:'À demain !',minute:20}).ok,true);
+ const messages=minute=>sms.tick({minute,open:true,availability,reply:()=>'À demain !'});
+ assert.equal(call(21).reason,'busy');
+ resident.walking=false;
+ resident.route=[];
+ where={kind:'street',waiting:true};
+ assert.equal(call(32).reason,'busy');
+ assert.equal(messages(32).length,0);
+ where={kind:'transit'};
+ assert.equal(call(43).reason,'busy');
+ where={kind:'private',ownHome:true};
+ assert.equal(call(54).reason,'asleep');
+ assert.equal(messages(54).length,0);
+ where={kind:'room',loc:{type:'apartment',residentId:'hana'}};
+ assert.equal(call(65).reason,'asleep');
+ resident.plan={kind:'hygiene',place:'home'};
+ assert.equal(call(76).reason,'busy');
+ resident.plan={kind:'leisure',place:'home'};
+ // The simulation plan changed before the presentation finished the trip.
+ where={kind:'transit'};
+ assert.equal(call(87).reason,'busy');
+ assert.equal(messages(87).length,0);
+ where={kind:'street',walking:true,waiting:false};
+ assert.equal(call(98).reason,'busy');
+ assert.equal(messages(98).length,0);
+ where={kind:'street',walking:false,waiting:true};
+ assert.equal(call(109).reason,'busy');
+ assert.equal(messages(109).length,0);
+ where={kind:'private',ownHome:true};
+ assert.equal(call(120).call.status,'answered');
+ assert.equal(messages(120).length,1);
+ assert.equal(messages(121).length,0);
+ assert.equal(availability('echo'),'available');
+});

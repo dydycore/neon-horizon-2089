@@ -12,6 +12,7 @@ export const isPlayerHome=id=>PLAYER_HOME_UNITS.some(u=>u.id===id);
 export const PLAYER_STORAGE={fridge:'Frigo',cabinet:'Placard et étagères',wardrobe:'Penderie'};
 const items={
  eau:'fridge',banane:'fridge',pain:'fridge',fruits:'fridge',soupe:'fridge',repas:'fridge',
+ fruit_toit:'fridge',baie_azur:'fridge',repas_marche:'fridge',repas_jardin:'fridge',repas_azur:'fridge',
  croissant_aurores:'fridge',beigne_orbite:'fridge',muffin_lueur:'fridge',scone_aurores:'fridge',
  manteau:'wardrobe',foulard:'wardrobe',veste_irisee:'wardrobe',pantalon_cendre:'wardrobe',gants_aurore:'wardrobe',
  canette:'cabinet',bouteille:'cabinet',ferraille:'cabinet',composant:'cabinet',bracelet:'cabinet',pendentif:'cabinet',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPlayerHousing,validatePlayerHousing,PLAYER_HOME_UNITS} from '../public/player-housing.js';
-import {createSurvival,createSurvivalState} from '../public/survival.js';
+import {createPlayerHousing,validatePlayerHousing,PLAYER_HOME_UNITS,playerStorageFor} from '../public/player-housing.js';
+import {createSurvival,createSurvivalState,SURVIVAL_PRODUCTS} from '../public/survival.js';
 import {parseYouTubeVideo} from '../public/aurora-tv.js';
 test('six apartments debit real fictional credits, and rents do not silently extend',()=>{
  const survival=createSurvival({...createSurvivalState(),credits:100}),received=[];
@@ -50,4 +50,28 @@ test('the Régie starts with two real, differently priced and sized listings in 
  for(const u of units)assert.ok(leases.acquire(u.id,'rent',780).ok);
  const loaded=createPlayerHousing({saved:leases.snapshot()});
  assert.equal(loaded.view(780).filter(u=>u.status==='rented').length,6);
+});
+
+test('takeout bowls and roof fruit can be put in the fridge and recovered after a save',()=>{
+ const food=SURVIVAL_PRODUCTS.filter(p=>p.effects.food>0);
+ for(const p of food)assert.equal(playerStorageFor(p.id),'fridge',p.id);
+ assert.equal(playerStorageFor('cafe_aurora'),null,'the hot reusable cup has its own service flow');
+ const survival=createSurvival({...createSurvivalState(),credits:100});
+ const first=PLAYER_HOME_UNITS[0];
+ const deps={pay:()=>true,moveBag:survival.moveBagItem};
+ let home=createPlayerHousing(deps);
+ assert.ok(home.acquire(first.id,'rent',600).ok);
+ const takeout=['repas_marche','repas_jardin','repas_azur','fruit_toit','baie_azur'];
+ const put=(item,store)=>home.move({id:first.id,bin:'fridge',item,put:store,minute:610,onSite:true});
+ for(const item of takeout){
+  const p=SURVIVAL_PRODUCTS.find(p=>p.id===item);let receipts=0;
+  assert.ok(survival.buyRetailItem(item,1,p.price,()=>{receipts++;return true;}));
+  assert.equal(receipts,1);
+  assert.ok(put(item,true).ok);assert.equal(survival.inventoryCount(item),0);
+ }
+ assert.ok(validatePlayerHousing(home.snapshot()));
+ home=createPlayerHousing({...deps,saved:JSON.parse(JSON.stringify(home.snapshot()))});
+ assert.deepEqual(home.view(610)[0].bins.fridge,Object.fromEntries(takeout.map(id=>[id,1])));
+ for(const item of takeout){assert.ok(put(item,false).ok);assert.equal(put(item,false).ok,false);assert.equal(survival.inventoryCount(item),1);}
+ assert.deepEqual(home.view(610)[0].bins.fridge,{});
 });

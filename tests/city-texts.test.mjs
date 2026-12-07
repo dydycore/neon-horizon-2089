@@ -60,3 +60,21 @@ test('thread state is isolated, and repeated render ticks do not send two replie
  assert.notEqual(sms.thread('miko')[0].text,'Mutated');
  assert.equal(validateCityTexts(sms.snapshot(),known),true);
 });
+
+test('reloading in the same minute does not let a resident reply twice or hold other deliveries',()=>{
+ const options={known:id=>['iris','leon'].includes(id),hasContact:()=>true};
+ const sms=createCityTexts(null,options);
+ for(const text of ['Salut, as-tu un moment?', 'Je voulais aussi prendre de tes nouvelles.'])
+  assert.ok(sms.send({npcId:'iris',text,minute:600}).ok);
+ assert.ok(sms.send({npcId:'leon',text:'Un bonjour en passant.',minute:600}).ok);
+ const reply=()=> 'Merci de penser à moi.';
+ assert.deepEqual(sms.tick(at(602,{availability:id=>id==='iris',reply})).map(r=>r.npcId),['iris']);
+ const saved=JSON.parse(JSON.stringify(sms.snapshot()));
+ assert.equal(validateCityTexts(saved,options.known),true);
+ const loaded=createCityTexts(saved,options);
+ assert.ok(loaded.notify({npcId:'iris',text:'La commande est arrivée.',minute:602,key:'order:1'}));
+ assert.deepEqual(loaded.tick(at(602,{reply})).map(r=>[r.npcId,r.kind]),[['leon','chat'],['iris','order']]);
+ const final=loaded.tick(at(603,{reply}));
+ assert.deepEqual(final.map(r=>[r.npcId,r.kind,r.minute]),[['iris','chat',603]]);
+ assert.deepEqual(loaded.tick(at(604,{reply})),[]);
+});

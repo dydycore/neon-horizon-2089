@@ -45,3 +45,33 @@ test('citywide timeline records a real toilet stop, sleep, meal and day off with
  assert.ok(validateCityDaybook(book.snapshot(),[a]));
  assert.equal(book.timeline({minute:5000}).length,0);
 });
+
+test('a coworker on the roster cannot cover leave while their actual schedule sends them elsewhere',()=>{
+ const residents=[{id:'ada'},{id:'remy'}];
+ const windows=[{start:600,duration:120}];
+ const venues={bibliotheque:{roster:residents.map(({id})=>({npcId:id,blocks:windows}))},
+  archives:{roster:[{npcId:'remy',blocks:windows}]}};
+ let elsewhere=true,shortBreak=false;
+ const planAt=(id,minute)=>{
+  const at=minute%1440;
+  return at>=600&&at<720&&!(id==='remy'&&shortBreak&&at===660)?
+   {kind:'work',key:id+'-shift',place:id==='remy'&&elsewhere?'archives':'bibliotheque'}:
+   {kind:'leisure',key:id+'-rest',place:'home'};
+ };
+ const leave=createCityVacations({residents,planAt,venues,careers:id=>id==='remy'?{phase:'active'}:null});
+ assert.equal(leave.schedule(2),null);
+ elsewhere=false;shortBreak=true;leave.invalidate();
+ assert.equal(leave.schedule(2),null,'the only fully covered stretches are shorter than the leave minimum');
+ shortBreak=false;leave.invalidate();
+ assert.deepEqual(leave.schedule(2),{id:'ada',start:0,end:1440,full:true});
+});
+
+test('a signed reassignment can supply the actual relief shift, not merely nominal roster hours',()=>{
+ const residents=[{id:'ada'},{id:'remy'}],blocks=[{start:600,duration:120}];
+ const venues={bibliotheque:{roster:residents.map(({id})=>({npcId:id,blocks}))}};
+ const planAt=(id,minute)=>id==='ada'&&minute%1440>=600&&minute%1440<720?
+  {kind:'work',key:'shift',place:'bibliotheque'}:{kind:'leisure',key:'home',place:'home'};
+ const leave=createCityVacations({residents,venues,planAt,reliefPlanAt:(id,minute)=>
+  id==='remy'&&minute%1440>=600&&minute%1440<720?{kind:'work',place:'bibliotheque'}:planAt(id,minute)});
+ assert.equal(leave.schedule(2)?.id,'ada');
+});

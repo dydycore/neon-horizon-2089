@@ -48,6 +48,9 @@ export function createCivicOffices({saved,listUnits=()=>[],getStaff,canPay,acqui
   const m=time(raw),l=listing(id,m);let r=row(id);
   if(!at(m)||!l||l.status==='owned')return fail('unavailable');
   if(canVisit(id,m))return {ok:true,existing:true,ready:true};
+  // A visit key and a signed-at-desk reservation expire independently.
+  // A stale request button cannot overwrite a reservation still in force.
+  if(r?.hold!=null&&m<r.hold)return fail('active-reservation');
   const existing=r?.visit===null&&m>=r.created&&m-r.created<2*VISIT_TTL;
   if(!existing){
    if(r)housing.splice(housing.indexOf(r),1);

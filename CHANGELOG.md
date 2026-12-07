@@ -2,6 +2,13 @@
 
 This changelog tracks the public source preview. Private game deployments have a separate version history.
 
+## Public preview update · 2026-12-06
+
+- Residents who know each other can exchange everyday texts independently of the player, without an API key. The Observatory shows who messaged whom and when, not the private text.
+- Calls and text replies respect physical travel and queues; reloading does not make a resident answer twice in the same minute.
+- An expired apartment visit no longer clears an active hold. Vacation requests require real shift coverage, and crafting checks the actual room rather than the schedule. The home fridge now accepts the new prepared meals and rooftop fruit.
+- The public preview receives selected changes. Private saves, API credentials, PDF references, and the private deployment are not included.
+
 ## Resident sleep schedules · 2026-12-05
 
 - The 50 residents now have individualized schedules with six to eight hours of sleep. Existing work shifts and waking times stay in place; free time reclaimed before bed can be spent quietly at home.

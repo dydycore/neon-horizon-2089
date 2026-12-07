@@ -169,3 +169,22 @@ test('the refuge shift view distinguishes unavailable, waiting, working and alre
  assert.equal(r.o.collect(start+21,true,'stock-count-verified').ok,false);
  assert.equal(r.wages,0);
 });
+
+test('a repeated visit request cannot erase a still-valid reservation after the visit key expires',()=>{
+ const f=harness({withAgent:true});
+ assert.ok(f.o.requestVisit(studio.id,100,true).ready);
+ assert.ok(f.o.arrive(studio.id,1530));
+ const hold=f.o.reserve(studio.id,'rent',1535,true);assert.ok(hold.ok);
+ const again=harness({save:f.save(),withAgent:true,wallet:f.bag.view.credits});
+ assert.equal(again.o.canVisit(studio.id,1540),false);
+ const before=again.o.housing(studio.id);
+ const request=again.o.requestVisit(studio.id,1541,true);
+ assert.deepEqual(request,{ok:false,reason:'active-reservation'});
+ assert.deepEqual(again.o.housing(studio.id),before);
+ assert.equal(again.o.canVisit(studio.id,1541),false);
+ assert.equal(again.o.journal().filter(e=>e.type==='visit').length,1);
+ assert.equal(again.pays,0);
+ assert.ok(again.o.finish(studio.id,'rent',1545,true).ok);
+ assert.equal(again.o.finish(studio.id,'rent',1545,true).ok,false);
+ assert.equal(again.pays,1);
+});

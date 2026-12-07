@@ -46,7 +46,7 @@ import {createResidentMoves} from '/resident-moves.js';
 import {parseYouTubeVideo} from '/aurora-tv.js';
 import {ARRIVAL_NOTE,SURVIVAL_PRODUCTS,RECOVERY_ITEMS,OWNED_GIFT_ITEMS,SURVIVAL_LIMITS} from '/survival.js';
 import {createPlayerShopOrders,findShopProduct,PLAYER_SHOP_PRODUCTS,DISPLAY_LAMP_TONES,drawDisplayLamps} from '/player-shop-orders.js';
-import {createCityTexts,cityTextNumber} from '/city-texts.js';
+import {createCityTexts,cityTextNumber,createResidentTexts} from '/city-texts.js';
 import {drawDroppedPlayerObject,drawPlayerHeldObject} from '/player-held-object.js';
 import {createPlayerServiceAnimation,drawPlayerServiceProps,createCantineBowlService,drawCantineBowlService} from '/player-service-animation.js';
 import {createPlayerHousing,HOUSING_TIERS,PLAYER_HOME_UNITS,playerStorageFor} from '/player-housing.js';
@@ -547,7 +547,7 @@ let selectedResident=null,lastLifeUI=0,lastSaved=0;
 const SAVE_BACKUP_KEY=SAVE_KEY+'-before-import';
 let saveSwapInProgress=false;
 let civicOffices,civicWorking=false,civicHousingTransaction=false;
-function currentSave(){playerFinance.observe(explore?.survivalView?.credits,Math.floor(life.minute));const escortCheckpoint=escortSave(),archiveSnapshot=cinemaArchive.snapshot();return {...life.snapshot(),...(foundProperty.recall('sora')||foundProperty.recall('ines')?{foundProperty:foundProperty.snapshot()}:{}),...(escortCheckpoint?{escortCheckpoint}:{}),walkRituals:walkRituals.snapshot(),neighbourLife:neighbourLife.snapshot(),cityProps:cityProps.snapshot(),cityInventions:inventions.snapshot(),roofGarden:roofGarden.snapshot(),cityWater:cityWater.snapshot(),cafeBeans,...(cafeDishes.view().dirty||cafeDishes.view().washed||cafeDishes.view().carried?{cafeDishes:cafeDishes.snapshot()}:{}),...(typeof foodChain!=='undefined'&&foodChain?{cityFoodChain:foodChain.snapshot()}:{}),cityTraining:training.snapshot(),...(typeof residentGoals!=='undefined'&&residentGoals?{residentLifeGoals:residentGoals.snapshot()}:{}),residentSkills:residentSkills.snapshot(),...(typeof playerPractice==='undefined'?{}:{playerPractice:playerPractice.snapshot()}),cityHousing:housing.snapshot(),citizenMemory:citizenMemory.snapshot(),cityOutings:outings.snapshot(),cityAmbitions:ambitions.snapshot(),cityInfluence:influence.snapshot(),cityCrafting:crafting.snapshot(),citySupply:supply.snapshot(),...(typeof equipment!=='undefined'&&(equipment.view()||equipment.ingredientView())?{cityEquipment:equipment.snapshot()}:{}),...(typeof cargoPrototype!=='undefined'&&cargoPrototype.view()?{cargoPrototype:cargoPrototype.snapshot()}:{}),...(typeof gardenTrolley!=='undefined'&&gardenTrolley.view()?{gardenTrolley:gardenTrolley.snapshot()}:{}),cityRenovations:renovation.snapshot(),airMobility:airMobility.snapshot(),...(airRoof?{airRoof:airRoof.id}:{}),...(!airRoof&&!explore?.indoors&&airGroundResidence?{airGroundResidence}:{}),...(airRoofGuests.size?{airRoofGuests:[...airRoofGuests].map(([id,{roof,until}])=>({id,roof:roof.id,until}))}:{}),cityDaybook:daybook.snapshot(),cityAlcohol:alcohol.snapshot(),cityNutrition:nutrition.snapshot(),cityInitiatives:initiatives.snapshot(),residentInitiatives:personalInitiatives.snapshot(),...(typeof residentBeliefs==='undefined'?{}:{residentBeliefs:residentBeliefs.snapshot()}),residentCareers:careers.snapshot(),cityStories:cityStories.snapshot(),cityPhone:cityPhone.snapshot(),tailorOrders:tailorOrders.snapshot(),residentArt:residentArt.snapshot(),...(typeof diegoAlbum!=='undefined'&&diegoAlbum?.list().length?{diegoAlbum:diegoAlbum.snapshot()}:{}),cityPlayerRequests:cityRequests.snapshot(),residentDirections:residentDirections.snapshot(),...(neighbourhoodDispatch?{neighbourhoodDispatch:neighbourhoodDispatch.snapshot()}:{}),fictionalCreditTransfers:fictionalCreditTransfers.snapshot(),playerFinance:playerFinance.snapshot(),cinemaProgram:cinemaProgram.snapshot(),regisseurWorks:regisseurWorks.snapshot(),assistanceCases:assistanceCases.snapshot(),godWorkshop:godWorkshop.snapshot(),godTeam:godTeam.snapshot(),godLighting:godLighting.snapshot(),cinemaSurface:cinemaSurfaceCases.snapshot(),...(cinemaCaptures.snapshot().rows.length?{cinemaCaptures:cinemaCaptures.snapshot()}:{}),...(archiveSnapshot.rows.length?{cinemaArchive:archiveSnapshot}:{}),playerHousing:playerHousing.snapshot(),...(typeof civicOffices==='undefined'?{}:{civicOffices:civicOffices.snapshot()}),cityTexts:cityTexts.snapshot(),playerShop:playerShop.snapshot(),residentMoves:residentMoves.snapshot(),cityDirector:cityDirector.snapshot(),...(typeof venueBudgets==='undefined'?{}:{venueBudgets:venueBudgets.snapshot()}),citySocial:citySocial.snapshot(),clues:[...discoveredClues],seen:[...seen],knowledge:Object.fromEntries(Object.entries(knowledge).map(([id,k])=>[id,{...k,notes:sanitizeDiscoveryNotes(k.notes)}])),relationships,conversations:conversationMemory.snapshot(),exploration:explore?.snapshot()};}
+function currentSave(){playerFinance.observe(explore?.survivalView?.credits,Math.floor(life.minute));const escortCheckpoint=escortSave(),archiveSnapshot=cinemaArchive.snapshot();return {...life.snapshot(),...(foundProperty.recall('sora')||foundProperty.recall('ines')?{foundProperty:foundProperty.snapshot()}:{}),...(escortCheckpoint?{escortCheckpoint}:{}),walkRituals:walkRituals.snapshot(),neighbourLife:neighbourLife.snapshot(),cityProps:cityProps.snapshot(),cityInventions:inventions.snapshot(),roofGarden:roofGarden.snapshot(),cityWater:cityWater.snapshot(),cafeBeans,...(cafeDishes.view().dirty||cafeDishes.view().washed||cafeDishes.view().carried?{cafeDishes:cafeDishes.snapshot()}:{}),...(typeof foodChain!=='undefined'&&foodChain?{cityFoodChain:foodChain.snapshot()}:{}),cityTraining:training.snapshot(),...(typeof residentGoals!=='undefined'&&residentGoals?{residentLifeGoals:residentGoals.snapshot()}:{}),residentSkills:residentSkills.snapshot(),...(typeof playerPractice==='undefined'?{}:{playerPractice:playerPractice.snapshot()}),cityHousing:housing.snapshot(),citizenMemory:citizenMemory.snapshot(),cityOutings:outings.snapshot(),cityAmbitions:ambitions.snapshot(),cityInfluence:influence.snapshot(),cityCrafting:crafting.snapshot(),citySupply:supply.snapshot(),...(typeof equipment!=='undefined'&&(equipment.view()||equipment.ingredientView())?{cityEquipment:equipment.snapshot()}:{}),...(typeof cargoPrototype!=='undefined'&&cargoPrototype.view()?{cargoPrototype:cargoPrototype.snapshot()}:{}),...(typeof gardenTrolley!=='undefined'&&gardenTrolley.view()?{gardenTrolley:gardenTrolley.snapshot()}:{}),cityRenovations:renovation.snapshot(),airMobility:airMobility.snapshot(),...(airRoof?{airRoof:airRoof.id}:{}),...(!airRoof&&!explore?.indoors&&airGroundResidence?{airGroundResidence}:{}),...(airRoofGuests.size?{airRoofGuests:[...airRoofGuests].map(([id,{roof,until}])=>({id,roof:roof.id,until}))}:{}),cityDaybook:daybook.snapshot(),cityAlcohol:alcohol.snapshot(),cityNutrition:nutrition.snapshot(),cityInitiatives:initiatives.snapshot(),residentInitiatives:personalInitiatives.snapshot(),...(typeof residentBeliefs==='undefined'?{}:{residentBeliefs:residentBeliefs.snapshot()}),residentCareers:careers.snapshot(),cityStories:cityStories.snapshot(),cityPhone:cityPhone.snapshot(),tailorOrders:tailorOrders.snapshot(),residentArt:residentArt.snapshot(),...(typeof diegoAlbum!=='undefined'&&diegoAlbum?.list().length?{diegoAlbum:diegoAlbum.snapshot()}:{}),cityPlayerRequests:cityRequests.snapshot(),residentDirections:residentDirections.snapshot(),...(neighbourhoodDispatch?{neighbourhoodDispatch:neighbourhoodDispatch.snapshot()}:{}),fictionalCreditTransfers:fictionalCreditTransfers.snapshot(),playerFinance:playerFinance.snapshot(),cinemaProgram:cinemaProgram.snapshot(),regisseurWorks:regisseurWorks.snapshot(),assistanceCases:assistanceCases.snapshot(),godWorkshop:godWorkshop.snapshot(),godTeam:godTeam.snapshot(),godLighting:godLighting.snapshot(),cinemaSurface:cinemaSurfaceCases.snapshot(),...(cinemaCaptures.snapshot().rows.length?{cinemaCaptures:cinemaCaptures.snapshot()}:{}),...(archiveSnapshot.rows.length?{cinemaArchive:archiveSnapshot}:{}),playerHousing:playerHousing.snapshot(),...(typeof civicOffices==='undefined'?{}:{civicOffices:civicOffices.snapshot()}),cityTexts:cityTexts.snapshot(),residentTexts:residentTexts.snapshot(),playerShop:playerShop.snapshot(),residentMoves:residentMoves.snapshot(),cityDirector:cityDirector.snapshot(),...(typeof venueBudgets==='undefined'?{}:{venueBudgets:venueBudgets.snapshot()}),citySocial:citySocial.snapshot(),clues:[...discoveredClues],seen:[...seen],knowledge:Object.fromEntries(Object.entries(knowledge).map(([id,k])=>[id,{...k,notes:sanitizeDiscoveryNotes(k.notes)}])),relationships,conversations:conversationMemory.snapshot(),exploration:explore?.snapshot()};}
 function installSaveTransfer(){
  const section=textEl('details',null,'save-transfer'),summary=textEl('summary','Exporter ou importer votre partie');section.append(summary);
  section.append(textEl('p',SAVE_TRANSFER_PRIVACY_WARNING),textEl('p',qaMode?'Session test : seuls les fichiers et la sauvegarde de cet onglet sont utilisés.':'La partie reste dans ce navigateur. Conservez un export pour la reprendre ailleurs.'));
@@ -1692,7 +1692,8 @@ careers=createResidentCareers({residents:npcs,saved:stored?.residentCareers,hand
   saveLife();
  }});
 careers.refresh(life.minute);
-vacations=createCityVacations({residents:npcs,planAt:life.calendarPlan,venues:()=>serviceCatalog,careers:(id,m)=>careers.report(id,m)});
+vacations=createCityVacations({residents:npcs,planAt:life.calendarPlan,venues:()=>serviceCatalog,careers:(id,m)=>careers.report(id,m),
+ reliefPlanAt:(id,m)=>{const base=life.calendarPlan(id,m),n=life.get(id);return n&&careers.route(n,base,m,'signed')||base;}});
 const playerService=createPlayerServiceAnimation(),cantineBowlService=createCantineBowlService(),shopPhoneGesture=new Map();let playerServingId=0;
 const residentArt=createResidentArt(npcs,stored?.residentArt);
 diegoAlbum=createResidentPhotoAlbum(stored?.diegoAlbum,{
@@ -1764,6 +1765,9 @@ async function mediaMailReply({npcId,file}){
 cityTexts=createCityTexts(stored?.cityTexts,{known:id=>!!life.get(id),hasContact:id=>cityPhone.contacts().some(c=>c.npcId===id),
  onEvent:e=>{if(e.from==='npc'){soundscape.cue('contact');refreshTextBadge();if(!phoneDialog.open)toast('Texto de '+life.get(e.npcId)?.name+'.');else if(phoneTab==='texts'&&document.activeElement?.id!=='phoneTextInput')renderPhone();} saveLife();}
 });
+const residentTexts=createResidentTexts(stored?.residentTexts,{residents:npcs,relation:citySocial.relation,
+ hasDevice:id=>!!cityPhone.deviceFor(id),otherwiseFree:id=>!neighbourLife.speakingWith(id).length,
+ presence:id=>residentPresence(life.get(id))});
 playerShop=createPlayerShopOrders({saved:stored?.playerShop,known:id=>!!life.get(id),
  isClerkAtCounter:(venue,clerk,minute)=>shopClerks(venue,minute).includes(clerk),
  authorizeSupplier:r=>{
@@ -2012,8 +2016,18 @@ tailorOrders=createTailorOrders({saved:stored?.tailorOrders,
 function phoneAvailability(id){
  if(id==='echo')return 'available';
  const n=life.get(id),p=n?.plan;
- if(!n||!p||p.kind==='rest')return 'asleep';
- return n.walking||n.held||n.busy||p.kind==='work'||p.kind==='hygiene'||['tailor-shop','tailor-sew'].includes(p.stage)?'busy':'available';
+ if(!n||!p)return 'asleep';
+ if(n.walking||n.route?.length||n.held||n.busy)return 'busy';
+ const at=residentPresence(n);
+ // The plan can settle before the street or cabin animation has finished.
+ if(at.kind==='transit'||at.kind==='street'&&(at.walking||at.waiting))return 'busy';
+ if(p.kind==='rest'){
+  // A bedtime on the schedule is not proof of being back in one's apartment.
+  const ownHome=at.kind==='private'&&at.ownHome===true||
+   at.kind==='room'&&at.loc?.type==='apartment'&&at.loc.residentId===id;
+  return ownHome?'asleep':'busy';
+ }
+ return p.kind==='work'||p.kind==='hygiene'||['tailor-shop','tailor-sew'].includes(p.stage)?'busy':'available';
 }
 function tailorRoute(n,base,m){
  const stage=tailorOrders?.route(n.id);if(!stage||!base||base.meetingId||!['work','leisure','errand'].includes(base.kind))return null;
@@ -2034,6 +2048,7 @@ function tickCityCommunication(){
  const active=started&&!document.hidden&&!life.paused;
  neighbourhoodDispatch.tick({minute:life.minute,active,now:performance.now()});
  cityTexts.tick({open:started&&worldSession.owned&&!document.hidden,paused:life.paused,minute:wardrobeClock(),availability:phoneAvailability,doorbellAvailable:echoDoorbellReadAtHome,reply:textReply});
+ if(residentTexts.tick({minute:life.minute,active:active&&worldSession.owned&&!saveSwapInProgress}))saveLife();
  const mediaNow=wardrobeClock();
  if(active&&worldSession.owned&&!saveSwapInProgress&&mediaNow!==mediaPumpMinute&&!mediaPumpActive){
   mediaPumpMinute=mediaNow;mediaPumpActive=true;
@@ -2817,7 +2832,7 @@ function dynamic(t,ambientTime,ambientEnabled,vp,eye,wallTime,playerMoved=false,
  observeResidentReflections();
  personalInitiatives.advance({minute:life.minute,locate:locateNeighbour,locateWitness:groundedSocialLocation,paused:life.paused});
  if(!life.paused)careers.refresh(life.minute);
- foodChain.advance({minute:life.minute,paused:life.paused||document.hidden});tickGardenTrolley();advanceCivicPlans();crafting.advance({minute:life.minute,locate:locateNeighbour,paused:life.paused});influence.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});ambitions.advance({minute:life.minute,locate:locateNeighbour,paused:life.paused});outings.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});training.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});residentGoals.advance({minute:life.minute,locate:groundedSocialLocation,station:witnessedGoalStation,paused:life.paused||document.hidden});inventions.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});neighbourLife.advance({time:ambientTime,minute:life.minute,paused:life.paused,locate:groundedSocialLocation,visibleRoom:roomKey,visibleActors:escort.active?renderNpcs.filter(n=>n.id!==escort.active.id):renderNpcs});}
+ foodChain.advance({minute:life.minute,paused:life.paused||document.hidden});tickGardenTrolley();advanceCivicPlans();crafting.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});influence.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});ambitions.advance({minute:life.minute,locate:locateNeighbour,paused:life.paused});outings.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});training.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});residentGoals.advance({minute:life.minute,locate:groundedSocialLocation,station:witnessedGoalStation,paused:life.paused||document.hidden});inventions.advance({minute:life.minute,locate:groundedSocialLocation,paused:life.paused});neighbourLife.advance({time:ambientTime,minute:life.minute,paused:life.paused,locate:groundedSocialLocation,visibleRoom:roomKey,visibleActors:escort.active?renderNpcs.filter(n=>n.id!==escort.active.id):renderNpcs});}
  ambientLines=ambientEnabled&&!life.paused?neighbourLife.view({time:ambientTime,room:roomKey,visible:renderNpcs,observer:player}):[];
  life.setAmbientParticipants(ambientLines.find(line=>line.hold&&!line.hold.some(p=>p.id===escort.active?.id))?.hold||[],{time:ambientTime,paused:life.paused});
  if(ambientLines.length){
@@ -4184,7 +4199,7 @@ function openCityStories(){
  if(!d.open)d.showModal();
 }
 let observerPersonReturn=null;
-const cityObserver=buildCityObserver({defaultView:true,spokenOnly:true,dialog:$('#cityObserver'),source:neighbourLife,training:{revision:()=>training.revision,events:()=>training.events()},people:npcs,places:PLACES,clock:()=>`Jour ${worldDay(life.minute)} · ${formatWorldTime(life.minute)}${life.paused?' · Pause':''}`,onGo:followCityResident,onJump:teleportToResident,onProfile:id=>{$('#cityObserver').close();openActorSheet(id);}});
+const cityObserver=buildCityObserver({onResidentTexts:residentTexts.activity,defaultView:true,spokenOnly:true,dialog:$('#cityObserver'),source:neighbourLife,training:{revision:()=>training.revision,events:()=>training.events()},people:npcs,places:PLACES,clock:()=>`Jour ${worldDay(life.minute)} · ${formatWorldTime(life.minute)}${life.paused?' · Pause':''}`,onGo:followCityResident,onJump:teleportToResident,onProfile:id=>{$('#cityObserver').close();openActorSheet(id);}});
 $('#cityObserverButton').onclick=()=>{keys={};joy={x:0,y:0};cityObserver.open();};
 $('#cityStoriesButton').onclick=()=>{keys={};joy={x:0,y:0};openCityStories();};
 const THOUGHT_MANNER={
@@ -5997,7 +6012,7 @@ function civicAddress(kind){
  const address=b?.address?.label||'',hours=serviceCatalog[venue]?.hours||'',actor=civicStaff(kind);
  return [placeNameLife(venue),address,hours,actor?'De service : '+npcName(actor):'Guichet fermé ou sans agent présent'].filter(Boolean).join(' · ');
 }
-const civicReasons={desk:'Un agent doit être présent; approche-toi du comptoir pendant sa permanence.',visit:'Visite d’abord le logement avec la clé temporaire.',reservation:'La réservation a expiré ou ne correspond plus.',duplicate:'Une démarche est déjà ouverte.',funds:'Pas assez de crédits fictifs. Aucun débit.',capacity:'Le logement d’arrivée n’a pas assez de capacité. Les affaires restent à leur ancienne adresse.','invalid-home':'Choisis deux logements distincts avec les bons accès.',unavailable:'Le logement n’est pas disponible.',budget:'Le refuge n’a pas le budget pour confirmer maintenant.',practice:'L’essai ne montre pas encore la compétence demandée.',shift:'Travaille vingt minutes au poste avec ton tuteur, puis confirme le relevé avant la fin du quart.'};
+const civicReasons={desk:'Un agent doit être présent; approche-toi du comptoir pendant sa permanence.',visit:'Visite d’abord le logement avec la clé temporaire.',reservation:'La réservation a expiré ou ne correspond plus.','active-reservation':'Ce logement est encore réservé. Tu peux revenir au comptoir pour signer sans demander une autre visite.',duplicate:'Une démarche est déjà ouverte.',funds:'Pas assez de crédits fictifs. Aucun débit.',capacity:'Le logement d’arrivée n’a pas assez de capacité. Les affaires restent à leur ancienne adresse.','invalid-home':'Choisis deux logements distincts avec les bons accès.',unavailable:'Le logement n’est pas disponible.',budget:'Le refuge n’a pas le budget pour confirmer maintenant.',practice:'L’essai ne montre pas encore la compétence demandée.',shift:'Travaille vingt minutes au poste avec ton tuteur, puis confirme le relevé avant la fin du quart.'};
 function housingAction(result,ok){
  housingStatus.textContent=result?.ok?ok:civicReasons[result?.reason]||result?.reason||'Démarche non confirmée.';
  renderPlayerHousing();

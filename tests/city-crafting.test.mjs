@@ -71,3 +71,42 @@ test('Kaël can reconsider a self-chosen goal with a trusted influence, but cann
  assert.ok(other.report('kael').parts.length>=1);
  assert.match(other.interact('kael','Tu pourrais construire une lampe ?',414,{trust:70,influence:16}).text,/préfère/);
 });
+
+test('actual Fabrique doorway transit cannot finish an assembly or consume its components',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {createStreetTransitions}=await import('../public/street-transitions.js');
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const resolver=game.slice(game.indexOf('const locateNeighbour='),game.indexOf('function daybookEventPlace('));
+ const wiring=game.match(/crafting\.advance\(\{minute:life\.minute,locate:\w+,paused:life\.paused\}\)/)?.[0];
+ const exSrc=await readFile(new URL('../public/exploration.js',import.meta.url),'utf8');
+ const locator=exSrc.slice(exSrc.indexOf(' function residentLocator('),exSrc.indexOf(' function routeToResident('));
+ assert.ok(wiring&&resolver&&locator);
+ const n={...structuredClone(buyer),x:-4,z:0,walking:false,route:[],plan:{key:'fabrique-shift',kind:'work',place:'fabrique'}};
+ const building={id:'fabrique-qa',x:10,z:0,w:6,d:10,door:{x:6.35,z:0,yaw:Math.PI/2},address:{label:'Fabrique QA'}};
+ const catalog={buildings:[building],venueBuilding:{fabrique:building.id}};
+ const street=createStreetTransitions({catalog});
+ const residents=[n],loc={buildingId:building.id,type:'venue',venueId:'fabrique'},presentedLocations={theo:loc};
+ const view={streetRender:street.update({residents,locations:{theo:null},dt:.1})};
+ const getLocator=new Function('host','residentInterior','catalog','presentedLocations','street','view','building',`
+ const sameLocation=(a,b)=>a?.buildingId===b?.buildingId&&a?.venueId===b?.venueId,findBuilding=()=>building;
+ const RELATIONSHIP_VENUES=[],streetSpaces={spaces:[]},describeRoom=()=>'Fabrique',floorFor=()=>1,sameRoom=()=>false,current=null,streetDoorFor=()=>building.door;
+ return (id,opts)=>{const streetRender=view.streetRender;${locator};return residentLocator(id,opts);};
+ `);
+ const locateResident=getLocator({residents},residentInterior,catalog,presentedLocations,street,view,building);
+ const advance=new Function('residentInterior','explore','life','crafting',resolver+';'+wiring);
+ const step=()=>{view.streetRender=street.update({residents,locations:presentedLocations,dt:.05});};
+ step();
+ assert.equal(locateResident(n.id,{sync:false,access:false}).kind,'street');
+ assert.equal(residentInterior(n,catalog).venueId,'fabrique','calendar alone says inside');
+ const projects=[{npc:n.id,key:'ordi_aurora',parts:['board','cell','screen'],work:11,request:false,gifted:false}];
+ const completed=[],options={residents,onAction:e=>{if(e.kind==='done')completed.push(e);}};
+ let crafting=createCityCrafting({...options,saved:{version:1,projects,events:[]}});
+ const explore={catalog,residentLocator:locateResident},tick=minute=>advance(residentInterior,explore,{minute,paused:false},crafting);
+ tick(700);tick(701);
+ assert.equal(crafting.report(n.id).work,11);assert.equal(crafting.report(n.id).parts.length,3);assert.equal(completed.length,0);
+ crafting=createCityCrafting({...options,saved:crafting.snapshot()});
+ for(let i=0;i<400&&locateResident(n.id,{sync:false,access:false}).kind!=='room';i++)step();
+ assert.equal(locateResident(n.id,{sync:false,access:false}).kind,'room');
+ tick(702);tick(703);tick(704);
+ assert.equal(crafting.report(n.id).work,12);assert.deepEqual(crafting.report(n.id).parts,[]);assert.equal(completed.length,1);
+});

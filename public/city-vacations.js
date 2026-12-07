@@ -2,7 +2,7 @@
 // workers leave only when a scheduled colleague can cover the original desk.
 const DAY=1440,STEP=5,MINIMUM=80;
 const mod=n=>((n%DAY)+DAY)%DAY;
-export function createCityVacations({residents=[],planAt,venues,careers}={}){
+export function createCityVacations({residents=[],planAt,reliefPlanAt=planAt,venues,careers}={}){
  const circle=residents.map(n=>n.id),cache=new Map();
  function roster(){return typeof venues==='function'?venues():venues;}
  function schedule(day){
@@ -18,7 +18,10 @@ export function createCityVacations({residents=[],planAt,venues,careers}={}){
     // Outdoor work has no staffed desk to abandon. For indoors require that
     // someone else be rostered from the beginning through the end of the slot.
     const own=v?.roster?.some(r=>r.npcId===id);
-    const relief=works&&(!v||v.automated||!own||v.roster.some(r=>r.npcId!==id&&r.blocks.some(b=>mod(t-b.start)<b.duration&&mod(t+STEP-1-b.start)<b.duration)));
+    const relief=works&&(!v||v.automated||!own||v.roster.some(r=>r.npcId!==id&&r.blocks.some(b=>mod(t-b.start)<b.duration&&mod(t+STEP-1-b.start)<b.duration)&&
+     Array.from({length:STEP},(_,i)=>offset+t+i).every(at=>{
+      const duty=reliefPlanAt(r.npcId,at);return duty?.kind==='work'&&duty.place===p.place;
+     })));
     if(relief){covered++;if(open===null)open=t;}
     if(!relief&&open!==null){if(t-open>=MINIMUM)windows.push([open,t]);open=null;}
    }
