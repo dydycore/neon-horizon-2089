@@ -7,7 +7,7 @@
     "build": "node scripts/build.mjs",
     "dev": "npm run build && node scripts/dev.mjs",
     "test": "node --test tests/*.test.mjs",
-    "verify:public": "npm run build && node scripts/god-bundle-probe.mjs && node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs tests/local-openai.test.mjs",
+    "verify:public": "npm run build && node scripts/god-bundle-probe.mjs && node --test tests/labo-seuil-opening.test.mjs tests/cantine-route-jardin.test.mjs tests/release-checkpoint.test.mjs tests/local-openai.test.mjs tests/resident-texts.test.mjs tests/observer-text-reopen.test.mjs",
     "dev:openai": "npm run build && node scripts/dev.mjs --openai"
   }
 }

@@ -51,15 +51,15 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
  if(mainActions)mainActions.append(refresh);else exportButton.after(refresh);
  exportButton.textContent='Exporter cette vue';
  const residentTexts=dialog.querySelector('.observer-resident-texts'),textList=dialog.querySelector('.observer-resident-texts-list');
+ const refreshTexts=()=>{
+  if(!residentTexts?.open||!textList||!onResidentTexts)return;
+  const rows=onResidentTexts().slice(0,14);
+  textList.replaceChildren(...(rows.length?rows.map(r=>el('li',
+   'Jour '+(Math.floor(r.minute/1440)+1)+' · '+formatTime(r.minute)+' · '+(names[r.from]||'Habitant')+
+   ' → '+(names[r.to]||'Habitant')+(r.kind==='reply'?' · réponse envoyée':' · message envoyé'))):
+   [el('li','Aucun texto entre habitants n’a encore été enregistré.')]));
+ };
  if(residentTexts&&textList&&onResidentTexts){
-  const refreshTexts=()=>{
-   if(!residentTexts.open)return;
-   const rows=onResidentTexts().slice(0,14);
-   textList.replaceChildren(...(rows.length?rows.map(r=>el('li',
-    'Jour '+(Math.floor(r.minute/1440)+1)+' · '+formatTime(r.minute)+' · '+(names[r.from]||'Habitant')+
-    ' → '+(names[r.to]||'Habitant')+(r.kind==='reply'?' · réponse envoyée':' · message envoyé'))):
-    [el('li','Aucun texto entre habitants n’a encore été enregistré.')]));
-  };
   residentTexts.addEventListener('toggle',refreshTexts);
   dialog.querySelector('.observer-resident-texts-refresh')?.addEventListener('click',refreshTexts);
  }
@@ -354,14 +354,14 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
     mode='archives';person.value=other.value=town.value=day.value=search.value='';kind.value='openai-talk';page=30;
     if(optionsBox)optionsBox.open=false;
    }
-   dialog.showModal();if(mode==='archives')pin();render(true);redrawThoughts();list.scrollTop=dialog.scrollTop=0;
+   dialog.showModal();if(mode==='archives')pin();render(true);redrawThoughts();refreshTexts();list.scrollTop=dialog.scrollTop=0;
   },
   openFor(id){
    if(!Object.hasOwn(names,id))return;
    mode='archives';person.value=id;other.value=town.value=day.value=search.value=kind.value='';page=30;
    if(optionsBox)optionsBox.open=true;
    if(!dialog.open)dialog.showModal();
-   pin();render(true);redrawThoughts();list.scrollTop=dialog.scrollTop=0;
+   pin();render(true);redrawThoughts();refreshTexts();list.scrollTop=dialog.scrollTop=0;
   },render,startSession
  };
 }
