@@ -169,12 +169,13 @@ export function createCityMemory({residents=[],saved}={}){
     caseIndex%3===0?'D’accord, je n’ai pas besoin de revenir sur le sujet encore une fois.':'Cette décision me suffit pour le moment.'
    ];
    return {lines:lines.map((text,i)=>({text,speakerId:i%2?other.id:n.id,listenerId:i%2?n.id:other.id})),delta:1,
-    thoughts,memory:{id:n.id,source:other.id,minute:e.minute,text:e.text}};
+    thoughts,memory:{id:n.id,source:other.id,minute:e.minute,text:e.text,place:e.place}};
   }
   return null;
  }
  function complete(key,minute){
-  const e=key&&(memories.get(key.id)||[]).find(m=>m.source===key.source&&m.minute===key.minute&&m.text===key.text&&m.recalled===null);
+  const e=key&&(memories.get(key.id)||[]).find(m=>m.source===key.source&&m.minute===key.minute&&m.text===key.text&&
+    m.place===key.place&&m.perspective!=='said'&&m.recalled===null);
   const result=e&&resolutionFor(e);
   if(e&&result&&Number.isFinite(minute)&&minute>=e.minute){e.recalled=Math.floor(Math.min(MAX,minute));e.resolution=result[4];revision++;}
 

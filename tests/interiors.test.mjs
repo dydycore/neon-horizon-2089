@@ -511,9 +511,18 @@ test('restored Archive and Atelier furniture keeps working surfaces aligned with
  for(const venueId of ['atelier','archives']){
   const b=catalog.buildings.find(a=>a.id===catalog.venueBuilding[venueId]);
   const r=createInteriorRoom(b,{type:'venue',venueId},sim.residents),calls=primitives(r);
-  const seated=r.activityStations.filter(a=>a.pose==='sit-work');
-  assert.equal(seated.length,2);
-  for(const p of seated){
+  const seats=r.activityStations.filter(a=>a.pose==='sit-work');
+  const restored=seats.filter(a=>!a.atelierSketch),added=seats.filter(a=>a.atelierSketch);
+  assert.equal(restored.length,2);
+  assert.equal(added.length,venueId==='atelier'?1:0);
+  for(const p of added){
+   assert.equal(p.seatHeight,.565);
+   assert.ok(p.approach.length);
+   const support=r.colliders[p.supportCollider];
+   assert.equal(support.x,p.x);assert.equal(support.z,p.z);
+   assert.ok(calls.some(([kind,x,y,z,w,h,d])=>kind==='box'&&x===p.x&&y===.488&&z===p.z&&w===.74&&h===.15&&d===.66),'the third seated worker has a drawn cushion');
+  }
+  for(const p of restored){
    assert.equal(p.seatHeight,.565);
    assert.ok(p.approach.length);
    assert.ok(calls.some(([kind,x,y,z,radius,height,c,m])=>kind==='cylinder'&&x===p.x&&Math.abs(z-p.z)<1e-9&&y===.068&&radius===.35&&m===9));

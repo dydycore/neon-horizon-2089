@@ -102,11 +102,11 @@ export function createPlayerSeating({player,getContext}){
 // Only geometrically verified seats in selected shared rooms are enabled.
 // The existing station allocator remains authoritative for NPC reservations.
 export function interiorPlayerSeats(room){
- if(!room||!['cafe','cantine','bibliotheque','bar'].includes(room.venueId))return [];
+ if(!room||!['cafe','cantine','bibliotheque','bar','cinema','gare'].includes(room.venueId))return [];
  const ctx={colliders:room.colliders||[],width:room.width,depth:room.depth};
  return (room.activityStations||[]).filter(s=>Number.isInteger(s.supportCollider)&&s.seatHeight&&s.pose?.startsWith('sit')).flatMap(s=>{
   const collider=ctx.colliders[s.supportCollider];if(!collider)return [];
-  const id='player-'+s.id,seat={id,label:room.venueId==='cantine'?'Place sur le banc':room.venueId==='bibliotheque'?'Siège de lecture':room.venueId==='bar'?'Siège du Virage':'Siège du café',x:s.x,z:s.z,yaw:Math.PI-(s.heading||0),eyeHeight:Math.min(1.25,s.seatHeight+.68),stationId:s.id,colliderId:s.supportCollider,...(s.movable===true?{movable:true}: {})};
+  const id='player-'+s.id,seat={id,label:room.venueId==='cantine'?'Place sur le banc':room.venueId==='bibliotheque'?'Siège de lecture':room.venueId==='bar'?'Siège du Virage':room.venueId==='cinema'?'Fauteuil du cinéma':room.venueId==='gare'?'Banc du centre d’approvisionnement':'Siège du café',x:s.x,z:s.z,yaw:Math.PI-(s.heading||0),eyeHeight:Math.min(1.25,s.seatHeight+.68),stationId:s.id,colliderId:s.supportCollider,...(s.movable===true?{movable:true}: {})};
   const exits=[];
   // Prefer a short lateral/backward approach rather than crossing the table.
   for(const reach of [.72,.95,1.2])for(let i=0;i<16;i++){

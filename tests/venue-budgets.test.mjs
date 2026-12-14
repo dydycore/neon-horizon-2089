@@ -104,6 +104,36 @@ test('a location terminal opens only its own account and does not let a visitor 
  ctx.venueBudgets.spend({place:'vetements',manager:'zara',kind:'supplies',amount:300,minute:600});
  new Function('ctx','with(ctx){'+render+';renderVenueBudgetCards();}')(ctx);
  const texts=flatten(phoneContent).join(' ');
- assert.ok(texts.includes('Vestiaire'));assert.ok(texts.includes('Responsable : zara'));
+ assert.ok(texts.includes('Vestiaire'));assert.ok(texts.includes('Administration : Écho'));assert.ok(!texts.includes('Responsable : zara'));
  assert.ok(!texts.includes('Cantine'));assert.ok(!texts.includes('God · Vérifier la dotation'));
+});
+
+test('a recovered and paid supply shortage cannot fund a second opening grant',()=>{
+ const book=createVenueBudgets({venues:()=>locations});
+ const shop=book.get('vetements'),spend=(amount,minute,kind='supplies')=>book.spend({place:'vetements',manager:'zara',kind,amount,minute});
+ assert.equal(spend(shop.balance-shop.reserve-1,600),true);
+ assert.equal(spend(8,601),false);
+ assert.equal(book.get('vetements').shortage.need,8);
+ assert.equal(book.receive({place:'vetements',clerk:'cora',amount:8,minute:602}),true);
+ assert.equal(spend(8,603),true);
+ const restored=createVenueBudgets({venues:()=>locations,saved:JSON.parse(JSON.stringify(book.snapshot()))});
+ assert.equal(restored.reviewOpening('vetements',604).ok,false,'only a new refusal can request a grant');
+ assert.equal(restored.get('vetements').shortage,null);
+ assert.equal(restored.spend({place:'vetements',manager:'zara',kind:'supplies',amount:8,minute:605}),false);
+ assert.deepEqual(restored.reviewOpening('vetements',606),{ok:true,amount:7,reason:'supplies'});
+ assert.equal(restored.get('vetements').shortage,null);
+});
+
+test('net receipts clear only a shortage that the account can now cover, without crediting the resident',()=>{
+ const book=createVenueBudgets({venues:()=>locations});
+ const shop=book.get('vetements');
+ assert.ok(book.spend({place:'vetements',manager:'zara',kind:'supplies',amount:shop.balance-shop.reserve-1,minute:600}));
+ assert.equal(book.spend({place:'vetements',manager:'zara',kind:'maintenance',amount:9,minute:601}),false);
+ const bill={from:'cantine',to:'vetements',manager:'alba',clerk:'cora',minute:602};
+ assert.equal(book.transfer({...bill,amount:6}),true);
+ assert.equal(book.get('vetements').shortage.need,9);
+ assert.equal(book.transfer({...bill,amount:2,minute:603}),true);
+ assert.equal(book.get('vetements').shortage,null);
+ assert.equal(book.reviewOpening('vetements',604).ok,false);
+ assert.ok(validateVenueBudgets(book.snapshot()));
 });

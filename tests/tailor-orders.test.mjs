@@ -29,6 +29,7 @@ test('actual supply sale, in-place work, one readiness event, paid pickup and ve
   assert.equal(o.materialCost,o.supplies.reduce((n,s)=>n+TAILOR_SUPPLIES[s.id].unitCost*s.quantity,0));
   assert.equal(o.dueAt,now+(45+25)*min);
   assert.equal(t.pickup(o.id,now).reason,'state');
+  assert.equal(t.wearable(o.id),false);
   assert(t.accept(o.id,now).ok);
   assert.equal(t.route(maker),'shop');
   assert.equal(t.tick({now,active:true,npcId:maker,atAtelier:true}).reason,'shop');
@@ -46,11 +47,15 @@ test('actual supply sale, in-place work, one readiness event, paid pickup and ve
   assert.equal(t.list()[0].status,'ready');
   assert.equal(notices,1);
   assert.equal(t.route(maker),null);
+  assert.equal(t.wearable(o.id),false,'ready is not owned');
   assert(t.pickup(o.id,now+53*min).ok);
+  assert.equal(t.wearable(o.id),true);
+  assert.equal(t.wearable('arbitrary'),false);
   const retry=t.pickup(o.id,now+53*min);
   assert.equal(retry.ok,true);assert.equal(retry.duplicate,true);assert.equal(retry.order.id,o.id);assert.equal(retry.item,undefined);
   let lateCommits=0;
   const reloaded=createTailorOrders({saved:JSON.parse(JSON.stringify(t.snapshot())),settlePickup:()=>{lateCommits++;return true;}});
+  assert.equal(reloaded.wearable(o.id),true);
   const late=reloaded.pickup(o.id,now+90*min);
   assert.deepEqual(late,retry);
   assert.equal(lateCommits,0);

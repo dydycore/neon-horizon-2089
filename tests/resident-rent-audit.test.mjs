@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createResidentRentAudit} from '../scripts/resident-rent-audit.mjs';
+import {createCityDirector} from '../public/city-director.js';
+import {createResidentLifeBalance} from '../scripts/resident-life-balance.mjs';
+
+test('the isolated rental scenario uses actual payment receipts and protects the meal reserve for different households',()=>{
+ const ids=['nova','sora','iris'];
+ const residents=ids.map(id=>({id,name:id,credits:20,hunger:35,walking:false,held:false,route:[],x:0,z:0}));
+ const byId=new Map(residents.map(n=>[n.id,n]));
+ const audit=createResidentRentAudit({ids:ids.slice(0,2)});
+ const d=createCityDirector({residents,residentLeaseFor:audit.lease});
+ const life={director:d,residents};
+ byId.get('nova').credits=13;byId.get('sora').credits=18;
+ const total=()=>d.overview().treasury+residents.reduce((n,r)=>n+r.credits,0);
+ const cash=total();
+ audit.tick(life,899);assert.ok(audit.report().people.every(p=>p.events.length===0));
+ audit.tick(life,900);audit.tick(life,901);
+ assert.equal(byId.get('nova').credits,13);assert.equal(byId.get('sora').credits,12);
+ assert.equal(d.nextResidentRent('iris',901),null);
+ assert.equal(total(),cash);
+ byId.get('nova').credits+=3;
+ audit.tick(life,905);audit.tick(life,906);
+ assert.equal(byId.get('nova').credits,10);
+ assert.deepEqual(audit.report().people.map(p=>[p.id,p.events.map(e=>e.reason)]),[['nova',['funds','paid']],['sora',['paid']]]);
+ const payments=d.journal().filter(e=>e.action==='resident_rent');
+ assert.equal(payments.length,2);
+ const b=createResidentLifeBalance({start:600,end:2040});b.ingest([...payments,...payments]);
+ const a=b.report().days;assert.ok(a.every(r=>r.rentCredits===6&&r.wageMinusTrackedExpenses===-6));
+});

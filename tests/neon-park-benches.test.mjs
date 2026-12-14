@@ -135,3 +135,37 @@ test('ARCH-T02: the real chat releases a seated guide who walks toward the agree
  }
  assert.equal(finished?.reason,'arrived');assert.equal(finished.landmark.name,landmark.name);assert.ok(row.z<before);
 });
+
+test('a garden conversation owns the pause until it ends, even if there is a free seat',()=>{
+ const engine=run(),n=npc('one',0);
+ const tick=(speaking)=>engine.update({residents:[n],dt:.2,publicRestHoldIds:speaking?[n.id]:[]})[0];
+ for(let i=0;i<20;i++){
+  const row=tick(true);
+  assert.equal(row.seatId,undefined);assert.equal(row.walking,false);assert.equal(row.z,0);
+ }
+ const approach=tick(false);assert.equal(approach.seatId,'a');assert.ok(approach.walking);
+ for(let i=0;i<25;i++){
+  const row=tick(true);
+  assert.equal(row.z,approach.z);assert.equal(row.walking,false);assert.notEqual(row.activityPose,'sit-social');
+ }
+ let row;
+ for(let i=0;i<35;i++)row=tick(false);
+ assert.equal(row.activityPose,'sit-social');assert.equal(row.seatId,'a');
+ assert.equal(tick(true).activityPose,'sit-social','an already seated resident can keep talking without standing up');
+});
+
+test('an actual new route interrupts a bench approach even if the leisure plan key has not changed',()=>{
+ const engine=run(),n=npc('one',0),tick=()=>engine.update({residents:[n],dt:.2})[0];
+ assert.equal(tick().seatId,'a');
+ Object.assign(n,{x:0,z:-1,walking:true,route:[{x:0,z:-4}],destination:{x:0,z:-4}});
+ const row=tick();
+ assert.equal(row.seatId,undefined);assert.ok(row.walking);assert.notEqual(row.activityPose,'sit-social');
+});
+
+test('another activity can hold a garden visitor without booking an unused bench',()=>{
+ const engine=run(),n={...npc('one',0),busy:true};
+ const tick=()=>engine.update({residents:[n],dt:.2})[0];
+ assert.equal(tick().seatId,undefined);
+ n.busy=false;
+ assert.equal(tick().seatId,'a');
+});

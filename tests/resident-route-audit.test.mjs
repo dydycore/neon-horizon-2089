@@ -11,7 +11,7 @@ import {createCityOwnership} from '../public/city-ownership.js';
 import {createStreetSpaces} from '../public/street-spaces.js';
 import {createPublicTablets} from '../public/public-tablets.js';
 import {designUrbanBays} from '../public/urban-art.js';
-import {GROWTH_SITES} from '../public/city-expansion.js';
+import {GROWTH_SITES,growthSiteFootprint} from '../public/city-expansion.js';
 import {createStreetTransitions} from '../public/street-transitions.js';
 
 const DT=.25, OBSERVE=20;
@@ -20,20 +20,24 @@ const source=fs.readFileSync(new URL('../public/game.js',import.meta.url),'utf8'
 const snippet=source.slice(source.indexOf('let seed=7814'),source.indexOf('const vertexSrc'));
 const buildings=new Function(snippet+';return [...colliders,{x:0,z:-115,w:16,d:13,h:64}];')();
 const spaces=createStreetSpaces();
-function world(minute,saved){
+function world(minute,saved,{emptyPantry}={}){
  const serviceCatalog=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
  const life=createLifeSimulation(characters,saved,86_400_000,{startMinute:minute,offlineCatchUp:false,openAvenue:true,pocketVisits:true,
   minutesPerSecond:1/60,directorFactory:sim=>{
    const listings=createCityOwnership({residents:sim.residents,serviceCatalog});
-   return createCityDirector({residents:sim.residents,fresh:!saved,minute:sim.minute,enableExpansion:true,publicParkStop:pocketParkStop,
+   const options={residents:sim.residents,fresh:!saved,minute:sim.minute,enableExpansion:true,publicParkStop:pocketParkStop,
     resolveVenue:listings.venue,venueOpenAt:(id,m)=>cityVenueOpenAt(serviceCatalog,id,m),businessFor:id=>listings.resident(id)?.manages.filter(v=>v.kind==='commerce'&&v.ownerId===id),
-    supperPlan:(n,b,m)=>supperPlan(n.id,b,m),housingFor:()=>null});
+    supperPlan:(n,b,m)=>supperPlan(n.id,b,m),housingFor:()=>null};
+   const director=createCityDirector(options);
+   if(!emptyPantry)return director;
+   const fixture=director.snapshot();fixture.people[emptyPantry].pantry=0;
+   return createCityDirector({...options,saved:fixture});
   }});
  const places={...PLACES,...Object.fromEntries(RELATIONSHIP_VENUES.map(v=>[v.id,{name:v.label,...v.position}]))};
  const catalog=ensureSafeEntrances(buildInteriorCatalog(buildings,life.residents,places,{streetFrontages:true}));
  const publicTablets=createPublicTablets({catalog,places:PLACES,relationshipVenues:RELATIONSHIP_VENUES,serviceCatalog,streetSpaces:spaces.spaces});
  const fixed=[...spaces.colliders,...publicTablets.colliders,...DIRECTOR_PLOTS.map(p=>({x:p.x,z:p.z,w:2.6,d:3.65}))];
- const expansion=GROWTH_SITES.map(p=>({id:p.id,x:p.x,z:p.z,w:2.6,d:4.2}));
+ const expansion=GROWTH_SITES.map(p=>({id:p.id,...growthSiteFootprint(p)}));
  const urbanBays=designUrbanBays({obstacles:[...buildings,...fixed,...expansion],spaces:spaces.spaces,doors:catalog.buildings.flatMap(b=>[b.door,...(b.storefronts||[]).map(s=>s.door)])});
  fixed.push(...urbanBays.flatMap(b=>b.solids));
  let fixtures=[],revision=-1;
@@ -293,14 +297,15 @@ test('a guest attending supper at the same refuge cannot fulfill a scheduled dat
  const {createInteriorRoom,layoutInteriorResidents}=await import('../interiors.mjs');
  const {createInteriorMotion}=await import('../public/interior-motion.js');
  const start=2980,ids=['alba','vega'];
- const {life,street,locate,render,catalog}=world(start-1);
+ // A resident with provisions would cook at home instead of taking the emergency meal.
+ const {life,street,locate,render,catalog}=world(start-1,null,{emptyPantry:'vega'});
  const service=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
  const marks=[],trace=new Map(ids.map(id=>[id,new Set()]));
  const saved={version:1,rows:[{from:'alba',to:'vega',venue:'place',created:start-45,start,status:'planned',reason:'',metAt:null}]};
  const outings=createCityOutings({residents:life.residents,saved,places:PLACES,planAt:life.calendarPlan,
   isOpen:(id,m)=>cityVenueOpenAt(service,id,m),onAction:r=>marks.push(r)});
  // A previously accepted date can only run if urgent needs are clear.
- for(const id of ids)Object.assign(life.get(id),{hunger:24,toilet:27,energy:73});
+ for(const id of ids)Object.assign(life.get(id),{hunger:id==='vega'?62:24,toilet:27,energy:73});
  life.installResidentDirections((n,b,m)=>outings.plan(n,b,m));
  const room=createInteriorRoom(catalog.buildings.find(b=>b.id===catalog.venueBuilding.place),{type:'venue',venueId:'place'},life.residents);
  const motion=createInteriorMotion({layoutResidents:layoutInteriorResidents});
@@ -334,4 +339,29 @@ test('a guest attending supper at the same refuge cannot fulfill a scheduled dat
  assert.ok(vegaAtSupper,'Vega really reaches the same room, but for another action');
  assert.equal(marks.length,0);assert.equal(outings.report('alba')[0].status,'planned');
  assert.ok(['walked','door','indoor route','at venue'].every(phase=>trace.get('alba').has(phase)));
+});
+
+test('a newly active expansion kiosk does not seal Gallery visitors inside',()=>{
+ const w=world(0), gallery=w.catalog.buildings.flatMap(b=>(b.storefronts||[]).map(f=>({...f,buildingId:b.id}))).find(f=>f.venueId==='galerie');
+ assert.ok(gallery);
+ const recup=GROWTH_SITES.find(s=>s.id==='recup');
+ const initial=w.fixtures();
+ const kiosk={id:'commerce-'+recup.id,...growthSiteFootprint(recup)};
+ let fixtures=initial;
+ const engine=createStreetTransitions({catalog:w.catalog,crowdRelief:true,exactObstacles:()=>fixtures});
+ const body={id:'test-visitor',x:0,z:-72,route:[],plan:{key:'visit-gallery',kind:'leisure',place:'galerie'}};
+ const loc={type:'venue',venueId:'galerie',buildingId:gallery.buildingId};
+ engine.update({residents:[body],locations:{[body.id]:loc}});
+ assert.equal(engine.phase(body.id),'inside');
+ fixtures=[...initial,kiosk];
+ body.plan={key:'after-gallery',kind:'leisure',place:'place',outdoor:true};
+ let wentOut=false;
+ for(let i=0;i<240;i++){
+  const rows=engine.update({residents:[body],locations:{},dt:.05});
+  if(rows.some(n=>n.id===body.id))wentOut=true;
+  if(engine.phase(body.id)==='street')break;
+ }
+ assert.ok(wentOut);
+ assert.equal(engine.phase(body.id),'street');
+ assert.ok(!engine.stats.blockedBuildings.some(b=>b.buildingId===gallery.buildingId+':galerie'));
 });

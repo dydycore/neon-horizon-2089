@@ -6,6 +6,10 @@ const sites=[
  {id:'levain',name:'Le Pain des Passerelles',founder:'alba',applicants:['zara','romy','diego'],x:-8.5,z:-76.4,product:'pain',item:'Pain aux céréales',price:2,skill:'accueil et préparation',baseXp:6,hireXp:12,seedDelay:1040,colour:[.53,.63,.97]}
 ].map(s=>Object.freeze({...s,workX:s.x+1.9,applicants:Object.freeze(s.applicants),colour:Object.freeze(s.colour)}));
 export const GROWTH_SITES=Object.freeze(sites);
+// The soup counter backs onto the Gallery entrance. Keep the existing
+// meeting/worker anchor and a pedestrian lane behind its shallower counter.
+export const growthSiteFootprint=s=>({x:s.id==='recup'?-7.6:s.x,z:s.z,w:s.id==='recup'?.8:2.6,d:4.2});
+
 const knownSites=new Map(sites.map(s=>[s.id,s])), limit=1e8;
 const validInt=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const exact=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join(',')===keys;

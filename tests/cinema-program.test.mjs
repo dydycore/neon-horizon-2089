@@ -214,7 +214,7 @@ test('projector reload recovers an open preparation but requires fresh native pi
 
 test('CAS-15: Enzo can offer a technical referral but presence or an expected shift does not grant the booth',async()=>{
  const {cinemaTechnicalReferral,findCinemaOperator}=await import('../public/cinema-program.js');
- const atWork=id=>({id,walking:false,route:[],plan:{kind:'work'}});
+ const atWork=id=>({id,walking:false,route:[],plan:{kind:'work',place:'cinema'}});
  const residents=['enzo','diego','hugo','selene'].map(atWork);
  const locations={enzo:{venueId:'cinema'},diego:{venueId:'cinema'},hugo:{venueId:'electronique'}};
  const lookup=()=>findCinemaOperator(residents,locations);
@@ -280,4 +280,45 @@ test('GOD-T01: directions do not open a phantom case, and Diego keeps the named 
  assert.equal(requests[0].roomId,'building-8:venue:cinema');
  assert.equal(buttons.length,2);assert.equal(buttons[1].label,'Lancer la projection');
  buttons[1].run();assert.equal(actions[0].film,'last-tram');
+});
+
+test('a projectionist still in the cinema but busy or assigned elsewhere cannot prepare a queued film',async()=>{
+ const {findCinemaOperator}=await import('../public/cinema-program.js');
+ const hugo={id:'hugo',held:true,route:[],plan:{kind:'work',place:'cinema'}};
+ const locations={hugo:{type:'venue',venueId:'cinema'}};
+ const staff=()=>findCinemaOperator([hugo],locations);
+ const events=[];
+ const c=createCinemaProgram({isOpen:()=>true,projectionist:staff,planAt:id=>id==='hugo'?{kind:'work',place:'cinema'}:null,onEvent:e=>events.push(e)});
+ assert.equal(c.request(film,600).state,'planned');
+ for(let m=602;m<=604;m++)c.tick(m,true);
+ assert.equal(c.view()[0].work,0);
+ hugo.held=false;hugo.busy=true;
+ c.tick(605,true);assert.equal(c.view()[0].work,0);
+ hugo.busy=false;hugo.plan.place='boulangerie';
+ c.tick(606,true);assert.equal(c.view()[0].work,0);
+ assert.equal(c.canWatch(film,606,true),false);
+ hugo.plan.place='cinema';
+ for(let m=607;m<=611;m++)c.tick(m,true);
+ assert.equal(c.canWatch(film,611,true),true);
+ assert.equal(events.filter(e=>e.type==='ready'&&e.actor==='hugo').length,1);
+ assert.equal(c.view()[0].state,'ready');
+});
+
+test('the actual cinema screen uses current cinema staffing when checking if it can play',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {buildServiceCatalog,getVenueServiceStatus}=await import('../services.mjs');
+ const {LIFE_PROFILES,PLACES}=await import('../simulation.mjs');
+ const catalog=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
+ const roster=catalog.cinema.roster.find(r=>r.npcId==='diego'),minute=roster.blocks[0].start+10;
+ const life={minute},npcs=[{id:roster.npcId,plan:{kind:'work',place:'cinema'},route:[]}];
+ let room=null;
+ const game=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
+ const source=game.slice(game.indexOf('function cinemaHasStaff(){'),game.indexOf('function watchAtCinema('));
+ const hasStaff=new Function('ctx','const {catalog:serviceCatalog,life,npcs,explore,getVenueServiceStatus}=ctx;'+source+';return cinemaHasStaff;')({
+  catalog,life,npcs,explore:{residentLocations:()=>room?{[roster.npcId]:{type:'venue',venueId:room}}:{}},getVenueServiceStatus
+ });
+ assert.equal(hasStaff(),false);
+ room='cantine';assert.equal(hasStaff(),false);
+ room='cinema';assert.equal(hasStaff(),true);
+ npcs[0].walking=true;assert.equal(hasStaff(),false);
 });

@@ -10,6 +10,8 @@ const kinds=Object.freeze({
  cinema:['programme','waiting','black','unverified_frame','external_media_reported','external_autoplay_reported','external_placement','external_loading','external_unverified'],
  lumiere:['adjusted','no_difference'],
  trajet:['traffic_stall'],
+ circulation:['door_refusal_persisted','queue_stalled'],
+ nutrition:['food_no_staple','food_no_water','food_intake_pending','food_no_cook','food_no_portions','food_cause_unconfirmed'],
  dispatch:['dispatch_relay','dispatch_relay_forwarded','dispatch_relay_expired','dispatch_waiting','dispatch_enroute','dispatch_present','dispatch_expired','dispatch_access'],
  escorte:['guide_started','guide_blocked','guide_interrupted'],
  machine:['absent','no_effect','missing_inventory_item'],
@@ -18,7 +20,7 @@ const kinds=Object.freeze({
  capacite:['cap_observed','cap_no_builder','cap_delegated','cap_waiting','cap_test_failed','cap_tested','cap_active'],
 });
 export const godObservationReason=(kind,reason)=>kind!=='capacite'&&Object.hasOwn(kinds,kind)&&kinds[kind].includes(reason);
-const proofs=Object.freeze({approvisionnement:'water_stock_real',catalogue:'event_album_visible',mediasuivi:'exhibit_handoff',coherence:'coherent_reply',dialogue:'reply_json',assise:'seat_pose',cinema:'screen_frames',lumiere:'light_pixels',trajet:'moved_same_goal',escorte:'guide_arrival',dispatch:'patrol_contact',machine:'machine_effect',activite:'activity_seen',promesse:'projection_frames',capacite:'capacity_effect_seen'});
+const proofs=Object.freeze({approvisionnement:'water_stock_real',catalogue:'event_album_visible',mediasuivi:'exhibit_handoff',coherence:'coherent_reply',dialogue:'reply_json',assise:'seat_pose',cinema:'screen_frames',lumiere:'light_pixels',trajet:'moved_same_goal',circulation:'flow_reobserved',nutrition:'meal_access_reobserved',escorte:'guide_arrival',dispatch:'patrol_contact',machine:'machine_effect',activite:'activity_seen',promesse:'projection_frames',capacite:'capacity_effect_seen'});
 const states=new Set(['diagnostic','suspended','cancelled','verified']);
 const key=(kind,target)=>kind+':'+target;
 const harvestEscortTarget=/^([a-z][a-z_-]{0,29}):harvest_planter$/;
@@ -43,6 +45,8 @@ function valid(r,known){
    (r.kind==='escorte'&&r.venue==='jardin'?harvestEscortTarget.test(r.target)&&known(r.target.split(':')[0]):known(r.target)))&&
   (r.kind!=='capacite'||capTarget.test(r.target)&&
    (r.state!=='verified'||r.reason==='cap_active'))&&
+  (r.kind!=='circulation'||r.target==='seuil:'+r.venue&&typeof r.venue==='string')&&
+  (r.kind!=='nutrition'||r.target==='ville:repas'&&r.venue==='cantine')&&
   (r.kind!=='approvisionnement'||r.target==='echo:eau:reserve'&&r.venue==='jardin')&&
   (r.kind!=='mediasuivi'||/^[a-z][a-z_-]{0,29}:(?:doux|rythme|sombre|lumineux):[0-9]{1,9}:(?:retrait|remise)$/.test(r.target)&&known(r.target.split(':')[0])&&
    (r.target.endsWith(':retrait')?r.venue==='bibliotheque'&&['exhibit_pickup_wait','exhibit_pickup_detour'].includes(r.reason):r.venue==='bar'&&['exhibit_delivery_wait','exhibit_delivery_detour'].includes(r.reason)))&&

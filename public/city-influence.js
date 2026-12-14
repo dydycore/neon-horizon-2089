@@ -102,7 +102,7 @@ export function createCityInfluence({residents=[],saved,onAction}={}){
   }
   p.project={key:i.project,stage:0,effort:0,done:null};
   record(id,'approved',i.project,minute);
-  return {text:i.project==='game'?'Ça me tente. Je vais essayer une première version à la Fabrique. Si elle tient debout, tu pourras y jouer.':i.project==='repair'?'Bonne idée. Je vais vérifier mes notes à l’établi avant de les partager.':'Oui. Je vais prendre des notes quand je serai de retour au jardin.',changed:true};
+  return {text:i.project==='game'?'Ça me tente. Je vais essayer une première version à la Fabrique. Si elle tient debout, tu pourras y jouer.':i.project==='repair'?'Bonne idée. Je vais vérifier mes notes à l’établi avant de les partager.':'Oui. Je vais prendre des notes quand je serai de retour dans la serre.',changed:true};
  }
  // Readiness is supplied by the verified goal book, never by NPC dialogue.
  // This queues the same authored game that the existing Fabrique terminal
@@ -133,8 +133,9 @@ export function createCityInfluence({residents=[],saved,onAction}={}){
    const mood=activeMood(p,tick);
    if(n.plan?.place!==s.place||n.plan?.kind!=='work'||mood< -30||mood<=-14&&tick%2===0)continue;
    const l=locate(n);
-   if(l?.type==='venue'&&l.venueId!==s.place||l?.type==='apartment')continue;
-   if(l?.type!=='venue'&&(s.place!=='jardin'||!Number.isFinite(n.x)||!Number.isFinite(n.z)||Math.hypot(n.x-5.8,n.z+17)>17))continue;
+   // Unlike an outdoor maintenance round, the notebook is worked at the
+   // greenhouse. The exterior map pin is not evidence of having entered.
+   if(l?.type!=='venue'||l.venueId!==s.place)continue;
    a.effort++;revision++;
    if(a.effort>=s.steps[a.stage]){
     const index=a.stage;a.stage++;a.effort=0;if(a.stage===3)a.done=tick;

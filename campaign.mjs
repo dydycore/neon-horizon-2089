@@ -20,11 +20,15 @@ export const CAMPAIGN_PUBLIC_COPIES=campaignFreeze({
   welcome_record:{venue:'place',label:'Messages d’accueil · exemplaire du refuge',x:1.4,z:4},
   sky_register:{venue:'archives',label:'Relevé du ciel · publication de l’Observatoire',x:-1.45,z:3.9},
   threshold_plate:{venue:'seuil',hall:true,label:'Plaque de l’ancien passage · reproduction publique',x:-1.45,z:4.2},
-  thermal_balance:{venue:'place',label:'Bilan des réserves thermiques · copie publique du refuge',x:0,z:2.7}
+  split_record:{venue:'seuil',hall:true,label:'Mémoire matérielle · relevé signé au hall',x:2.35,z:4.2},
+  origin_viewer:{venue:'seuil',hall:true,label:'Ancre d’origine · affichage de contrôle au hall',x:-2.35,z:1.75},
+  return_check:{venue:'seuil',hall:true,label:'Contrôle croisé · rapport indépendant au hall',x:2.35,z:1.75},
+  thermal_balance:{venue:'place',label:'Bilan des réserves thermiques · copie publique du refuge',x:0,z:2.7},
+  garden_cells:{venue:'place',label:'Réserves de récupération · inventaire signé au refuge',x:-2.75,z:2.45}
  });
 const campaignPointRows = [
- ['arrival_map','cafe','Plan près de l’entrée',0,'Le plan porte le nom Aurora. Ses noms de rues ne correspondent à aucun repère que vous reconnaissez. Une annotation propose de demander avant de supposer.'],
- ['welcome_record','cafe','Messages d’accueil',0,'Deux messages publics expliquent comment demander de l’aide et refuser un enregistrement. Ils ne vous sont pas adressés personnellement. Vous n’êtes pas attendue : vous avez le droit d’être accueillie.'],
+ ['arrival_map','cafe','Plan près de l’entrée',0,'Le plan te donne un premier repère : Aurora, quartier des Passerelles. À côté du plan, les messages d’accueil conservent le témoignage sur la date mentionnée dans la lettre de ta mallette.'],
+ ['welcome_record','cafe','Messages d’accueil',0,'Témoignage public d’Oscar : « J’ai vu une date qui m’a semblé impossible sur un relevé. Je ne t’ai pas vue arriver. Compare le calendrier civil aux Archives avec le relevé du ciel : deux sources, pas juste mon souvenir. » Les messages d’accueil rappellent que tu peux demander de l’aide sans donner ton nom.'],
  ['civic_clock','archives','Calendrier civil',1,'Le registre civil indique 2089. Sa provenance est donnée ; ce n’est pas seulement une année projetée sur une enseigne.'],
  ['sky_register','observatoire','Relevé du ciel',1,'Un relevé indépendant est compatible avec la date du registre civil. Il confirme l’époque observée, pas encore la manière dont vous y êtes arrivée.'],
  ['threshold_plate','seuil','Plaque de l’ancien passage',2,'Sous une plaque récente apparaît un mot : CONTINUITÉ. Une trace matérielle traverse le vieux joint de la porte. Trois traits sont gravés à côté : celui du milieu est interrompu. Aucun trajet public ne figure dans le registre.'],
@@ -55,7 +59,7 @@ export const LOCATIONS = campaignFreeze(campaignPointRows.map(([id,venue,label,u
 const campaignPoints = new Map(LOCATIONS.map(point=>[point.id,point]));
 
 export const MISSIONS = campaignFreeze([
- {id:'first_bearings',chapter:1,title:'Sans carte',summary:'Vous ne reconnaissez ni le lieu ni ses habitudes. Cherchez un premier repère sans vous laisser définir par votre ignorance.',question:'Où suis-je, et comment demander de l’aide ici ?',venue:'cafe',completion:'Aurora a un nom et des manières d’accueillir. Personne n’a besoin de connaître votre origine pour vous laisser une place.'},
+ {id:'first_bearings',chapter:1,title:'Sans carte',summary:'Le papier dans ta mallette t’envoie au Café des Aurores. Lis le plan et retrouve le témoignage sur la date : tu sauras quoi vérifier ensuite.',question:'Où suis-je, et comment demander de l’aide ici ?',venue:'cafe',completion:'Aurora a un nom et des manières d’accueillir. Personne n’a besoin de connaître votre origine pour vous laisser une place.'},
  {id:'two_dates',chapter:1,title:'Deux façons de compter le temps',summary:'Une enseigne peut se tromper. Comparez une date civile avec un relevé indépendant.',question:'Le futur affiché est-il aussi le futur mesuré ?',venue:'archives',completion:'Deux sources indépendantes situent ce monde en 2089. La date est établie dans le jeu ; votre arrivée reste inexpliquée.'},
  {id:'silent_threshold',chapter:2,title:'Le seuil muet',summary:'Une ancienne porte ne figure plus sur les trajets publics. Étudiez ses traces sans franchir une zone non autorisée.',question:'Le lieu de votre arrivée appartenait-il à un trajet oublié ?',venue:'seuil',completion:'Le pavillon a connu une perturbation avant votre arrivée. Une relation temporelle existe, mais il faut encore comprendre sa cause.'},
  {id:'right_to_trace',chapter:2,title:'À qui appartient une trace ?',summary:'Une enquête peut aider sans confisquer votre histoire. Choisissez comment conserver et faire vérifier les éléments de votre arrivée.',question:'Comment chercher sans céder toute votre vie au dossier ?',venue:'archives',completion:'Vous avez choisi les conditions de votre enquête. Aucun choix ne crée un consentement rétroactif à votre arrivée.'},
@@ -164,17 +168,21 @@ export function createCampaignState(saved=null){
   return state;
 }
 function campaignAvailableChoices(state){
-  if(state.ending)return [];
+  if(state.ending==='return_home')return [];
   const ids=[];
-  if(state.stage===3&&campaignHas(state,'trace_ledger')&&!campaignChosen(state,'main_trace'))ids.push('trace_local','trace_shared');
-  if(state.stage===6&&!campaignChosen(state,'main_route'))ids.push('route_gentle','route_collective');
-  if(state.stage===7&&campaignHas(state,'origin_viewer')&&campaignHas(state,'return_check')&&!campaignChosen(state,'main_validation'))ids.push('validate_return');
-  if(state.stage===8)ids.push('return_home','stay_in_aurora','wait_before_choice');
+  if(!state.ending){
+    if(state.stage===3&&campaignHas(state,'trace_ledger')&&!campaignChosen(state,'main_trace'))ids.push('trace_local','trace_shared');
+    if(state.stage===6&&!campaignChosen(state,'main_route'))ids.push('route_gentle','route_collective');
+    if(state.stage===7&&campaignHas(state,'origin_viewer')&&campaignHas(state,'return_check')&&!campaignChosen(state,'main_validation'))ids.push('validate_return');
+    if(state.stage===8)ids.push('return_home','stay_in_aurora','wait_before_choice');
+  }
   for(const side of SIDE_MISSIONS)if(state.stage>=side.unlock&&campaignHas(state,side.pointId)&&!state.choices[side.id])ids.push(...side.choices);
   return ids.map(id=>({...campaignChoices.get(id),type:'choose',requiresConfirmation:id==='return_home'||id==='stay_in_aurora',fictional:true}));
 }
 function campaignPointAvailable(state,point){
   if(!point||point.unlock>Math.min(state.stage,8))return false;
+  if(state.ending)return state.ending==='stay_in_aurora'&&SIDE_MISSIONS.some(side=>side.pointId===point.id);
+  if(point.id==='case_review'&&!(campaignHas(state,'boot_log')&&campaignHas(state,'split_record')))return false;
   if(['garden_cells','quiet_bridge'].includes(point.id))return state.choices.main_route==='route_gentle';
   if(['grid_council','grid_reroute'].includes(point.id))return state.choices.main_route==='route_collective';
   return true;
@@ -183,7 +191,7 @@ export function advanceCampaign(current,event={}){
   const state=createCampaignState(current);const previousStage=state.stage;
   const reject=notice=>{state.lastEvent={accepted:false,changed:false,notice};return state};
   if(!event||typeof event!=='object')return reject('Cette action n’est pas reconnue.');
-  if(state.ending)return reject('Ce chapitre est terminé. Le carnet reste consultable.');
+  if(state.ending&&(state.ending==='return_home'||!['inspect','choose'].includes(event.type)))return reject('Ce chapitre est terminé. Le carnet reste consultable.');
   let notice='',changed=false;
   if(event.type==='talk'){
     const id=event.npcId;if(typeof id!=='string'||!campaignPeople.includes(id))return reject('Cette personne n’appartient pas au quartier.');
@@ -234,7 +242,7 @@ export function getCampaignView(input){
   return {version:CAMPAIGN_VERSION,title:'Les heures qui restent',mission:mission?{...mission,index:state.stage+1,total:MISSIONS.length}:null,objective:next?.label||'Consulter le dénouement',objectives,destination,venue:destination?.venue||'seuil',actions,availableActions:actions,inspectables:LOCATIONS.filter(p=>campaignPointAvailable(state,p)).map(p=>({id:p.id,pointId:p.id,label:p.label,venue:p.venue,position:{...p.position},interiorAnchor:{...p.interiorAnchor},inspected:state.inspected.includes(p.id)})),journal:campaignJournal(state),completed:!!state.ending,result:campaignResult(state),notice:input?.lastEvent?.notice||'',decisionDeferred:state.decisionDeferred,progress:{completed:state.completedMissions.length,total:MISSIONS.length,sideCompleted:state.sideCompleted.length,sideTotal:SIDE_MISSIONS.length},sideMissions:SIDE_MISSIONS.filter(m=>m.unlock<=Math.min(state.stage,8)).map(m=>({...m,inspected:state.inspected.includes(m.pointId),completed:state.sideCompleted.includes(m.id),selectedChoice:state.choices[m.id]||null})),known:{place:facts.includes('place')?'Aurora':null,year:facts.includes('year')?2089:null,causeKnown:facts.includes('cause'),returnPrepared:facts.includes('destination')},loreClues:[...(facts.includes('place')?['place_aurora']:[]),...(facts.includes('year')?['year_2089']:[]),...(facts.includes('threshold')?['threshold_trace']:[]),...(facts.includes('provenance')?['protected_gap']:[]),...(facts.includes('cause')?['two_clocks','welcome_not_order']:[])],consequences:{tracePolicy:state.choices.main_trace||null,returnRoute:state.choices.main_route||null,keepsake:state.choices.something_to_carry||null,narrativeOnly:true}};
 }
 const campaignDialogues={
-  0:{ilan:'Je peux t’aider à te repérer, pas t’expliquer une arrivée que je n’ai pas vue. Le plan et les messages près de l’entrée du café restent disponibles même lorsque personne ne peut parler.',vega:'Tu peux demander de l’aide sans connaître nos mots. Le plan près du café donne un premier nom au lieu ; après, prends les questions une par une.',oscar:'Les messages à l’entrée sont là pour les gens qui n’osent pas encore interrompre quelqu’un. Ils peuvent être un premier pas, pas une façon de remplacer la conversation.'},
+  0:{ilan:'Je peux t’aider à te repérer, pas t’expliquer une arrivée que je n’ai pas vue. Le plan et les messages près de l’entrée du café restent disponibles même lorsque personne ne peut parler.',vega:'Tu peux demander de l’aide sans connaître nos mots. Le plan près du café donne un premier nom au lieu ; après, prends les questions une par une.',oscar:'C’est moi qui ai laissé le témoignage sur la date. Je ne t’ai pas vue arriver, mais je peux te dire quoi vérifier : regarde le plan près de l’entrée, puis compare le calendrier civil aux Archives avec le relevé du ciel.'},
   1:{ada:'Mon registre donne une date, mais tu as raison de vouloir la vérifier. Compare-la avec le relevé du ciel, à l’observatoire.',lyra:'Le relevé du ciel permet un contrôle indépendant du calendrier. Il date notre monde ; il ne prouve pas encore comment tu es venue.'},
   2:{lou:'Le vieux seuil ne correspond à aucun trajet public actuel. Sa plaque peut être examinée depuis l’accès autorisé. Une trace traverse le joint de la porte.',kael:'Le relevé public de l’atelier montre une perturbation au pavillon. Il est consultable même si je suis occupé. Ne laisse personne transformer ce rapprochement en certitude trop vite.'},
   3:{lucas:'Le dossier minimal ne connaît pas ton origine. Tu peux garder un carnet local, ou faire auditer les seules mesures techniques. Ni l’un ni l’autre ne donne le droit d’inventer ton histoire.',ines:'Un accord présent sur une enquête ne devient pas un consentement passé à ce qui t’est arrivé. Choisis les limites avant qu’on te demande de choisir une explication.'},

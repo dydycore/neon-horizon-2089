@@ -1,6 +1,16 @@
 // The cinema state is a durable dossier, not a string inferred from a chat.
 // Projection progress alone is never proof that the image reached the screen.
 export const CINEMA_SURFACE=Object.freeze({id:'ecran-lucarnes',x:0,y:3.05,z:-9.397,width:12.84,height:3.31,tx:1,tz:0});
+// Neither preparation, a test pattern, an external frame, nor a saved active
+// row provides the changing native image used for audience activity.
+export function cinemaAudienceProjection({roomId,native,live,other=false,paused=false}={}){
+ if(paused)return 'unconfirmed';
+ if(!native)return other?'unconfirmed':'idle';
+ if(!live)return 'idle';
+ const same=typeof roomId==='string'&&roomId===native.roomId&&roomId===live?.roomId&&
+  native.clip?.id===live.film&&native.sequence===live.sequence&&native.attempt===live.attempts;
+ return same&&live.stage==='verified'&&live.screenId===CINEMA_SURFACE.id?'playing':'unconfirmed';
+}
 // Fixed reviewable trial, disabled in the published base.
 export const EXTERNAL_PLAYER_RETRY_TRIAL = false;
 export const EXTERNAL_PLAYER_RETRY_CONTRACT = 1;

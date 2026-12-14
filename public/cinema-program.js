@@ -9,7 +9,8 @@ export const isProjectionist=id=>P.has(id);
 const OPERATORS=new Set(['hugo','selene']);
 export const canOperateCinema=id=>OPERATORS.has(id);
 export function findCinemaOperator(residents,locations){
- return residents.find(n=>canOperateCinema(n.id)&&!n.walking&&!n.route?.length&&n.plan?.kind==='work'&&locations[n.id]?.venueId==='cinema')?.id;
+ return residents.find(n=>canOperateCinema(n.id)&&!n.held&&!n.busy&&!n.walking&&!n.route?.length&&
+  n.plan?.kind==='work'&&n.plan.place==='cinema'&&n.plan.waterDuty!==true&&locations[n.id]?.venueId==='cinema')?.id;
 }
 const minute=m=>Number.isInteger(m)&&m>=0&&m<=100000000;
 const hasFilm=id=>CINEMA_PROGRAM.some(f=>f.id===id);

@@ -414,3 +414,27 @@ test('release resume keeps the paid Cantine fruit on the same courier without al
  assert.equal(chain.status()[0].receivedBy,'alba');assert.equal(debit,1,'neither a reload nor a receipt charges again');
  assert.equal(shop.catalogue('epicerie','banane')[0].stock,4);
 });
+
+test('a new release accepts a reserved appointment whose resident stepped away, but never erases a completed meeting',async()=>{
+ const {readReleaseSave}=await import('../public/release-checkpoint.js');
+ const {canResumeReleaseSave}=await import('../public/save-transfer.js');
+ const {createCityPlayerRequests}=await import('../public/city-player-requests.js');
+ const person={id:'elio',energy:80,hunger:20,toilet:10};
+ const agenda=createCityPlayerRequests({residents:[person],relation:()=>4,planAt:()=>({kind:'leisure'}),isOpen:()=>true});
+ assert.ok(agenda.appointment('elio','cafe',600,550).ok);
+ person.plan=agenda.plan(person,{kind:'leisure'},600);
+ const step=(minute,venueId)=>agenda.advance({minute,active:true,locate:()=>({type:'venue',venueId})});
+ const snap=minute=>({version:1,minute,residents:[{id:'elio',credits:20}],cityPlayerRequests:agenda.snapshot()});
+ step(600,'cafe');
+ const before=snap(600);assert.equal(before.cityPlayerRequests.meetings[0].status,'waiting');
+ const {data,checkpoint}=fixture();
+ data.set(key,JSON.stringify(before));
+ assert.equal(checkpoint.prepare(from,to,JSON.stringify(before)),true);
+ step(601,'place');
+ const after=snap(601);assert.equal(after.cityPlayerRequests.meetings[0].status,'planned');
+ assert.deepEqual(readReleaseSave(JSON.stringify(after),to,checkpoint,canResumeReleaseSave),after);
+ const wrong=structuredClone(after);wrong.cityPlayerRequests.meetings[0].venue='bar';
+ assert.equal(canResumeReleaseSave(wrong,before),false,'the same reservation cannot change identity');
+ const finished=structuredClone(before);finished.cityPlayerRequests.meetings[0].status='met';
+ assert.equal(canResumeReleaseSave(after,finished),false,'completed attendance cannot regress');
+});

@@ -105,6 +105,7 @@ function readOrder(o) {
 /** Absolute timestamps are integer in-game milliseconds. Omit/inactivate ticks when the game closes.
  *  Hooks are synchronous and must not throw. Return true only after full, atomic purchase/settlement.
  */
+export const isWearableTailorOrder=o=>o?.status==='completed'&&['veste','manteau','robe','haut','pantalon'].includes(o.design?.kind);
 export function createTailorOrders({saved,buySupplies,onEvent,onReady,settlePickup}={}) {
   const orders = new Map();
   const workSample = new Map();
@@ -239,7 +240,7 @@ export function createTailorOrders({saved,buySupplies,onEvent,onReady,settlePick
     o.completedAt=now;o.status='completed';emit('completed',o,now);
     return {...success(o),item};
   }
-  return {quote,accept,tick,route,reschedule,pickup,snapshot:()=>({version:1,sequence,orders:[...orders.values()].map(copy)}),list:()=>[...orders.values()].map(publicOrder)};
+  return {quote,accept,tick,route,reschedule,pickup,wearable:id=>isWearableTailorOrder(orders.get(id)),snapshot:()=>({version:1,sequence,orders:[...orders.values()].map(copy)}),list:()=>[...orders.values()].map(publicOrder)};
 }
 
 export function validateTailorOrders(saved,known=()=>true){

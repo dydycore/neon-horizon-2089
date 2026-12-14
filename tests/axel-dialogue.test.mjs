@@ -15,7 +15,7 @@ const send=(messages,localOnly,env={})=>worker.fetch(new Request(origin+'/api/ch
 }),env);
 
 test('Axel answers the real five-turn exchange: wellbeing, current action and actual workplace',async()=>{
- const history=[msg('assistant','Salut, moi c’est Axel.')],expected=[/salut|heureux|plaisir/i,/ça va/i,/retrouve du monde/i,/Halte du métro aérien/i,/sur ton plan/i];
+ const history=[msg('assistant','Salut, moi c’est Axel.')],expected=[/salut|heureux|plaisir/i,/ça va/i,/retrouve du monde/i,/au Centre d’approvisionnement/i,/sur ton plan/i];
  for(const [i,t] of transcript.entries()){
   history.push(msg('user',t));const r=await send(history,true);
   assert.equal(r.status,200);
@@ -36,15 +36,20 @@ test('ordinary spelling and Québécois variants do not confuse work, place, cur
  }
 });
 test('the configured AI gets Axel’s verified workplace, not just his job; missing grounding cannot masquerade as correct',async()=>{
- const prior=globalThis.fetch,env={OPENAI_API_KEY:'FAKE_TEST_ONLY'};let sent,answer='À la Halte du métro aérien. J’y entretiens les rails.';
+ const prior=globalThis.fetch,env={OPENAI_API_KEY:'FAKE_TEST_ONLY'};let sent,answer='Au Centre d’approvisionnement. Je m’occupe des chariots de livraison.';
  globalThis.fetch=async(_,options)=>{sent=JSON.parse(options.body);return Response.json({output:[{type:'message',content:[{type:'output_text',text:answer}]}]});};
  try{
   const history=[msg('user','TU TRVAILLE OU')];
   const good=await(await send(history,false,env)).json();
-  assert.equal(good.mode,'openai');assert.match(sent.instructions,/Lieu public confirmé : Halte du métro aérien/);assert.equal(sent.store,false);
+  assert.equal(good.mode,'openai');assert.match(sent.instructions,/Lieu public confirmé : Centre d’approvisionnement/);assert.equal(sent.store,false);
+  answer='Au Centre d’approvisionnement. J’y entretiens les rails du métro.';
+  const retired=await(await send(history,false,env)).json();
+  assert.equal(retired.mode,'demo','the current venue name does not validate a retired job');
+  assert.match(retired.reply,/au Centre d’approvisionnement/);
+  assert.doesNotMatch(retired.reply,/rails du métro/);
   answer='Je suis mécanicien et je passe où il faut.';
   const fallback=await(await send(history,false,env)).json();
-  assert.equal(fallback.mode,'demo');assert.match(fallback.reply,/Halte du métro aérien/);
+  assert.equal(fallback.mode,'demo');assert.match(fallback.reply,/au Centre d’approvisionnement/);
  }finally{globalThis.fetch=prior;}
 });
 test('the packaged reference shelf serves the three current God PDFs',async()=>{
@@ -58,7 +63,7 @@ test('a short follow-up about what Axel is doing stays at that public place, not
   msg('user','TU FAIS QUOI ICI'),msg('assistant','Je retrouve du monde après avoir récupéré.'),msg('user','OÙ EXACTEMENT ?')
  ];
  const r=await(await send(sequence,true)).json();
- assert.match(r.reply,/Place des possibles/);assert.doesNotMatch(r.reply,/Halte du métro aérien/);
+ assert.match(r.reply,/Place des possibles/);assert.doesNotMatch(r.reply,/Centre d’approvisionnement|Halte du métro aérien/);
 });
 
 test('short follow-ups expand the last anchored topic, never another resident or an abandoned topic',()=>{

@@ -2,6 +2,13 @@
 
 This changelog tracks the public source preview. Private game deployments have a separate version history.
 
+## Public source preview · v544 · 2026-12-14
+
+- The prologue tells players to pick up the briefcase before leaving when the door is powered.
+- A conversation follow-up distinguishes its location and whether a resident said or heard the prior remark.
+- A resident who already ate a Refuge emergency meal resumes their break after reload without being sent back for the same meal.
+- This preview updates the runtime, while retaining the public launcher and media setup. Private reference documents, private media, personal saves, credentials, and hosting settings are excluded.
+
 ## Public preview update · 2026-12-06
 
 - Residents who know each other can exchange everyday texts independently of the player, without an API key. The Observatory shows who messaged whom and when, not the private text.

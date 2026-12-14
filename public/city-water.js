@@ -2,7 +2,7 @@
 // supplies do not regenerate from opening a menu or tapping a fixture.
 export const CITY_WATER_CAP=96,CITY_RAW_CAP=240;
 const CAP=CITY_WATER_CAP,RAW=CITY_RAW_CAP,GOAL=4;
-const uses=Object.freeze({irrigation:2,gourde:1,cafe:1,lavabo:1,cantine:1});
+const uses=Object.freeze({irrigation:2,gourde:1,cafe:1,lavabo:1,cantine:1,boulangerie:1});
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 export function validateCityWater(s,known=()=>true){
  return !!s&&['drinks,potable,raw,version','bottles,drinks,potable,raw,version'].includes(Object.keys(s).sort().join(','))&&s.version===1&&int(s.potable,0,CAP)&&int(s.raw,0,RAW)&&
@@ -69,44 +69,142 @@ export function createCityWater(saved,{residents=['iris','nami'],rainAt}={}){
  return {draw,advance,recordDrink,hydration,bottle,fillBottle,sipBottle,drinkFromBottleOrTap,view:()=>({raw,potable}),snapshot:()=>({version:1,raw,potable,drinks:[...drinks].map(([id,{day,n}])=>[id,day,n]),...(bottles.size?{bottles:[...bottles]}:{})})};
 }
 
-// Begin with two residents while the district has a limited set of drinking
-// points and finite stocks. Do not displace meals, work, rest or appointments.
+// One resident can use each real drinking point, even with two visits planned.
+// Being assigned a tap is not
+// drinking, and a closed venue cannot consume water or satisfy anyone.
+// Leave a buffer for cooking, café service and other residents.
+const BOTTLE_RESERVE=24;
+const REFUGE_LAST_METRES=12, DRY_TAP_GRACE=3;
 const drinkSlots=[630,810,1020,1230];
-const due=(minute,grace=0)=>drinkSlots.filter(at=>minute%1440>=at+grace).length;
-export function createResidentWaterRounds(network,{pilot=['iris','nami'],outletFor=()=> 'cafe',onDrink}={}){
- const roster=new Set(pilot),retry=new Map();
- let round=null;
+const nightDrinkSlots=[150,...drinkSlots.slice(1)];
+// Use the position last confirmed by the scene and the actual street approach,
+// not the abstract venue markers used by the daily schedule.
+export function nearestResidentWaterPoints(points,{position,insideVenue,approach,maxDistance=28}={}){
+ const xy=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
+ return points.map(place=>{
+  const door=approach?.(place);
+  const gap=xy(position)&&xy(door)?Math.hypot(position.x-door.x,position.z-door.z):Infinity;
+  return {place,gap,inside:place===insideVenue};
+ }).filter(v=>v.inside||v.gap<=maxDistance)
+  .sort((a,b)=>Number(b.inside)-Number(a.inside)||a.gap-b.gap).map(v=>v.place);
+}
+// A late-shift resident can stay home for a quick drink once enough of
+// this meal has actually been eaten. A plan or yesterday's receipt is not enough.
+function enoughMealForWater(n,p){
+ return p?.kind==='meal'&&typeof p.key==='string'&&p.key!==''&&
+  n?.lastMealKey===p.key&&Number.isFinite(n.hunger)&&n.hunger<=45;
+}
+export function canWaterAfterHomeMeal(n,p){return p?.place==='home'&&enoughMealForWater(n,p);}
+
+export function createResidentWaterRounds(network,{pilot=['iris','nami'],outletFor=()=> 'cafe',outletOpen=()=>true,stagger=()=>0,earlyHydration,portablePlace,workplaceFor,homeOutletFor,mealOutletFor,allowPublicWait=false,insideRefuge,onDrink}={}){
+ const roster=new Set(pilot),earlyIds=new Set([...roster].filter(id=>earlyHydration?.(id)===true));
+ const due=(id,minute,grace=0)=>(earlyIds.has(id)?nightDrinkSlots:drinkSlots).filter(at=>minute%1440>=at+grace).length;
+ const retry=new Map(),rounds=new Map(),taps=new Map(),portableTimers=new Map();
  const available=id=>network.view().potable>0||(network.bottle(id)?.portions||0)>0;
+ // Hold only a physically witnessed visit while the treatment tank can
+ // recover. Never reserve a dry outlet for someone still on the way.
+ const canWaitForTreatment=(round,at)=>round?.stationSeen===true&&network.view().raw>0&&at-(round.drySince??at)<DRY_TAP_GRACE;
+ const offset=id=>{const n=stagger(id);return Number.isFinite(n)?Math.min(45,Math.max(0,n)):0;};
+ function release(id,at){
+  const round=rounds.get(id);if(!round)return;
+  rounds.delete(id);if(taps.get(round.place)===id)taps.delete(round.place);retry.set(id,at+20);
+ }
+ function expired(round,m){
+  if(m<round.until)return false;
+  // The last metres inside can take longer than the street deadline.
+  // Never extend someone who is still at the door, on a shift, or gone.
+  return round.work||round.home||round.place!=='place'||m>=round.until+REFUGE_LAST_METRES||
+   insideRefuge?.(round.id,round.key)!==true;
+ }
  function plan(n,base,minute,open){
-  if(!n||!roster.has(n.id)||round&&round.id!==n.id)return null;
-  const at=Math.floor(minute),need=network.hydration(n.id,at).drank<due(at),place=round?.place||outletFor(n,at);
-  const eligible=open&&place&&need&&available(n.id)&&!n.held&&!n.busy&&n.toilet<86&&n.hunger<80&&n.energy>=22&&
-    !base.meetingId&&!base.companionId&&!base.communityDuty&&['leisure','errand','social'].includes(base.kind);
-  if(!eligible||round&&at>=round.until){
-   if(round){round=null;retry.set(n.id,at+20);}
-   return null;
+  if(!n||!roster.has(n.id)||!Number.isFinite(minute))return null;
+  const at=Math.floor(minute),need=network.hydration(n.id,at).drank<due(n.id,at,offset(n.id));
+  let round=rounds.get(n.id);
+  const work=base.kind==='work',workplace=work&&need&&workplaceFor?.(n,base,at);
+  const afterMeal=canWaterAfterHomeMeal(n,base);
+  // The calendar can still say "visit the plaza" after the resident
+  // has taken the household fallback. The kitchen still needs a real witness.
+  const homeAfterPlaza=base.kind==='social'&&base.place==='place'&&typeof base.key==='string'&&
+    !!n.plazaFallback&&base.key.replace(/\|visit$/,'')===n.plazaFallback&&n.plan?.place==='home'&&
+    (n.plan.kind==='leisure'&&!!n.plan.homeTask||n.plan.stage==='pause-eau-maison'&&n.plan.waterDuty===true);
+  const home=!work&&need&&(homeAfterPlaza||base.place==='home'&&(base.kind==='leisure'||afterMeal))&&homeOutletFor?.(n,base,at);
+  const atCanteen=need&&base.place==='cantine'&&enoughMealForWater(n,base)&&mealOutletFor?.(n,base,at)==='cantine';
+  const eligible=open&&need&&(available(n.id)||canWaitForTreatment(round,at))&&(!portablePlace||!network.bottle(n.id)?.portions)&&!n.held&&!n.busy&&n.toilet<86&&n.hunger<80&&n.energy>=22&&
+    !base.meetingId&&!base.companionId&&!base.communityDuty&&(work?workplace===base.place:afterMeal?home==='home:'+n.id:atCanteen||['leisure','errand','social'].includes(base.kind));
+  // A finished home meal or a witnessed return from the plaza can make
+  // a public detour obsolete. Free its queue slot before using the kitchen.
+  if(eligible&&(afterMeal||homeAfterPlaza)&&round&&!round.home&&home==='home:'+n.id&&outletOpen(home,at)===true){
+   release(n.id,at);retry.delete(n.id);round=null;
+  }
+  if(!eligible||round&&(outletOpen(round.place,at)!==true||round.work!==work||work&&round.baseKey!==base.key||round.home&&home!==round.place||round.withMeal&&(!atCanteen||round.baseKey!==base.key)||expired(round,at))){
+   release(n.id,at);return null;
   }
   if(!round){
    if((retry.get(n.id)??0)>at)return null;
-   round={id:n.id,place,key:'eau:'+n.id+':'+at,until:at+35,seconds:0};
+   const proposed=work?workplace:home||(atCanteen?'cantine':outletFor(n,at)),candidates=Array.isArray(proposed)?proposed:[proposed];
+   const place=candidates.find(v=>{
+    if(typeof v!=='string'||!v||outletOpen(v,at)!==true)return false;
+    const visits=[...rounds.values()].filter(r=>r.place===v);
+    const cap=allowPublicWait&&!v.startsWith('home:')?2:1;
+    return visits.length<cap&&(!work||!visits.some(r=>r.work));
+   });
+   if(!place)return null;
+   round={id:n.id,place,key:'eau:'+n.id+':'+at,until:at+(work?20:35),seconds:0,work,home:home===place,withMeal:atCanteen,baseKey:base.key};
+   rounds.set(n.id,round);
   }
-  return {kind:'errand',place,day:base.day,stage:'boire',label:'Va boire au point d’eau',
+  return {kind:work?'work':'errand',place:round.home?'home':round.place,day:base.day,stage:work?'pause-eau-travail':round.home?'pause-eau-maison':'boire',label:work?'Prend une pause d’eau pendant son quart':round.home?'Va boire au robinet de sa cuisine':'Va boire au point d’eau',
+   ...(work?{advancesCraft:false}:{}),
    key:round.key,waterDuty:true,serviceInterior:true,outdoor:false,exerciseBaseKey:base.key};
  }
- function advance(minute,elapsed,{active,at}={}){
-  if(!active||!round||!Number.isFinite(elapsed)||elapsed<=0)return false;
-  if(Math.floor(minute)>=round.until||!available(round.id)){retry.set(round.id,Math.floor(minute)+20);round=null;return false;}
-  if(!at?.(round.id,round.key,round.place)){round.seconds=0;return false;}
-  round.seconds+=Math.min(elapsed,.25);
-  if(round.seconds<1.5)return false;
-  const {id,place}=round,m=Math.floor(minute);round=null;retry.set(id,m+20);
-  const fromBottle=(network.bottle(id)?.portions||0)>0;
-  if(!network.drinkFromBottleOrTap(id,m))return false;
-  onDrink?.(id,m,place,fromBottle);return true;
+ function advance(minute,elapsed,{active,assigned,at}={}){
+  if(!active||!Number.isFinite(minute)||!Number.isFinite(elapsed)||elapsed<=0){portableTimers.clear();taps.clear();for(const round of rounds.values()){round.seconds=0;round.stationSeen=false;}return false;}
+  const m=Math.floor(minute),served=new Set();let drank=false;
+  for(const round of [...rounds.values()]){
+   const {id,place,key}=round;
+   // A higher-priority director can replace the plan without calling the
+   // water planner again. Clear the abandoned reservation, not a traveller's.
+   if(assigned&&assigned(id,key)!==true||outletOpen(place,m)!==true||expired(round,m)){
+    release(id,m);continue;
+   }
+   const wasAtTap=round.stationSeen===true;
+   round.stationSeen=at?.(id,key,place)===true;
+   if(!available(id)){
+    round.seconds=0;if(taps.get(place)===id)taps.delete(place);
+    if(!wasAtTap||!canWaitForTreatment(round,m))release(id,m);
+    else round.drySince??=m;
+    continue;
+   }
+   round.drySince=null;
+   if(!round.stationSeen){
+    round.seconds=0;if(taps.get(place)===id)taps.delete(place);continue;
+   }
+   if(served.has(place)||(taps.has(place)&&taps.get(place)!==id))continue;
+   taps.set(place,id);
+   round.seconds+=Math.min(elapsed,.25);if(round.seconds<1.5)continue;
+   release(id,m);
+   const fromBottle=(network.bottle(id)?.portions||0)>0;
+   if(!network.drinkFromBottleOrTap(id,m))continue;
+   if(!fromBottle&&portablePlace&&network.view().potable>BOTTLE_RESERVE)network.fillBottle(id);
+   served.add(place);drank=true;onDrink?.(id,m,place,fromBottle);
+  }
+  if(portablePlace)for(const id of roster){
+   if(rounds.has(id)||!network.bottle(id)?.portions||(retry.get(id)??0)>m||
+      network.hydration(id,m).drank>=due(id,m,offset(id))){
+    portableTimers.delete(id);continue;
+   }
+   const place=portablePlace(id);
+   if(!place){portableTimers.delete(id);continue;}
+   const last=portableTimers.get(id);
+   const seconds=(last?.place===place?last.seconds:0)+Math.min(elapsed,.25);
+   if(seconds<1.5){portableTimers.set(id,{place,seconds});continue;}
+   portableTimers.delete(id);retry.set(id,m+20);
+   if(network.sipBottle(id,m)){drank=true;onDrink?.(id,m,place,true,true);}
+  }
+  return drank;
  }
  function pace(id,minute){
   if(!roster.has(id))return 1;
-  const short=due(minute,35)-network.hydration(id,minute).drank;
+  const short=due(id,minute,35+offset(id))-network.hydration(id,minute).drank;
   return short>1?.90:short===1?.96:1;
  }
  return {plan,advance,pace};

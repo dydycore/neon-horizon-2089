@@ -7,7 +7,7 @@ export const MAX_OFFLINE_SECONDS = 720;
 export const PLACES = {
   atelier: {name:'Ateliers des Lucioles', x:-5.8, z:11},
   jardin: {name:'Jardin des racines', x:5.8, z:-17},
-  gare: {name:'Halte du métro aérien', x:-5.8, z:-88},
+  gare: {name:'Centre d’approvisionnement', x:-5.8, z:-88},
   cafe: {name:'Café des aurores', x:5.8, z:21},
   bar: {name:'Le Virage · Bar du quartier', x:5.8, z:-11},
   archives: {name:'Archives des voix', x:-5.8, z:-50},
@@ -53,7 +53,7 @@ const LIFE_ROWS = [
 ['zara','atelier','Coud une fibre lumineuse','Ajuste une veste de réemploi','Préparer une collection réparable','Observe les couleurs des enseignes','galerie',11],
 ['remy','archives','Classe des cartouches de futurs possibles','Rétablit les couches d’un récit prismatique','Ouvrir une collection de choix oubliés','Lit près du jardin','jardin',10],
 ['yuna','jardin','Vérifie les plants et les bacs de la serre','Écoute les capteurs de la serre','Faire chanter le jardin sans troubler ses animaux','Compose avec le vent','place',6],
-['axel','gare','Inspecte les rails aériens','Teste une pièce du métro','Réduire les vibrations de la ligne du nord','Prend des nouvelles du voisinage','cafe',22],
+['axel','gare','Inspecte les chariots du dépôt','Teste les attaches des caisses de livraison','Éviter les pannes sur les tournées de livraison','Prend des nouvelles du voisinage','cafe',22],
 ['lila','place','Répète un conte de minuit','Écoute les histoires des habitants','Rassembler les récits de trois générations','Écrit une scène au café','cafe',18],
 ['noor','galerie','Ajuste une installation d’ombres','Mesure le repos visuel de la rue','Créer un refuge loin des écrans','Photographie les silhouettes','jardin',13],
 ['finn','jardin','Trie les graines retrouvées','Vérifie un semis fragile','Sauver une variété de graines oubliée','Échange des conseils de culture','marche',6],
@@ -73,7 +73,7 @@ const LIFE_ROWS = [
 ['pavel','place','Prépare un problème d’échecs','Anime un atelier de stratégie','Organiser un tournoi intergénérationnel','Analyse une partie sous les arbres','jardin',11],
 ['aisha','marche','Compose une fragrance de pluie','Teste une essence végétale','Composer un parfum des jardins retrouvés','Respire les plantes aromatiques','jardin',10],
 ['nils','observatoire','Relève les variations de pression','Compare les prévisions de vent','Améliorer l’alerte locale des tempêtes','Observe le front de nuages','observatoire',4],
-['romy','place','Répète un ballet de drones','Ajuste les distances de sécurité','Créer un spectacle sans troubler les oiseaux','Écoute le rythme des rails','gare',16],
+['romy','place','Répète un ballet de drones','Ajuste les distances de sécurité','Créer un spectacle sans troubler les oiseaux','Écoute les sons des chariots','gare',16],
 ['kian','fabrique','Prépare un plan de taxi volant à l’établi','Examine les supports et témoins prévus pour un taxi volant','Faire entrer des taxis volants réparables en service','Fait une pause au marché','marche',8],
 ['lou','gare','Cartographie une galerie ancienne','Inspecte un accès aux tunnels','Retrouver les tracés sous Aurora','Compare les cartes oubliées','archives',21],
 ['sacha','galerie','Restaure une œuvre numérique','Vérifie les archives d’un artiste','Sauver une collection d’art devenue illisible','Étudie une fresque de lumière','place',11],
@@ -92,7 +92,7 @@ const LIFE_ROWS = [
 // Work, friendships, projects and the existing stage keys remain unchanged.
 const LEISURE_GROUPS = [
   ['ada remy lucas freya uma sora lou','bibliotheque','Explore des récits prismatiques et échange ses recommandations'],
-  ['sol noor hugo sacha diego selene','cinema','Regarde une séance au cinéma du quartier'],
+  ['sol noor hugo sacha diego selene','cinema','Passe au cinéma du quartier'],
   ['elio yuna oscar lila romy malik','musique','Joue et écoute de la musique au studio partagé'],
   ['miko vega rio jade kian orion axel','sport','Fait une séance de sport à son rythme'],
   ['ines pavel theo enzo kael','jeux','Partage une partie à la maison des jeux'],
@@ -101,7 +101,7 @@ const LEISURE_GROUPS = [
   ['tao finn aisha alba iris hana leon maya','cantine','Échange des recettes dans la cuisine partagée']
 ];
 const ERRAND_GROUPS = [
-  ['zara cora emma anouk leon','laverie','Lave et plie le linge du foyer'],
+  ['zara cora emma anouk leon','laverie','Passe à la laverie pour le linge du foyer'],
   ['sora ines lou','police','Passe au bureau des objets retrouvés du quartier'],
   ['kael enzo kian hugo lucas malik','electronique','Choisit des pièces pour réparer un appareil'],
   ['nova jade amir remy freya uma','ecole','Suit un atelier de formation pour adultes'],
@@ -122,7 +122,7 @@ export const LATE_SLEEP_ROUTINES=Object.freeze({
  noor:Object.freeze({start:165,duration:480}), // 02:45–10:45, after her bar closes
  hugo:Object.freeze({start:120,duration:465}), // 02:00–09:45, after the cinema
  orion:Object.freeze({start:250,duration:480}), // 04:10–12:10, after the night route
- axel:Object.freeze({start:460,duration:465}) // 07:40–15:25, after the rails
+ axel:Object.freeze({start:460,duration:465}) // 07:40–15:25, after equipment maintenance
 });
 // Each fictional resident has an authored preferred sleep duration in minutes.
  // Quiet rechargers and short sleepers coexist; neither profession nor
@@ -145,10 +145,19 @@ export const LIFE_PROFILES = Object.fromEntries(LIFE_ROWS.map((r,index)=>[r[0],{
   errands:[{place:'marche',label:'Récupère les provisions du foyer'},errandPreferencesLife[r[0]]||{place:'epicerie',label:'Fait les courses du foyer à l’épicerie'}],
   leisureActivities:[{place:r[6],label:r[5]},leisurePreferencesLife[r[0]]]
 }]));
+// Residents who get up in the afternoon can use the first hydration
+// opportunity before bed, while they are still awake after a late shift.
+// This changes only the timing of one drink; it never changes sleep or work.
+export function residentEarlyHydration(id){
+  const p=LIFE_PROFILES[id];if(!p)return false;
+  const late=LATE_SLEEP_ROUTINES[id];
+  const wake=late?modLife(late.start+late.duration,1440):modLife(p.shift-75,1440);
+  return wake>=780&&wake<=1260;
+}
 // Only authored interests and NPC-to-NPC contacts inform these routines. No
 // player history, confidences, inferred personality or remote model is consulted.
 const HOME_PASTIMES = {
- nova:'Compare des plans de maisons jamais construites',iris:'Prend un moment sans surveiller ses plantes',orion:'Dessine des animaux sur des cartes périmées',elio:'Rejoue de mémoire un son sans l’enregistrer',sora:'Résout une affaire fictive sans dernier fragment',tao:'Essaie une recette conservée dans une capsule vocale',lyra:'Compare de vieilles cartes du ciel',kael:'Bricole une petite machine sans utilité imposée',ada:'Explore les versions hésitantes de vieux discours',miko:'Dessine un détour pour le plaisir du paysage',sol:'Essaie des associations de couleurs inattendues',vega:'Prépare un jeu coopératif sans classement',nami:'Dessine le parcours d’une goutte d’eau',leon:'Prend son thé sans chronométrer l’infusion',zara:'Essaie plusieurs façons de porter un vêtement',remy:'Lit les annotations de projets abandonnés',yuna:'Accorde ses petites pierres sonores',axel:'Assemble une maquette de rails imaginaires',lila:'Invente une fin avant de choisir son histoire',noor:'Trie des silhouettes sans identifier les personnes',finn:'Parcourt un herbier volumétrique de plantes oubliées',ines:'Étudie une partie d’échecs pour son plaisir',rio:'Dessine un parcours accessible aux débutants',maya:'Examine un objet usagé avant de le remplacer',oscar:'Écoute une musique qui sort de ses habitudes',selene:'Dessine des constellations imaginaires',amir:'Apprend des noms d’arbres dans d’autres langues',tess:'Dessine un voyage sans obligation de le faire',hugo:'Compare les couleurs de deux copies d’un film',anouk:'Modèle une forme inspirée d’un reflet oublié',enzo:'Essaie un tour dont le mécanisme peut être expliqué',hana:'Dessine un insecte peu remarqué',lucas:'Relit des descriptions de voix sans les copier',jade:'Construit une maquette déplaçable d’une seule main',pavel:'Apprend les règles d’un jeu nouveau',aisha:'Décrit une odeur sans en donner le nom',nils:'Observe les nuages sans en faire une prévision',romy:'Dessine un mouvement sans chercher la perfection',kian:'Démonte un objet pour en comprendre le mécanisme',lou:'Cherche un ancien nom sur un plan autorisé',sacha:'Compare les défauts de plusieurs versions d’une image',emma:'Dessine les motifs d’une feuille abîmée',diego:'Attend une lumière sans certitude de la voir',alba:'Adapte une recette à un ingrédient manquant',theo:'Essaie plusieurs solutions d’une énigme',freya:'Dessine une plante qui pousse dans un lieu difficile',malik:'Compare le son de deux petites pièces de métal',cora:'Étudie la forme d’un vêtement par ses coutures',ilan:'Note une question ordinaire sur la ville',uma:'Lit un argument avec lequel elle est en désaccord'
+ nova:'Compare des plans de maisons jamais construites',iris:'Prend un moment sans surveiller ses plantes',orion:'Dessine des animaux sur des cartes périmées',elio:'Rejoue de mémoire un son sans l’enregistrer',sora:'Résout une affaire fictive sans dernier fragment',tao:'Essaie une recette conservée dans une capsule vocale',lyra:'Compare de vieilles cartes du ciel',kael:'Bricole une petite machine sans utilité imposée',ada:'Explore les versions hésitantes de vieux discours',miko:'Dessine un détour pour le plaisir du paysage',sol:'Essaie des associations de couleurs inattendues',vega:'Prépare un jeu coopératif sans classement',nami:'Dessine le parcours d’une goutte d’eau',leon:'Prend son thé sans chronométrer l’infusion',zara:'Essaie plusieurs façons de porter un vêtement',remy:'Lit les annotations de projets abandonnés',yuna:'Accorde ses petites pierres sonores',axel:'Assemble une maquette de chariot',lila:'Invente une fin avant de choisir son histoire',noor:'Trie des silhouettes sans identifier les personnes',finn:'Parcourt un herbier volumétrique de plantes oubliées',ines:'Étudie une partie d’échecs pour son plaisir',rio:'Dessine un parcours accessible aux débutants',maya:'Examine un objet usagé avant de le remplacer',oscar:'Écoute une musique qui sort de ses habitudes',selene:'Dessine des constellations imaginaires',amir:'Apprend des noms d’arbres dans d’autres langues',tess:'Dessine un voyage sans obligation de le faire',hugo:'Compare les couleurs de deux copies d’un film',anouk:'Modèle une forme inspirée d’un reflet oublié',enzo:'Essaie un tour dont le mécanisme peut être expliqué',hana:'Dessine un insecte peu remarqué',lucas:'Relit des descriptions de voix sans les copier',jade:'Construit une maquette déplaçable d’une seule main',pavel:'Apprend les règles d’un jeu nouveau',aisha:'Décrit une odeur sans en donner le nom',nils:'Observe les nuages sans en faire une prévision',romy:'Dessine un mouvement sans chercher la perfection',kian:'Démonte un objet pour en comprendre le mécanisme',lou:'Cherche un ancien nom sur un plan autorisé',sacha:'Compare les défauts de plusieurs versions d’une image',emma:'Dessine les motifs d’une feuille abîmée',diego:'Attend une lumière sans certitude de la voir',alba:'Adapte une recette à un ingrédient manquant',theo:'Essaie plusieurs solutions d’une énigme',freya:'Dessine une plante qui pousse dans un lieu difficile',malik:'Compare le son de deux petites pièces de métal',cora:'Étudie la forme d’un vêtement par ses coutures',ilan:'Note une question ordinaire sur la ville',uma:'Lit un argument avec lequel elle est en désaccord'
 };
 export const INDIVIDUAL_ROUTINES = Object.freeze(Object.fromEntries(Object.keys(LIFE_PROFILES).map(id=>{
  const canon=getCharacterLifeProfile(id);
@@ -162,10 +171,54 @@ const HOME_CHORES=Object.freeze({
  project:{seconds:31,labels:null,done:'a avancé une séance consacrée à son intérêt personnel',care:0},
  personal:{seconds:0,labels:null,done:null,care:0}
 });
+// Authored tastes, separate from occupation, identity and cleanliness.
+const HOME_TASTE_LABELS=Object.freeze({
+ calme:'Apaise et laisse de la place pour réfléchir',utile:'Satisfaisant une fois fait',neutre:'Ni plaisant ni déplaisant',corvee:'Ça l’agace'
+});
+const HOME_TASTES=Object.freeze(Object.fromEntries([
+ ['nova','corvee','neutre'],['iris','calme','utile'],['orion','neutre','corvee'],['elio','corvee','neutre'],
+ ['sora','neutre','calme'],['tao','utile','neutre'],['lyra','neutre','utile'],['kael','corvee','utile'],
+ ['ada','neutre','calme'],['miko','corvee','neutre'],['sol','corvee','corvee'],['vega','utile','neutre'],
+ ['nami','utile','neutre'],['leon','calme','neutre'],['zara','neutre','utile'],['remy','corvee','neutre'],
+ ['yuna','calme','calme'],['axel','utile','utile'],['lila','neutre','corvee'],['noor','calme','utile'],
+ ['finn','corvee','neutre'],['ines','neutre','utile'],['rio','corvee','neutre'],['maya','utile','utile'],
+ ['oscar','utile','corvee'],['selene','neutre','calme'],['amir','calme','neutre'],['tess','neutre','corvee'],
+ ['hugo','corvee','utile'],['anouk','neutre','utile'],['enzo','corvee','neutre'],['hana','calme','neutre'],
+ ['lucas','neutre','calme'],['jade','utile','utile'],['pavel','neutre','neutre'],['aisha','corvee','calme'],
+ ['nils','neutre','utile'],['romy','calme','corvee'],['kian','utile','neutre'],['lou','neutre','utile'],
+ ['sacha','utile','calme'],['emma','utile','neutre'],['diego','calme','corvee'],['alba','utile','calme'],
+ ['theo','corvee','neutre'],['freya','calme','utile'],['malik','neutre','utile'],['cora','utile','calme'],
+ ['ilan','neutre','neutre'],['uma','corvee','utile'],
+].map(([id,clean,tidy])=>[id,Object.freeze({clean,tidy})])));
+export function homeTaskPerspective(id,task){
+ if(!Object.hasOwn(HOME_TASTES,id)||!Object.hasOwn(HOME_TASTES[id],task))return null;
+ const kind=HOME_TASTES[id][task];
+ return {kind,label:HOME_TASTE_LABELS[kind]};
+}
+export function canReflectThroughChore(n){
+ // No inference from an agenda: the selected physical chore has to have begun.
+ return homeTaskPerspective(n?.id,n?.plan?.homeTask)?.kind==='calme'&&
+  !n.busy&&!n.held&&!n.walking&&!n.route?.length&&n.homeRoutine?.seconds>=2&&n.homeRoutine.step<2&&
+  n.plan?.key===n.homeRoutine.key+':'+n.homeRoutine.step;
+}
+export function domesticMoodFor(n,minute,baseline){
+ const receipt=n?.homeRoutine?.last,age=Math.floor(minute)-receipt?.minute;
+ const taste=homeTaskPerspective(n?.id,receipt?.task)?.kind;
+ if(!Number.isFinite(age)||age<0||age>=75||!taste||taste==='neutre')return baseline;
+ const weight=1-age/75,v=(k,d)=>Math.max(0,Math.min(100,Math.round(baseline.scores[k]+d*weight)));
+ const scores={...baseline.scores};
+ if(taste==='corvee'){scores.colère=v('colère',5);scores.joie=v('joie',-2);}
+ else if(taste==='calme'){scores.peur=v('peur',-3);scores.colère=v('colère',-3);scores.joie=v('joie',2);}
+ else scores.joie=v('joie',4);
+ const dominant=Object.keys(scores).reduce((a,b)=>scores[a]>=scores[b]?a:b,baseline.dominant);
+ const task=receipt.task==='clean'?'Nettoyer':'Ranger';
+ return {...baseline,scores,dominant,domesticEffect:task+' : '+HOME_TASTE_LABELS[taste].toLocaleLowerCase('fr-CA')};
+}
 const HOME_TASK_KEY=/^h(-?\d{1,6}):(evening|quiet|closed)$/;
 const OUTREACH_STOPS=Object.freeze([{x:5.85,z:-37.5},{x:5.85,z:-52.5},{x:5.85,z:-28.5}]);
 const outreachAvailableLife=n=>n&&!n.held&&!n.busy&&!n.sleeping&&n.canTalk!==false&&
  ['leisure','social'].includes(n.plan?.kind)&&!n.plan.meetingId&&!n.plan.serviceInterior&&!n.plan.communityDuty&&
+ (!n.plan.directorTag||n.plan.directorTag==='visit')&&!n.plan.expansionSite&&
  !(n.plan.pocketPark&&n.plan.kind==='leisure'&&n.plan.parkPause)&&
  (n.plan.outdoor||['place','jardin'].includes(n.plan.place))&&n.plan.place!=='home'&&n.energy>=28&&n.hunger<=78&&n.toilet<=72;
 const outreachFreeLife=n=>outreachAvailableLife(n)&&!n.walking&&!n.route?.length;
@@ -200,7 +253,7 @@ export function individualDayPlan(id,day){
 // free-time windows. No participant leaves a meal, work or private-care window.
 const FRIEND_VISIT_ROWS = [
  ['jade','nova','cafe',1],['finn','iris','jardin',3],['axel','orion','epicerie',1],
- ['ada','lucas','bibliotheque',3],['oscar','tao','cafe',1],['lyra','selene','observatoire',3],
+ ['ada','lucas','bibliotheque',3],['oscar','tao','place',1],['lyra','selene','observatoire',3],
  ['kael','maya','marche',3],['cora','miko','cafe',1],['noor','sol','galerie',3],
  ['leon','pavel','jeux',1],['amir','anouk','atelier',3],['nils','tess','belvedere',1],
  ['enzo','sol','galerie',1],['pavel','theo','jeux',3],['aisha','nova','marche',3],
@@ -240,7 +293,7 @@ function friendVisitLife(id,minute){
   if(!visit.members.includes(id))continue;
   const base=LIFE_PROFILES[visit.members[0]].shift,day=Math.floor((minute-base)/1440);
   if(modLife(day,4)!==visit.phase)continue;
-  if(minute>=day*1440+visit.start&&minute<day*1440+visit.end)return visit;
+  if(minute>=day*1440+visit.start&&minute<day*1440+visit.end)return {...visit,from:day*1440+visit.start,until:day*1440+visit.end};
  }
  return null;
 }
@@ -302,6 +355,7 @@ function modLife(n,d){return ((n%d)+d)%d;}
 export function formatWorldTime(minute) {const m=Math.floor(modLife(minute,1440));return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;}
 export function worldDay(minute){return Math.floor(minute/1440)+1;}
 function dailyActivityLife(profile,activities,day){return activities[modLife(day+profile.index%2,activities.length)];}
+const OPTICAL_HOBBIES=Object.freeze({nils:'clouds',nami:'clouds',lyra:'stars',orion:'lights'});
 export function lifePlan(id, minute, {parkPlans=false,pocketVisits=false,greenhouseWork=false,foundPropertyRound=false}={}) {
   const p=LIFE_PROFILES[id],local=modLife(minute-p.shift,1440),day=Math.floor((minute-p.shift)/1440);
   const individual=individualDayPlan(id,day),sleepStarts=1365-residentSleepMinutes(id);
@@ -381,7 +435,8 @@ export function lifePlan(id, minute, {parkPlans=false,pocketVisits=false,greenho
   const communityWorkstation=projectionSocial?'projection-prep':greenhouseWork&&!outdoor&&!duty&&kind==='work'&&stage==='work-a'&&place==='place'?COMMUNITY_WORK_STATIONS[id]:null;
   const rehearsalVenue=greenhouseWork&&!outdoor&&!duty&&kind==='work'&&stage==='work-a'&&place==='place'?INDOOR_REHEARSALS[id]:null;
   if(rehearsalVenue)place=rehearsalVenue;
-  return {kind,place,label,...(meetingId?{meetingId,companionId}:{}),key:`${day}:${stage}${pocketVisit?"|"+pocketVisit.id:""}`,day,stage,...(outdoor?{outdoor:true,streetPoint:propertyRound?{x:3.8,z:-43.57}:careRound?care.point:accessRound?PLACE_ACCESS_INSPECTION.point:parkPoint||street.point,...(careRound?{stewardVenue:care.venueId,careFixture:care.fixture}:{}),...(accessRound?{accessFixture:PLACE_ACCESS_INSPECTION.fixture}:{}),...(parkPoint?{parkPause:true,...(pocketVisit?{pocketPark:pocketVisit.id}:{})}:{})}:{}),...(duty?{dutyId:duty.dutyId,serviceInterior:true,communityDuty:true,advancesCraft:place==='bar'?false:duty.advancesCraft,...(place==='bar'?{paidSideShift:true}:{})}:{}),...(gardenWorkStation?{serviceInterior:true,gardenWorkStation}:{}),...(communityWorkstation?{serviceInterior:true,communityWorkstation}:{}),...(rehearsalVenue?{serviceInterior:true}:{})};
+  const opticalVisit=kind==='leisure'&&place==='observatoire'&&label===p.hobby?OPTICAL_HOBBIES[id]:null;
+  return {kind,place,label,...(opticalVisit?{opticalVisit}:{}),...(meetingId?{meetingId,companionId,friendWindow:{from:visit.from,until:visit.until},...(place==='place'?{serviceInterior:true}:{})}:{}),key:`${day}:${stage}${pocketVisit?"|"+pocketVisit.id:""}`,day,stage,...(outdoor?{outdoor:true,streetPoint:propertyRound?{x:3.8,z:-43.57}:careRound?care.point:accessRound?PLACE_ACCESS_INSPECTION.point:parkPoint||street.point,...(careRound?{stewardVenue:care.venueId,careFixture:care.fixture}:{}),...(accessRound?{accessFixture:PLACE_ACCESS_INSPECTION.fixture}:{}),...(parkPoint?{parkPause:true,...(pocketVisit?{pocketPark:pocketVisit.id}:{})}:{})}:{}),...(duty?{dutyId:duty.dutyId,serviceInterior:true,communityDuty:true,advancesCraft:place==='bar'?false:duty.advancesCraft,...(duty.servicePayroll?{servicePayroll:true}:{}),...(place==='bar'?{paidSideShift:true}:{})}:{}),...(gardenWorkStation?{serviceInterior:true,gardenWorkStation}:{}),...(communityWorkstation?{serviceInterior:true,communityWorkstation}:{}),...(rehearsalVenue?{serviceInterior:true}:{})};
 }
 const supperPlans=new Map();
 export function supperPlan(id,base,minute){
@@ -398,7 +453,10 @@ export function supperPlan(id,base,minute){
  }
  const start=supperPlans.get(key);if(local<start||local>=start+duration)return null;
  const place=modLife(base.day+p.index,3)?'home':p.meal;
- return {...base,kind:'meal',stage:'supper',key:base.day+':supper',place,label:place==='home'?'Prépare et prend son souper chez soi':MEAL_LABELS[place]};
+ // Supper replaces the previous activity, including its physical anchor.
+ // A park bench cannot serve as the destination of a meal in another room.
+ return {kind:'meal',stage:'supper',key:base.day+':supper',day:base.day,place,
+  label:place==='home'?'Prépare et prend son souper chez soi':MEAL_LABELS[place]};
 }
 const onGardenSpur=p=>Math.abs(p.x)>7.05&&(Math.abs(p.x)<=22.5&&Math.abs(p.z+32)<1.6||
  Math.abs(p.x)<=27.25&&Math.abs(p.x)>=22.4&&p.z>=-35&&p.z<=-30.4);
@@ -425,22 +483,36 @@ export function makeRoute(from,to,index=0,openAvenue=false) {
   if(activeCrossing!==false&&activeCrossing!==undefined){const bank={x:Math.sign(from.z-activeCrossing||to.x)*3.4,z:from.z};return [bank,...makeRoute(bank,to,index)];}
   // All paths stay in the unobstructed avenue. Cross only at its five crossings.
   const trip=Math.round(from.z*3+to.z*5),north=to.z<from.z;
-  const lane=(side)=>side*((north?3.4:5.35)+modLife(index*17+trip,23)*.045),sideFrom=Math.sign(from.x)||1,sideTo=Math.sign(to.x)||1;
+   // Spread long walks across the width of each directional band instead of
+  // compressing all departures onto one narrow ribbon of the sidewalk.
+  const lane=(side)=>side*((north?3.34:5.17)+modLife(index*17+trip,23)*(north?.046:.080)),sideFrom=Math.sign(from.x)||1,sideTo=Math.sign(to.x)||1;
   const route=[];
   if(sideFrom!==sideTo){const crossings=[24,-10,-45,-80,-101];const crossing=crossings.reduce((best,z)=>Math.abs(from.z-z)+Math.abs(to.z-z)<Math.abs(from.z-best)+Math.abs(to.z-best)?z:best),cross=crossing+sideTo*.35;route.push({x:lane(sideFrom),z:from.z},{x:lane(sideFrom),z:cross},{x:lane(sideTo),z:cross});}
   else route.push({x:lane(sideTo),z:from.z});
   route.push({x:lane(sideTo),z:to.z},{x:to.x,z:to.z});
   return route.filter((p,i)=>Math.hypot(p.x-(i?route[i-1].x:from.x),p.z-(i?route[i-1].z:from.z))>1e-8);
 }
+const PLAZA_VISIT_KEY=/^\d{1,6}:(?:social|late-social)$/;
+function informalPlazaVisit(p){
+ return p?.kind==='social'&&p.place==='place'&&!p.meetingId&&!p.outingId&&!p.companionId&&!p.outdoor&&
+   !p.serviceInterior&&!p.playerRequest&&!p.communityDuty&&PLAZA_VISIT_KEY.test(p.key.replace(/\|visit$/,''));
+}
 function publicActivityLife(plan){return !!plan&&!plan.careFixture&&!plan.accessFixture&&!plan.outreachId&&!plan.outreachStation&&!plan.leisureSpot&&!['build','property'].includes(plan.directorTag)&&!plan.expansionSite&&!plan.serviceInterior&&(plan.outdoor===true||['place','jardin'].includes(plan.place))&&!['rest','hygiene','meal'].includes(plan.kind);}
-export function foodWorkVenue(plan){
- if(plan?.kind!=='work'||plan.outdoor||plan.expansionSite||plan.requestedWalk)return null;
+export function foodWorkVenue(plan,{includeCantineMeals=false,includeBakeryMeals=false,includeGrocerMeals=false}={}){
+ if(!plan||plan.outdoor||plan.expansionSite||plan.requestedWalk)return null;
+ if(plan.waterDuty===true&&plan.kind==='errand'&&['cafe','bar','bibliotheque','cantine','place','gare'].includes(plan.place))return plan.place;
+ if(includeCantineMeals&&plan.kind==='meal'&&plan.place==='cantine')return 'cantine';
+ if(includeBakeryMeals&&plan.kind==='meal'&&plan.place==='boulangerie')return 'boulangerie';
+ if(includeGrocerMeals&&['meal','work'].includes(plan.kind)&&plan.place==='epicerie')return 'epicerie';
+ if(plan.kind==='errand'&&plan.place==='epicerie'&&plan.directorTag==='pantry'&&plan.groceryDoor===true)return 'epicerie';
+ if(plan.kind!=='work')return null;
+ if(plan.place==='boulangerie'&&['bake','flour','flour-receive','flour-order'].includes(plan.foodDuty))return 'boulangerie';
  return plan.place==='cantine'||plan.place==='jardin'&&plan.serviceInterior===true||
    plan.foodDuty==='collect'&&['epicerie','gare'].includes(plan.place)?plan.place:null;
 }
 function destinationLife(p,place,plan){
   if(plan?.outdoor&&plan.streetPoint)return {...plan.streetPoint};
-  if(foodWorkVenue(plan)===place&&Number.isFinite(plan.foodApproach?.x)&&Number.isFinite(plan.foodApproach?.z))
+  if(foodWorkVenue(plan,{includeCantineMeals:plan?.cantineMealDoor===true,includeBakeryMeals:plan?.bakeryMealDoor===true,includeGrocerMeals:plan?.grocerMealDoor===true})===place&&Number.isFinite(plan.foodApproach?.x)&&Number.isFinite(plan.foodApproach?.z))
    return {x:plan.foodApproach.x,z:plan.foodApproach.z};
   if(plan?.meetingId&&publicActivityLife(plan)){const visit=FRIEND_VISITS.find(visit=>visit.id===plan.meetingId);if(visit){const slot=visit.members.indexOf(Object.keys(LIFE_PROFILES)[p.index]);return {x:5.1+slot*1.5,z:PLACES[place].z+(FRIEND_VISITS.indexOf(visit)%3-1)*3};}}
   if(place==='home')return {x:(p.index%2?1:-1)*6.55,z:23-Math.floor(p.index/2)*4.95};
@@ -584,13 +656,25 @@ function detourOpenAvenueLife(n,target,traffic,safe){
  const choices=[];
  // Published crossings no longer constrain routing. Prefer a short complete
  // detour around the body, not a partial step that returns to the same queue.
- for(const offset of [.85,-.85,1.45,-1.45,2.25,-2.25])for(const ahead of [1.35,2.4,3.6,5]){
-  if(ahead>=l)continue;
-  const p={x:n.x-uz*offset,z:n.z+ux*offset};
-  const q={x:p.x+ux*ahead,z:p.z+uz*ahead};
-  if(!safe(p.x,p.z)||!safe(q.x,q.z)||!clearSegmentLife(n,p,traffic)||
-    !clearSegmentLife({...n,...p},q,traffic)||!clearSegmentLife({...n,...q},target,traffic))continue;
-  choices.push({p,q,cost:Math.abs(offset)+ahead+Math.hypot(target.x-q.x,target.z-q.z)});
+ function lookForPass(retreats,offsets){
+  for(const retreat of retreats)for(const offset of offsets)for(const ahead of [1.35,2.4,3.6,5]){
+   if(ahead<=retreat||ahead-retreat>=l)continue;
+   const p={x:n.x-uz*offset-ux*retreat,z:n.z+ux*offset-uz*retreat};
+   const q={x:p.x+ux*ahead,z:p.z+uz*ahead};
+   if(!safe(p.x,p.z)||!safe(q.x,q.z)||!clearSegmentLife(n,p,traffic)||
+     !clearSegmentLife({...n,...p},q,traffic)||!clearSegmentLife({...n,...q},target,traffic))continue;
+   choices.push({p,q,cost:Math.abs(offset)+retreat+ahead+Math.hypot(target.x-q.x,target.z-q.z)});
+  }
+ }
+ lookForPass([0],[.85,-.85,1.45,-1.45,2.25,-2.25]);
+ // A walker exiting the garden can be too close to one body to sidestep
+ // straight into the free lane. Back away diagonally before turning.
+ // Only do this on the garden passage with a stationary pedestrian ahead;
+ // all legs must still fit the same walkable strip and swept body checks.
+ if(!choices.length&&onGardenSpur(n)&&ux*Math.sign(n.x)<-.85&&traffic.some(b=>
+   b.id!==n.id&&hasStreetBodyLife(b)&&!b.walking&&Math.hypot(n.x-b.x,n.z-b.z)<1.4&&
+   (b.x-n.x)*ux+(b.z-n.z)*uz>0)){
+  lookForPass([.65,1.1],[.85,-.85,1.05,-1.05,1.3,-1.3]);
  }
  if(!choices.length)return false;
  choices.sort((a,b)=>a.cost-b.cost);
@@ -607,7 +691,10 @@ function yieldPedestrianLife(n,traffic,{preserveDestination=false}={}){
  const target=n.route[0],destination=n.destination||n.route.at(-1);
  const side=Math.sign(n.x)||1,threshold=[24,-10,-45,-80,-101].find(z=>Math.abs(z-n.z)<1.3);
  const crossing=!traffic.openAvenue&&threshold!==undefined&&(Math.abs(n.x)<3.1||Math.sign(target.x)!==side);
- const safe=(x,z)=>(Math.abs(x)<=7.05||onGardenSpur({x,z}))&&z>=-102&&z<=27&&
+ // Do not borrow the garden spur to pass someone on the avenue.
+ // Keep it available for a resident already there or routed there on purpose.
+ const hasGardenRoute=onGardenSpur(n)||onGardenSpur(destination);
+ const safe=(x,z)=>(Math.abs(x)<=7.05||hasGardenRoute&&onGardenSpur({x,z}))&&z>=-102&&z<=27&&
   (traffic.openAvenue|| (crossing?Math.abs(z-threshold)<=1.15:Math.sign(x)===side&&Math.abs(x)>=3.04));
  const dx=target.x-n.x,dz=target.z-n.z,dist=Math.hypot(dx,dz);
  const byWall=dist>.01&&clearTravelLife(n,dx/dist,dz/dist,Math.min(1,dist),Object.assign([],{obstacles:traffic.obstacles}))<Math.min(1,dist)-1e-8;
@@ -716,12 +803,12 @@ function initializeRoutineLife(n,minute,rate=MINUTES_PER_SECOND,openAvenue=false
   if(!n.walking)n.heading=Math.atan2(-n.x,0);
 }
 function safeJournalLife(entries,limit=7){return Array.isArray(entries)?entries.slice(-limit).filter(e=>e&&typeof e.text==='string'&&e.text.length<240&&Number.isFinite(e.minute)).map(e=>({text:e.text,minute:e.minute,...(typeof e.npc==='string'?{npc:e.npc.slice(0,30)}:{})})):[];}
-export function createLifeSimulation(characters,saved=null,now=Date.now(),{directorFactory,routineMotives,hasSkate,offlineCatchUp=true,startMinute=1100,minutesPerSecond=MINUTES_PER_SECOND,movementFactor,openAvenue=false,pocketVisits=false,autonomousLife,foundPropertyRound=false}={}){
+export function createLifeSimulation(characters,saved=null,now=Date.now(),{directorFactory,routineMotives,socialRecovery,hasSkate,offlineCatchUp=true,startMinute=1100,minutesPerSecond=MINUTES_PER_SECOND,movementFactor,walkPaceScale=1,openAvenue=false,pocketVisits=false,autonomousLife,foundPropertyRound=false,authoredWorkSites,physicalCantineMeals=false,physicalBakeryMeals=false,physicalGrocerMeals=false}={}){
   startMinute=finiteLife(startMinute,1100,0,1e8);
   const rate=finiteLife(minutesPerSecond,MINUTES_PER_SECOND,1/60,2);
-  const paceMultiplier=openAvenue&&rate<=1/60?LIVE_CITY_WALK_MULTIPLIER:1;
+  const paceMultiplier=(openAvenue&&rate<=1/60?LIVE_CITY_WALK_MULTIPLIER:1)*(Number.isFinite(walkPaceScale)?clampLife(walkPaceScale,1,1.15):1);
   const household=autonomousLife??(openAvenue&&rate<=1/60);
-  const greenhouseWork=openAvenue&&rate<=1/60,routineOptions={parkPlans:openAvenue,pocketVisits,greenhouseWork,foundPropertyRound};
+  const greenhouseWork=openAvenue&&(authoredWorkSites??rate<=1/60),routineOptions={parkPlans:openAvenue,pocketVisits,greenhouseWork,foundPropertyRound};
   const valid=saved?.version===LIFE_VERSION&&Number.isFinite(saved.minute)&&Array.isArray(saved.residents);
   const records=new Map(valid?saved.residents.filter(r=>r&&typeof r.id==='string').map(r=>[r.id,r]):[]);
   const calendarPlan=(id,minute)=>lifePlan(id,minute,routineOptions);
@@ -731,14 +818,16 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     const initialPlan=calendarPlan(character.id,sim.minute),initial=destinationLife(profile,initialPlan.place,initialPlan);
     const n={...character,profile,x:finiteLife(r.x,initial.x,-maxStreetX,maxStreetX),z:finiteLife(r.z,initial.z,-103,28),energy:finiteLife(r.energy,64+profile.index%20,0,100),hunger:finiteLife(r.hunger,28+profile.index%18,0,100),toilet:finiteLife(r.toilet,20+profile.index%15,0,100),social:finiteLife(r.social,50+profile.index%32,0,100),xp:finiteLife(r.xp,0,0,1e6),credits:finiteLife(r.credits,25,0,1e7),project:finiteLife(r.project,0,0,1e6),bond:finiteLife(r.bond,0,0,100),friendship:finiteLife(r.friendship,0,0,100),workProgress:finiteLife(r.workProgress,0,0,45),socialProgress:finiteLife(r.socialProgress,0,0,60),lastVisitDay:finiteLife(r.lastVisitDay,-1),lastHelpDay:finiteLife(r.lastHelpDay,-1),lastMealKey:typeof r.lastMealKey==='string'?r.lastMealKey.slice(0,45):'',journal:safeJournalLife(r.journal),lastTaskKey:typeof r.lastTaskKey==='string'?r.lastTaskKey.slice(0,45):'',route:[],plan:null,walking:false,heading:0,held:false};
     const homeRoutine=readHouseholdLife(r.homeRoutine);if(homeRoutine)n.homeRoutine=homeRoutine;
+    if(typeof r.plazaFallback==='string'&&PLAZA_VISIT_KEY.test(r.plazaFallback))n.plazaFallback=r.plazaFallback;
     sim.residents.push(n);
   }
   const byId=new Map(sim.residents.map(n=>[n.id,n]));
-  let economicDirector=null,streetObstacles=null,streetActivityObstacles=null,activityObstacles=[],insideWorkPresence=null,outsideWorkPresence=null;
+  let economicDirector=null,streetObstacles=null,streetActivityObstacles=null,readActivityGuest=null,activityGuest=null,activityObstacles=[],insideWorkPresence=null,outsideWorkPresence=null,householdPresence=null;
   let cityReady=false,activeObstacles=[],offlineStep=false;
-  sim.setStreetObstacles=(read,{activities}={})=>{
+  sim.setStreetObstacles=(read,{activities,guest}={})=>{
     streetObstacles=typeof read==='function'?read:null;
     streetActivityObstacles=typeof activities==='function'?activities:null;
+    readActivityGuest=typeof guest==='function'?guest:null;
   };
   // Presentation can confirm the last processed frame without advancing it.
   // Model-only callers may still simulate room assignments; the live game
@@ -747,6 +836,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     insideWorkPresence=typeof inRoom==='function'?inRoom:null;
     outsideWorkPresence=typeof outdoor==='function'?outdoor:null;
   };
+  sim.setHouseholdPresence=read=>{householdPresence=typeof read==='function'?read:null;};
   // Transient choreography is separate from player conversation holds and saves.
   // It never changes routes, needs, relationships, jobs or earned progress.
   const ambientParticipants=new Map(),retiredAmbientExchanges=new Set(),contactWalks=new Map(),conversationHolds=new Set();
@@ -875,6 +965,30 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     return {key:stageKey,kind:'leisure',place:'home',stage:'home-'+task,day:plan.day,
       homeTask:task,label:homePlanLabelLife(n.id,task,plan.day)};
   }
+  function socialPausePlan(n,p,base){
+    if(!household||!cityReady||offlineStep||!socialRecovery||p.kind!=='social'||base.kind!=='social'||
+       p.place!==base.place||p.place==='home'||p.meetingId||p.companionId||p.dutyId||p.communityDuty||
+       p.outreachId||p.playerRequest||p.expansionSite||p.stage?.startsWith('street-')||
+       p.directorTag&&p.directorTag!=='visit')return null;
+    const key=p.key+'|social-cooldown',prior=n.plan;
+    if(prior?.key===key&&sim.minute<prior.socialQuietUntil)return prior;
+    if(n.held||n.busy||n.walking||n.route?.length||ambientParticipants.has(n.id)||n.hunger>=75||n.toilet>=80||
+       socialRecovery(n.id,sim.minute)!==true)return null;
+    return {key,day:p.day,kind:'leisure',stage:'social-cooldown',place:'home',homeTask:'personal',
+     socialQuietUntil:Math.floor(sim.minute)+22,label:'Prend un moment tranquille chez soi après une discussion'};
+  }
+  function plazaFallbackPlan(n,p,base){
+    if(!household||!informalPlazaVisit(p)||!informalPlazaVisit(base))return null;
+    const key=base.key;
+    if(n.plazaFallback!==key){
+      const settled=n.plan?.key===p.key&&n.publicMotion?.finishedKey===p.key;
+      if(offlineStep||!settled||n.held||n.busy||n.walking||n.route?.length||
+         ambientParticipants.has(n.id)||contactWalks.has(n.id))return null;
+      n.plazaFallback=key;
+    }
+    return homePlan(n,{key:key+'|plaza-home',kind:'leisure',place:'home',stage:'personal-home',
+      day:p.day,homeTask:'personal',label:INDIVIDUAL_ROUTINES[n.id].homeActivity});
+  }
   // Established appointments are protected from voluntary changes. An
   // emergency need is recorded as a pause, never as attendance or a wage.
   let publicToilet=null,parkToilet=null;
@@ -922,6 +1036,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
   }
   const exerciseClaims=new Map();
   const rioTrainingPlan=p=>p.kind==='work'&&p.stage==='work-a'&&p.place==='place'&&p.label==='Répète une figure en douceur'&&!p.serviceInterior&&(!p.directorTag||p.directorTag==='visit');
+  const activityGuestIn=spot=>!!activityGuest&&dist(activityGuest,spot)<spot.r;
   function rioPractice(n,p){
     const spotId='east-resonance',spot=GARDEN_ACTIVITY_SPOTS[spotId],now=sim.minute;
     const fallback={...p,key:p.key+'|practice-prep',exerciseBaseKey:p.key,
@@ -940,7 +1055,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     if(q?.done)q.retryAt??=now+100*rate;
     if(!usable||n.busy||q?.done&&q.retryAt>now)return fallback;
     if(!q||q.done){
-      const occupied=exerciseClaims.has(spotId)||sim.residents.some(b=>b!==n&&hasStreetBodyLife(b)&&dist(b,spot)<spot.r+.4);
+      const occupied=exerciseClaims.has(spotId)||activityGuestIn(spot)||sim.residents.some(b=>b!==n&&hasStreetBodyLife(b)&&dist(b,spot)<spot.r+.4);
       if(occupied)return fallback;
       q=n.gardenLeisure={key:p.key,spot:spotId,activity:'practice-skate',gearId:'rio:skate_planche',start:now,seconds:0,done:false,blockedAt:null};
       exerciseClaims.set(spotId,n.id);
@@ -968,7 +1083,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
       return p;
     }
     if(!previous||previous.key!==p.key){
-      if(reserved&&reserved!==n.id||n.held||n.busy||n.route?.length||dist(n,spot)>11||
+      if(reserved&&reserved!==n.id||activityGuestIn(spot)||n.held||n.busy||n.route?.length||dist(n,spot)>11||
          ambientParticipants.has(n.id)||(!p.pocketPark&&modLife(p.day+n.profile.index,3)!==0)||
          sim.residents.some(b=>b!==n&&hasStreetBodyLife(b)&&dist(b,spot)<spot.r+.4))return p;
       const k=gardenHobby(n,p.day),start=sim.minute;
@@ -985,7 +1100,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
   function progressGardenLeisure(n,dt){
     const q=n.gardenLeisure,p=n.plan,spot=GARDEN_ACTIVITY_SPOTS[p?.leisureSpot];
     if(!q||!spot||q.done||n.held||n.busy||n.walking||n.route.length||ambientParticipants.has(n.id)||dist(n,spot)>.18)return;
-    if(sim.residents.some(b=>b!==n&&hasStreetBodyLife(b)&&dist(b,spot)<spot.r)){
+    if(activityGuestIn(spot)||sim.residents.some(b=>b!==n&&hasStreetBodyLife(b)&&dist(b,spot)<spot.r)){
       q.blockedAt??=sim.minute;
       if(sim.minute-q.blockedAt>5*rate){q.done=true;if(exerciseClaims.get(q.spot)===n.id)exerciseClaims.delete(q.spot);}
       return;
@@ -1028,6 +1143,13 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     const station=place==='place'?(n.id==='rio'?'route-prep':indoor.communityWorkstation):null;
     const gardenWorkStation=place==='jardin'?GREENHOUSE_WORK_STATIONS[n.id]:null;
     const actualBase=base?.kind==='work'&&!base.outdoor&&place===base.place&&(!outdoorByDefault.has(place)||base.serviceInterior);
+    if(place==='place'&&!station&&!actualBase&&p.directorTag==='visit'){
+      // A generic outdoor shift with no physical job at the Maison is not
+      // a claim on an indoor workstation. Use the real leisure planner.
+      return publicLeisurePlan(n,{...indoor,place,kind:'leisure',key:p.key+'|pause-sans-poste',
+       outdoor:false,serviceInterior:false,directorTag:'visit',advancesCraft:false,paidSideShift:false,
+       label:'Prend une pause, sans poste de travail assigné.'});
+    }
     const label=station==='route-prep'?'Dessine un parcours accessible dans la salle communautaire':gardenWorkStation?'S’occupe de son bac dans la serre':
       actualBase?base.label:'Se replie dans un lieu accessible; activité à confirmer';
     return {...indoor,place,kind:'work',key:p.key+'|indoors',exerciseBaseKey:p.exerciseBaseKey||p.outreachBaseKey||p.key,
@@ -1059,7 +1181,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     }
     return insideWorkPresence?insideWorkPresence(n.id,p.place)===true:true;
   }
-  let residentDirections=null, foodWorkApproach=null;
+  let residentDirections=null, foodWorkApproach=null,paidRetailMealSeat=null,calendarSocialPresence=null;
   function updatePlan(n){
     const base=calendarPlan(n.id,sim.minute),routed=economicDirector?.route(n,base,sim.minute)||base;
     let requested=residentDirections?.(n,routed,sim.minute);
@@ -1068,13 +1190,16 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     // resume it only if its own provider still accepts it afterwards.
     if(revision.stage==='urgent-break')requested=null;
     const revised=requested||revision;
-    const candidate=requested||publicLeisurePlan(n,revised===routed?homePlan(n,routed):revised);
+    const pause=!requested&&revision===routed?(socialPausePlan(n,routed,base)||plazaFallbackPlan(n,routed,base)):null;
+    const candidate=requested||pause||publicLeisurePlan(n,revised===routed?homePlan(n,routed):revised);
     let plan=requested||normalizeWorkPlan(n,outreachPlan(n,candidate),base);
-    const foodVenue=foodWorkVenue(plan),approach=foodVenue&&foodWorkApproach?.(foodVenue);
-    if(approach)plan={...plan,foodApproach:approach};
+    const foodVenue=foodWorkVenue(plan,{includeCantineMeals:physicalCantineMeals,includeBakeryMeals:physicalBakeryMeals,includeGrocerMeals:physicalGrocerMeals}),approach=foodVenue&&foodWorkApproach?.(foodVenue);
+    if(approach)plan={...plan,foodApproach:approach,...(physicalCantineMeals&&plan.kind==='meal'&&foodVenue==='cantine'?{cantineMealDoor:true}:{}),
+     ...(physicalBakeryMeals&&plan.kind==='meal'&&foodVenue==='boulangerie'?{bakeryMealDoor:true}:{}),
+     ...(physicalGrocerMeals&&['meal','work'].includes(plan.kind)&&foodVenue==='epicerie'?{grocerMealDoor:true}:{})};
     // The first calendar plan may exist before the real shop doors are
     // loaded. Refresh a Cantine worker's entrance even without a new shift.
-    const cantineApproachChanged=foodVenue==='cantine'&&approach&&!n.heldInterior&&
+    const cantineApproachChanged=(['cantine','boulangerie'].includes(foodVenue)||foodVenue==='epicerie'&&(plan.groceryDoor===true||plan.grocerMealDoor===true))&&approach&&!n.heldInterior&&
       (n.plan?.foodApproach?.x!==approach.x||n.plan?.foodApproach?.z!==approach.z);
     if(!n.plan||plan.key!==n.plan.key||cantineApproachChanged){
       const initialPlan=!n.plan;n.routeGeneration=(n.routeGeneration||0)+1;n.recoveryKey=null;n.recoveryPending=false;n.trafficWait=0;n.detourCooldown=0;n.yields=0;
@@ -1089,8 +1214,18 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
       n.outdoorWork=null;
       if(household)n.walking=n.route.length>0;
       n.publicMotion=publicActivityLife(plan)?{anchor:{...n.destination},stop:0,startedAt:sim.minute,waitingUntil:household?null:n.publicMotion?.waitingUntil??null}:null;
-      const effortKey=(plan.outreachBaseKey||plan.exerciseBaseKey||plan.key).replace(/:garden-care-(?:west-mist|east-resonance)/,':work-a');
-      if(plan.stage!=='urgent-break'&&n.lastTaskKey!==effortKey&&!(initialPlan&&n.id==='nova'&&plan.paidSideShift&&n.lastTaskKey===`${plan.day}:work-b`)){n.workProgress=0;n.lastTaskKey=effortKey;}
+      const effort=(plan.outreachBaseKey||plan.exerciseBaseKey||plan.key).replace(/:garden-care-(?:west-mist|east-resonance)/,':work-a');
+      // Work already performed belongs to the authored shift, not the
+      // director's visit label, a brief water break, or the restart itself.
+      const sameWork=base.kind==='work'&&plan.kind==='work'&&plan.place===base.place;
+      const calendarEffort=sameWork&&(effort===base.key||effort===base.key+'|visit'||
+        base.servicePayroll===true&&plan.servicePayroll===true&&plan.dutyId===base.dutyId);
+      const effortKey=calendarEffort?base.key:effort;
+      const legacyCalendarEffort=calendarEffort&&n.lastTaskKey===base.key+'|visit';
+      if(plan.stage!=='urgent-break'&&n.lastTaskKey!==effortKey&&!(initialPlan&&n.id==='nova'&&plan.paidSideShift&&n.lastTaskKey===`${plan.day}:work-b`)){
+        if(!legacyCalendarEffort)n.workProgress=0;
+        n.lastTaskKey=effortKey;
+      }
     }else if(plan.leisureSpot&&plan.leisureActivity!==n.plan.leisureActivity)n.plan=plan;
   }
   function continuePublicActivity(n){
@@ -1109,7 +1244,11 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     // state is transient: saves keep actual coordinates and earned life state.
     if(motion.waitingUntil===null){motion.waitingUntil=sim.minute+(closed?3+n.profile.index%4:park?9+n.profile.index%9:2+n.profile.index%4)*rate;return;}
     if(sim.minute<motion.waitingUntil)return;
-    if((closed&&motion.stop>=1||park&&n.plan.kind==='leisure'&&motion.stop>=2)){motion.finishedKey=n.plan.key;return;}
+    // A brief look around is enough for an informal visit. Once that
+    // window has passed, the routine can pick actual leisure at home.
+    if(closed&&motion.stop>=1||(park&&n.plan.kind==='leisure'||household&&informalPlazaVisit(n.plan))&&motion.stop>=2){
+      motion.finishedKey=n.plan.key;return;
+    }
     for(let attempt=0;attempt<4;attempt++){
       motion.stop++;
       const offset=(household&&n.plan.pocketPark?[.82,0,-.82,0]:[2.2,0,-2.2,0])[(motion.stop-1)%4]*(modLife(n.plan.day,2)?-1:1);
@@ -1123,7 +1262,9 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
   }
   function progressHousehold(n,dt){
     const s=n.homeRoutine,t=n.plan.homeTask,rule=HOME_CHORES[t];
-    if(!s||!rule?.seconds||n.busy||Math.hypot(n.x-n.destination.x,n.z-n.destination.z)>.12)return;
+    if(!s||!rule?.seconds||n.busy||n.plan.place!=='home'||n.plan.key!==s.key+':'+s.step||
+       Math.hypot(n.x-n.destination.x,n.z-n.destination.z)>.12||
+       householdPresence&&householdPresence(n.id,n.plan.key,t)!==true)return;
     s.seconds=Math.min(rule.seconds,s.seconds+dt);
     if(s.seconds+1e-8<rule.seconds)return;
     s.last={id:`home:${s.key}:${s.step}`,task:t,minute:Math.floor(sim.minute)};
@@ -1148,6 +1289,8 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
   function step(dt,offline=false){const dm=dt*rate;sim.minute+=dm;
     const obstacles=streetObstacles?.();
     activeObstacles=obstacles||[];activityObstacles=streetActivityObstacles?.()||activeObstacles;offlineStep=offline;
+    const guest=!offline?readActivityGuest?.():null;
+    activityGuest=Number.isFinite(guest?.x)&&Number.isFinite(guest?.z)?{x:guest.x,z:guest.z}:null;
     const traffic=obstacles?.length||openAvenue?Object.assign([...sim.residents],{obstacles,openAvenue,paceMultiplier}):sim.residents;
     // Register the residents who are leaving this step before anyone moves.
     // Otherwise an earlier walker can step into a late mover's starting spot.
@@ -1177,7 +1320,9 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
         n.lastTrafficReport=sim.minute;economicDirector?.recordTraffic?.(n,sim.minute,'detour_arrival');
        }
       }
-      const kind=n.plan.kind,arrived=n.route.length===0,hasFood=arrived&&kind==='meal'&&(!economicDirector||economicDirector.consumeMeal(n,sim.minute));
+      const kind=n.plan.kind,arrived=n.route.length===0,hasPortion=arrived&&kind==='meal'&&(!economicDirector||economicDirector.consumeMeal(n,sim.minute));
+      const needsRetailSeat=paidRetailMealSeat&&(physicalGrocerMeals&&n.plan.place==='epicerie'||physicalBakeryMeals&&n.plan.place==='boulangerie');
+      const hasFood=hasPortion&&(!needsRetailSeat||(!offline&&paidRetailMealSeat(n.id,n.plan.key,n.plan.place)===true));
       n.energy=clampLife(n.energy+dm*(arrived&&kind==='rest'?.15:arrived&&kind==='leisure'?(n.plan.homeTask==='personal'?.035+(n.homeRoutine?.care||0)*.00012:n.plan.homeTask?-.015:.035):-.04),0,100);
       // A full portion is eaten during the remaining break, only at the table.
       n.hunger=advanceMealHunger(n.hunger,dm,hasFood,n.plan.directorTag==='refuge');
@@ -1190,19 +1335,47 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
       const onWorkSite=kind==='work'&&confirmWorkSite(n,dt,offline);
       if(onWorkSite&&n.plan.careFixture)progressResonanceInspection(n,dt);
       if(onWorkSite&&n.plan.advancesCraft!==false){n.workProgress+=dm*(n.energy<15||n.hunger>90?.55:1);if(n.workProgress>=45){n.workProgress-=45;n.xp++;n.project++;if(economicDirector) economicDirector.wage(n,sim.minute);else n.credits+=3+n.profile.index%4;if(n.project%4===0)log(n,`${n.name} avance : « ${n.profile.goal} » (${Math.floor(n.project/4)} étape${n.project>=8?'s':''}).`);if(n.xp%8===0)log(n,`${n.name} gagne de l’expérience dans son métier : niveau ${1+Math.floor(n.xp/8)}.`);}}
+      if(onWorkSite&&n.plan.servicePayroll===true&&n.plan.stage==='service-b'&&n.plan.advancesCraft===false){
+       n.workProgress=Math.min(45,n.workProgress+dm);
+       const salaryMinute=Math.floor(sim.minute);
+       if(n.workProgress>=45&&n.servicePayAttemptMinute!==salaryMinute&&economicDirector){
+        n.servicePayAttemptMinute=salaryMinute;
+        if(economicDirector.wage(n,sim.minute,{service:true}))n.workProgress=0;
+       }
+      }
       if(onWorkSite&&n.plan.paidSideShift&&n.workProgress<45){
         const before=n.workProgress;n.workProgress=Math.min(45,n.workProgress+dm);
         if(before<45&&n.workProgress>=45){if(economicDirector)economicDirector.wage(n,sim.minute);else n.credits+=3+n.profile.index%4;}
       }
-      if(kind==='meal'&&hasFood&&n.lastMealKey!==n.plan.key){n.lastMealKey=n.plan.key;if(!economicDirector)n.credits=Math.max(0,n.credits-2);}
+      if(kind==='meal'&&hasPortion&&n.lastMealKey!==n.plan.key){n.lastMealKey=n.plan.key;if(!economicDirector)n.credits=Math.max(0,n.credits-2);}
       if(n.plan.directorTag&&(kind!=='work'||onWorkSite))economicDirector?.act(n,sim.minute);
-      if(kind==='social'){const friend=byId.get(n.plan.companionId||n.friend);if(friend&&friend.plan.kind==='social'&&!friend.walking&&!friend.held&&Math.hypot(friend.x-n.x,friend.z-n.z)<5){n.social=clampLife(n.social+dm*.35,0,100);n.socialProgress+=dm;if(n.socialProgress>=20){n.socialProgress-=20;n.friendship=clampLife(n.friendship+4,0,100);if(n.friendship===4||n.friendship%20===0)log(n,`${n.name} et ${friend.name} apprennent à mieux se connaître.`);}}else n.social=clampLife(n.social+dm*.08,0,100);}
+      // Booked outings earn social credit only from their witnessed
+      // completion. Nearby map anchors are not a second, invisible reward.
+      if(kind==='social'&&!n.plan.outingId){
+       const p=n.plan,friend=byId.get(p.companionId||n.friend),q=friend?.plan;
+       const ready=q?.kind==='social'&&!q.outingId&&!friend.walking&&!friend.held&&!friend.route.length;
+       const calendar=!!p.friendWindow;
+       // Map coordinates are staging anchors, not an indoor meeting. Keep
+       // calendar credit tied to the same real pair and room as dialogue.
+       const available=f=>!f.busy&&f.energy>=24&&f.hunger<=80&&f.toilet<=75;
+       const together=ready&&(calendar?!offline&&q.meetingId===p.meetingId&&q.companionId===n.id&&
+        q.place===p.place&&q.key===p.key&&available(n)&&available(friend)&&calendarSocialPresence?.(n,friend,p.place)===true:
+        !q.friendWindow&&Math.hypot(friend.x-n.x,friend.z-n.z)<5);
+       if(together){
+        n.social=clampLife(n.social+dm*.35,0,100);n.socialProgress+=dm;
+        if(n.socialProgress>=20){
+         n.socialProgress-=20;n.friendship=clampLife(n.friendship+4,0,100);
+         if(n.friendship===4||n.friendship%20===0)log(n,`${n.name} et ${friend.name} apprennent à mieux se connaître.`);
+        }
+       }else n.social=clampLife(n.social+dm*.08,0,100);
+      }
       if(kind==='leisure')n.social=clampLife(n.social+dm*.03,0,100);
     }
+    economicDirector?.settleEarnedWages?.(sim.minute);
     const host=byId.get('ines'),leg=host?.neighbourOutreach?.leg;
     if(leg)leg.ready=!offline&&outreachPair(host,byId.get(leg.targetId),leg);
   }
-  sim.installDirector=director=>{economicDirector=director;for(const n of sim.residents)updatePlan(n);};
+  sim.installDirector=director=>{economicDirector=director;economicDirector?.installPaidRetailMealSeat?.(paidRetailMealSeat);for(const n of sim.residents)updatePlan(n);};
   sim.alignClock=minute=>{
     if(!Number.isFinite(minute)||minute<0||minute>1e8)return;
     const largeJump=Math.abs(sim.minute-minute)>.05;
@@ -1234,6 +1407,8 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
     }
   };
   sim.installResidentDirections=planner=>{residentDirections=typeof planner==='function'?planner:null;};
+  sim.installPaidRetailMealSeat=resolver=>{paidRetailMealSeat=typeof resolver==='function'?resolver:null;economicDirector?.installPaidRetailMealSeat?.(paidRetailMealSeat);};
+  sim.installCalendarSocialPresence=resolver=>{calendarSocialPresence=typeof resolver==='function'?resolver:null;};
   sim.installFoodWorkApproach=resolver=>{foodWorkApproach=typeof resolver==='function'?resolver:null;};
   sim.installPublicToilet=service=>{publicToilet=service&&['request','active','proof'].every(k=>typeof service[k]==='function')?service:null;};
   sim.installParkToilet=service=>{parkToilet=service&&['request','active','proof','step'].every(k=>typeof service[k]==='function')?service:null;};
@@ -1286,7 +1461,7 @@ export function createLifeSimulation(characters,saved=null,now=Date.now(),{direc
   sim.encourage=id=>{const n=byId.get(id);if(!n||n.lastHelpDay===worldDay(sim.minute))return false;n.lastHelpDay=worldDay(sim.minute);n.bond=clampLife(n.bond+8,0,100);n.social=clampLife(n.social+12,0,100);log(n,`${n.name} garde votre encouragement pour son projet.`);return true;};
   sim.context=id=>{const n=byId.get(id);if(!n)return null;return {kind:n.plan.kind,place:n.plan.place,stage:n.plan.stage,walking:n.route.length>0,minute:Math.floor(sim.minute),energy:Math.round(n.energy),hunger:Math.round(n.hunger),toilet:Math.round(n.toilet),social:Math.round(n.social),level:1+Math.floor(n.xp/8),project:Math.floor(n.project/4),bond:Math.floor(n.bond)};};
   sim.describe=id=>{const n=byId.get(id);if(!n)return null;return {activity:n.held?'Prend un moment pour vous écouter':n.walking?`En route · ${placeNameLife(n.plan.place,n.plan.kind)}`:n.plan.label,place:placeNameLife(n.plan.place,n.plan.kind),mood:n.energy<22?'Fatigue':n.hunger>78?'Un peu faim':n.toilet>75?'Besoin de toilettes':n.social<25?'Envie de compagnie':'Bonne forme',level:1+Math.floor(n.xp/8),friend:byId.get(n.friend)?.name,relationship:n.bond>=35?'Confiance':n.bond>=15?'Connaissance':'Premiers échanges',next:nextPlanLife(n.id,sim.minute,{parkPlans:openAvenue,pocketVisits})};};
-  sim.snapshot=(savedAt=Date.now())=>({version:LIFE_VERSION,minute:sim.minute,speed:sim.speed,paused:sim.paused,savedAt,events:sim.events.slice(-20),residents:sim.residents.map(n=>({...Object.fromEntries(['id','x','z','energy','hunger','toilet','social','xp','credits','project','bond','friendship','workProgress','socialProgress','lastVisitDay','lastHelpDay','lastMealKey','lastTaskKey','journal'].map(k=>[k,n[k]])),...(n.homeRoutine?{homeRoutine:readHouseholdLife(n.homeRoutine)}:{})}))});
+  sim.snapshot=(savedAt=Date.now())=>({version:LIFE_VERSION,minute:sim.minute,speed:sim.speed,paused:sim.paused,savedAt,events:sim.events.slice(-20),residents:sim.residents.map(n=>({...Object.fromEntries(['id','x','z','energy','hunger','toilet','social','xp','credits','project','bond','friendship','workProgress','socialProgress','lastVisitDay','lastHelpDay','lastMealKey','lastTaskKey','journal'].map(k=>[k,n[k]])),...(n.homeRoutine?{homeRoutine:readHouseholdLife(n.homeRoutine)}:{}),...(n.plazaFallback?{plazaFallback:n.plazaFallback}:{})}))});
   if(typeof directorFactory==='function'){sim.director=directorFactory(sim);sim.installDirector(sim.director);}
   if(offlineCatchUp&&valid&&!sim.paused&&Number.isFinite(saved.savedAt)){const gap=clampLife((now-saved.savedAt)/1000,0,MAX_OFFLINE_SECONDS);if(gap>30){const before=sim.minute;sim.advance(gap,{offline:true});sim.offlineMinutes=sim.minute-before;}}
   return sim;
@@ -1324,7 +1499,7 @@ export function publicWorkplaceLife(id){
  return {name,phrase:placeArticleLife(place)+name};
 }
 function placeArticleLife(place){
- return ({atelier:'aux ',archives:'aux ',gare:'à la ',fabrique:'à la ',cantine:'à la ',place:'à la ',boulangerie:'à la ',bibliotheque:'à la ',galerie:'à la ',consigne:'à la ',epicerie:'à l’',ecole:'à l’'})[place]||'au ';
+ return ({atelier:'aux ',archives:'aux ',gare:'au ',fabrique:'à la ',cantine:'à la ',place:'à la ',boulangerie:'à la ',bibliotheque:'à la ',galerie:'à la ',consigne:'à la ',epicerie:'à l’',ecole:'à l’'})[place]||'au ';
 }
 function enRouteLife(context){
  if(context.place==='home')return 'Je rentre chez moi.';

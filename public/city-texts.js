@@ -63,7 +63,7 @@ function fallback(q,last){
 
 export function createCityTexts(saved,{known=()=>true,hasContact=()=>false,onEvent}={}){
  const restored=validateCityTexts(saved,known)?saved:null;
- const history=(restored?.history||[]).filter(r=>r.from!=='npc'||!npcOverseerReference(r.text)).map(clone),queue=(restored?.queue||[]).filter(r=>!npcOverseerReference(r.text)).map(clone),seen=new Set(restored?.seen||[]);
+ const history=(restored?.history||[]).filter(r=>r.from!=='npc'||!npcOverseerReference(r.text,r.npcId)).map(clone),queue=(restored?.queue||[]).filter(r=>!npcOverseerReference(r.text)).map(clone),seen=new Set(restored?.seen||[]);
  let nextId=restored?.nextId??1,processing=false,lastPump=null;
  const npc=n=>id(n)&&(n==='echo'||known(n));
  function record(npcId,from,text,minute,kind){
@@ -112,11 +112,13 @@ export function createCityTexts(saved,{known=()=>true,hasContact=()=>false,onEve
   }
   seen.add(k);queue.push({npcId,text:body,at:m,key:k,kind});return true;
  }
- function tick({open,paused,minute:raw,availability,doorbellAvailable,reply}={}){
+ function tick({open,paused,minute:raw,availability,doorbellAvailable,reply,appointmentNotice}={}){
   const m=asMinute(raw),events=[];
   if(processing||open!==true||paused===true||!minute(m)||lastPump===m)return events;
   if(!queue.length)return events;
   lastPump=m;processing=true;
+  // The clock resumes at the saved minute; only a saved chat reply for
+  // this very minute consumes this resident's turn. Notices stay separate.
   const used=new Set(history.filter(r=>r.minute===m&&r.from==='npc'&&r.kind==='chat').map(r=>r.npcId));
   try{
    for(let i=0;i<queue.length;){
@@ -134,10 +136,15 @@ export function createCityTexts(saved,{known=()=>true,hasContact=()=>false,onEve
      if(!row){queue.splice(i,1);continue;}
      let candidate;try{candidate=reply?.({npcId:q.npcId,text:row.text,minute:m});}catch{/* Use bounded local dialogue. */}
      const last=history.findLast(r=>r.npcId===q.npcId&&r.from==='npc'&&r.kind==='chat');
-     const result=record(q.npcId,'npc',npcOverseerReference(row.text)||npcOverseerReference(candidate)?npcUnknownReference(q.npcId):clean(candidate)||fallback(row.text,last?.text),m,'chat');
+     const result=record(q.npcId,'npc',npcOverseerReference(row.text)||npcOverseerReference(candidate,q.npcId)?npcUnknownReference(q.npcId):clean(candidate)||fallback(row.text,last?.text),m,'chat');
      if(!result){i++;continue;}
      used.add(q.npcId);queue.splice(i,1);events.push(result);
     }else{
+     if(q.kind==='appointment'){
+      const disposition=appointmentNotice?.(clone(q));
+      if(disposition==='wait'){i++;continue;}
+      if(disposition==='discard'){queue.splice(i,1);continue;}
+     }
      const result=record(q.npcId,'npc',q.text,m,q.kind);
      if(!result){i++;continue;}
      queue.splice(i,1);events.push(result);
@@ -149,7 +156,7 @@ export function createCityTexts(saved,{known=()=>true,hasContact=()=>false,onEve
  }
  function recordEchoDeep({text,answer,minute:raw}={}){
   const m=asMinute(raw),user=clean(text),reply=clean(answer);
-  if(!minute(m)||!user||!reply||npcOverseerReference(user)||npcOverseerReference(reply)||processing||nextId>=MAX_ID-2)return false;
+  if(!minute(m)||!user||!reply||npcOverseerReference(user)||npcOverseerReference(reply,'echo')||processing||nextId>=MAX_ID-2)return false;
   // At most 96 queued replies: the 240-item buffer always has two removable rows.
   const outgoing=record('echo','player',user,m,'chat'),incoming=record('echo','npc',reply,m,'chat');
   if(!outgoing||!incoming)return false;
@@ -219,8 +226,11 @@ export function createResidentTexts(saved,{residents=[],relation,hasDevice,other
   const sentBy=new Map(),openPairs=new Set(),lastByPair=new Map();
   for(const row of rows){
    sentBy.set(row.from,Math.max(sentBy.get(row.from)??-Infinity,row.sent));
-   lastByPair.set(textPair(row.from,row.to),row.sent);
+   const pair=textPair(row.from,row.to);
+   lastByPair.set(pair,row.sent);
    if(row.reply!==null)sentBy.set(row.to,Math.max(sentBy.get(row.to)??-Infinity,row.reply));
+   // A reply that just closed this pair still used its slot, including after a reload.
+   if(row.reply===m)openPairs.add(pair);
   }
   for(const row of rows){
    if(row.reply!==null)continue;

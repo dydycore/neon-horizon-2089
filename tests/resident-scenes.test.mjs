@@ -30,7 +30,7 @@ test('furniture scenes keep all 43 buildings, 50 homes, simulation and personali
 
 test('seats and workstations are distinct, furniture-bound, deterministic and capacity-one',()=>{
  const {sim,room}=fixture();
- for(const [id,kind,expected]of [['cafe','meal',10],['cantine','meal',12],['bibliotheque','leisure',8],['atelier','work',6]]){
+ for(const [id,kind,expected]of [['cafe','meal',10],['cantine','meal',12],['bibliotheque','leisure',8],['atelier','work',7]]){
   const r=room(id),population=sim.residents.map(n=>({...n,walking:false,held:false,plan:{kind,place:id}})),before=structuredClone(population);
   const scene=layoutInteriorResidents(population,r),active=scene.filter(n=>n.activityStationId);
   assert.equal(scene.length,50,`${id}: overflow has safe standing space`);

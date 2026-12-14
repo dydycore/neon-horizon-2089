@@ -111,7 +111,9 @@ export function walkingBudget(state,at,route,elapsed,pace,{stopAtEnd=true}={}){
 export function noteWalkingDistance(state,meters,elapsed,height=1){
  if(!Number.isFinite(elapsed)||elapsed<=0)return;
  const d=Number.isFinite(meters)&&meters>0?meters:0;
- if(d<.001)state.speed=Math.max(0,state.speed-5.4*elapsed);
+ // Small positive steps at high refresh still advance the start ramp.
+ // Only a genuinely stationary frame should brake it.
+ if(d<=1e-6)state.speed=Math.max(0,state.speed-5.4*elapsed);
  if(d>0){state.stopAge=0;state.stopStride=0;}
  else if(state.stepLength>0&&(state.amplitude>.008||state.stopAge>0)){
   if(!state.stopAge)state.stopStride=state.amplitude;

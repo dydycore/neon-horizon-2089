@@ -160,8 +160,24 @@ export function createResidentBeliefs({saved,residents}={}){
   if(stage!=='verified'||present!==true||witnesses.has(actor)||witnesses.size>=MAX||
     !witnessesValid([{actor,partner,minute,place}],cast))return false;
   const a=outlookFor(actor,cast.get(actor)),b=outlookFor(partner,cast.get(partner));
-  if(a===b)return false;
+  // Nova's receipt is also practical shared knowledge, regardless of outlook.
+  if(actor==='nova'?place!=='atelier':a===b)return false;
   witnesses.set(actor,{actor,partner,minute,place});return true;
+ }
+ function novaWitnessDialogue(first,second,{minute,place,heard}={}){
+  const record=witnesses.get('nova');
+  if(!record||!validMinute(minute)||minute-record.minute<6||minute-record.minute>AGE||
+     ![first,second].includes('nova')||![first,second].includes(record.partner)||!validId(place))return null;
+  const topic='Retour sur l’essai de Nova';
+  if(heard?.(topic,['nova',record.partner],record.minute)===true)return null;
+  const texts=[
+   'Quand je t’ai vue à l’établi, tu as repris ton essai avec un gabarit démontable. C’est ce qui t’a permis de vérifier la fixation ?',
+   'Oui. La fixation a tenu sous la charge d’essai et j’ai pu la démonter après.',
+   'C’est bon à savoir. Ça ne nous dit pas encore comment elle tient après plusieurs montages.',
+   'Exact. J’aimerais faire ce test-là avant de décider si je l’utilise pour la Maison des mémoires.'
+  ];
+  return {documented:true,continuity:true,moment:'nova-atelier-retour:'+record.minute,topic,delta:1,
+   lines:texts.map((text,i)=>({speakerId:i%2?'nova':record.partner,listenerId:i%2?record.partner:'nova',text}))};
  }
  function sharedGodView(){
   return [...witnesses.values()].map(r=>({...r,eventId:'initiative:'+r.actor+':'+r.minute,
@@ -203,13 +219,20 @@ export function createResidentBeliefs({saved,residents}={}){
   r.proofId=proofId;r.proofMinute=minute;
   learning[kind]=Math.min(LEARNING_MAX,learning[kind]+1);return true;
  }
+ // A prior voluntary reflection can open a first inquiry; it never
+ // proves that a trial succeeded, that funding is available, or that XP is earned.
+ function mayExploreProject(id,minute){
+  const r=rows.get(id);
+  return !!(r?.kind==='project'&&r.target===id&&r.proofId===null&&r.disposition!=='blocked'&&
+   validMinute(minute)&&minute>r.minute&&minute-r.minute<=AGE);
+ }
  function privateView(id){
   const r=rows.get(id);if(!r)return null;
   return {minute:r.minute,outlook:r.outlook,kind:r.kind,target:r.target,practice:practices[r.outlook],
    interpretation:r.proofId===null?null:interpretations[r.outlook]};
  }
  return {
-  consider,observeStock,observeCommit,observeSharedProject,privateView,sharedGodView,observeVisitRefusal,refusalGodView,observePracticeFrame,practiceGodView,
+  consider,mayExploreProject,observeStock,observeCommit,observeSharedProject,novaWitnessDialogue,privateView,sharedGodView,observeVisitRefusal,refusalGodView,observePracticeFrame,practiceGodView,
   godView:()=>[...rows.values()].map(r=>({...r,...privateView(r.residentId)})),
   snapshot:()=>({version:1,learning:{...learning},rows:[...rows.values()].map(r=>({...r})),...(witnesses.size?{witnesses:[...witnesses.values()].map(r=>({...r}))}:{}),...(refusals.size?{refusals:[...refusals.values()].map(r=>({...r}))}:{}),...(sessions.size?{sessions:[...sessions.values()].map(r=>({...r}))}:{})}),
   // The next part can retain only anonymous counts, not private thoughts or old proof.

@@ -25,6 +25,8 @@ const electronics=Object.freeze([
 const house=Object.freeze([
  item('marmite','Marmite à induction','Cuisine',9,4,8,['marmite','marmites','casserole'],supply(4,18,25)),
  item('rangement','Module de rangement','Maison',10,3,6,['rangement','etagere','etageres'],supply(3,16,27)),
+ item('terre_toit','Sac de terre pour bac','Jardinage',4,4,8,['terre','substrat','sac de terre'],supply(4,9,22)),
+ item('engrais_toit','Dose d’engrais pour bac','Jardinage',3,4,8,['engrais','compost','fertilisant'],supply(4,7,20)),
  electronics[0],
 ]);
 const bread=Object.freeze([groceries[2],groceries[3],groceries[4]]);
@@ -34,11 +36,19 @@ const lookup=(venue,id)=>Object.hasOwn(PLAYER_SHOP_PRODUCTS,venue)?PLAYER_SHOP_P
 const all=shopIds.flatMap(venue=>PLAYER_SHOP_PRODUCTS[venue].map(p=>[keyFor(venue,p.id),p]));
 export const MAX_PLAYER_SHOP_LOG=100;
 const itemByKey=new Map(all), cap=48, logCap=MAX_PLAYER_SHOP_LOG, max=1e8;
+const introducedStock=new Set(['epicerie:semence_baie_azur','marche:terre_toit','marche:engrais_toit']);
 export const REGIONAL_BANANAS=Object.freeze({town:'Val-des-Serres',supply:20,lot:5,cost:8,energy:8,cargoEnergy:2});
 export const REGIONAL_EXPORT=Object.freeze({lot:2,reserve:1,total:4,openingBalance:12,cargoEnergy:2,delay:24,demand:8});
 const exportNew=()=>({sent:0,received:0,pending:null,receipt:null});
 const regionalNew=()=>({sent:0,received:0,pending:null,available:8,inTransit:0,recovering:0});
 const BANANA_KEY='epicerie:banane';
+// The grocery pilot uses only the prepared soup reserve, not the
+// Cantine's ingredient depot or the regional fruit circuit.
+export const SOUP_DEPOT_CAPACITY=24;
+const isSoupFreight=(venue,id)=>venue==='epicerie'&&id==='soupe';
+export const SOIL_DEPOT_CAPACITY=16,FEED_DEPOT_CAPACITY=16;
+const isSoilFreight=(venue,id)=>venue==='marche'&&id==='terre_toit';
+const isFeedFreight=(venue,id)=>venue==='marche'&&id==='engrais_toit';
 const isBanana=(venue,id)=>venue==='epicerie'&&id==='banane';
 const bananaProof=(e,origin)=>({clerk:e.clerk,minute:e.minute,orderId:e.orderId,origin,quantity:e.quantity,receiptId:e.id});
 const integer=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
@@ -57,6 +67,31 @@ export const DISPLAY_LAMP_TONES=Object.freeze({
  ambre:Object.freeze({label:'Ambre',rgb:Object.freeze([.82,.38,.12])}),
  turquoise:Object.freeze({label:'Turquoise',rgb:Object.freeze([.10,.69,.66])})
 });
+// The two actual products occupy distinct lanes of one existing plinth.
+export const MARKET_GARDEN_DISPLAY=Object.freeze({x:5.8,z:-5.5,y:1.31,width:3.9,depth:2.4});
+const displayColours=Object.freeze({bag:[.29,.36,.24],bagSeam:[.55,.59,.39],reinforced:[.17,.23,.19],
+ soilBadge:[.78,.52,.28],capsule:[.24,.37,.40],collar:[.53,.70,.64],doseBadge:[.47,.88,.71]});
+export function drawMarketGardenShelf({box,cylinder},counts){
+ const {x,y,z}=MARKET_GARDEN_DISPLAY,c=displayColours;
+ const valid=n=>Number.isInteger(n)?Math.max(0,Math.min(8,n)):0;
+ for(let i=0;i<valid(counts?.soil);i++){
+  const xx=x-1.31+(i%2)*.65,zz=z-.82+Math.floor(i/2)*.54;
+  // Weighted reusable pouch with inner folds, fastening band and separate label.
+  box(xx,y+.09,zz,.49,.18,.35,c.bag,9);
+  box(xx,y+.23,zz,.46,.13,.32,c.bag,0);
+  box(xx,y+.309,zz,.40,.034,.26,c.bagSeam,9);
+  box(xx,y+.34,zz,.24,.03,.10,c.reinforced,9);
+  for(const d of [-.225,.225])box(xx+d,y+.188,zz,.026,.20,.295,c.bagSeam,9);
+  box(xx,y+.23,zz+.163,.22,.084,.012,c.soilBadge,13);
+ }
+ for(let i=0;i<valid(counts?.feed);i++){
+  const xx=x+.70+(i%2)*.56,zz=z-.82+Math.floor(i/2)*.54;
+  cylinder(xx,y+.118,zz,.145,.236,c.capsule,9,12);
+  cylinder(xx,y+.25,zz,.124,.034,c.collar,9,12);
+  cylinder(xx,y+.276,zz,.093,.026,c.reinforced,9,12);
+  box(xx,y+.18,zz+.141,.115,.04,.012,c.doseBadge,1.29);
+ }
+}
 const displayLamps=Object.freeze([
  Object.freeze({id:'lampe-a',model:'lecture',label:'Lampe A',x:-6.44,y:1.50,z:5.78}),
  Object.freeze({id:'lampe-b',model:'lecture',label:'Lampe B',x:-5.16,y:1.50,z:5.78})
@@ -76,18 +111,31 @@ const validDisplayFinishes=rows=>rows===undefined||Array.isArray(rows)&&rows.len
  Object.hasOwn(DISPLAY_LAMP_TONES,r.tone)&&integer(r.revision,1,1000000));
 export function validatePlayerShopOrders(s,known=()=>true){
  const staff=id=>clerkId(id)&&known(id);
- if(!s||!['log','nextId','orders','stock','version'].every(k=>Object.hasOwn(s,k))||Object.keys(s).some(k=>!['bananaReceipt','displayFinishes','log','nextId','orders','regional','stock','version'].includes(k))||!validDisplayFinishes(s.displayFinishes)||s.version!==1||!integer(s.nextId,1,Number.MAX_SAFE_INTEGER-128)||
+ if(!s||!['log','nextId','orders','stock','version'].every(k=>Object.hasOwn(s,k))||Object.keys(s).some(k=>!['bananaReceipt','displayFinishes','log','nextId','orders','regional','stock','soupDepotUnits','soilDepotUnits','feedDepotUnits','version'].includes(k))||!validDisplayFinishes(s.displayFinishes)||s.version!==1||!integer(s.nextId,1,Number.MAX_SAFE_INTEGER-128)||
   !Array.isArray(s.orders)||s.orders.length>cap||!Array.isArray(s.log)||s.log.length>logCap||
-  !s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||(Object.keys(s.stock).length!==all.length&&!(Object.keys(s.stock).length===all.length-1&&!Object.hasOwn(s.stock,'epicerie:semence_baie_azur')))||
+  !s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||all.some(([k])=>!Object.hasOwn(s.stock,k)&&!introducedStock.has(k))||
   !Object.entries(s.stock).every(([key,value])=>itemByKey.has(key)&&integer(value,0,itemByKey.get(key).cap)))return false;
+ if(s.soupDepotUnits!==undefined&&(!integer(s.soupDepotUnits,0,SOUP_DEPOT_CAPACITY)||s.soupDepotUnits%4))return false;
+ if(s.soilDepotUnits!==undefined&&(!integer(s.soilDepotUnits,0,SOIL_DEPOT_CAPACITY)||s.soilDepotUnits%4))return false;
+ if(s.feedDepotUnits!==undefined&&(!integer(s.feedDepotUnits,0,FEED_DEPOT_CAPACITY)||s.feedDepotUnits%4))return false;
  const ids=new Set();
  if(!s.orders.every(r=>{
   const p=lookup(r?.venue,r?.item);
-  if(!record(r,'clerk,created,id,item,placed,remaining,state,venue')||!p?.supplier||!staff(r.clerk)||!minute(r.created)||!integer(r.id,1,s.nextId-1)||ids.has(r.id))return false;
+  const freight=r?.freight;
+  const storeOrder=Object.hasOwn(r||{},'source');
+  if(storeOrder&&(!isSoupFreight(r.venue,r.item)||r.source!=='store'))return false;
+  const normal=record(r,storeOrder?'clerk,created,id,item,placed,remaining,source,state,venue':'clerk,created,id,item,placed,remaining,state,venue');
+  const physical=record(r,storeOrder?'clerk,created,freight,id,item,placed,remaining,source,state,venue':'clerk,created,freight,id,item,placed,remaining,state,venue')&&
+   (isSoupFreight(r.venue,r.item)&&s.soupDepotUnits!==undefined||isSoilFreight(r.venue,r.item)&&s.soilDepotUnits!==undefined||isFeedFreight(r.venue,r.item)&&s.feedDepotUnits!==undefined)&&r.state==='ordered'&&
+   record(freight,'carrier,moved,pickedAt,reserved')&&typeof freight.moved==='boolean'&&typeof freight.reserved==='boolean'&&
+   (freight.pickedAt===null?freight.carrier===null&&!freight.moved:['miko','hugo'].includes(freight.carrier)&&staff(freight.carrier)&&freight.reserved&&r.remaining===0&&minute(freight.pickedAt)&&freight.pickedAt>r.placed);
+  if(!(normal||physical)||!p?.supplier||!staff(r.clerk)||!minute(r.created)||!integer(r.id,1,s.nextId-1)||ids.has(r.id))return false;
   ids.add(r.id);
   return r.state==='requested'?r.placed===null&&r.remaining===p.supplier.delay:
    r.state==='ordered'&&minute(r.placed)&&r.placed>=r.created&&integer(r.remaining,0,p.supplier.delay);
  }))return false;
+ const carriers=s.orders.flatMap(r=>r.freight?.carrier?[r.freight.carrier]:[]);
+ if(new Set(carriers).size!==carriers.length)return false;
  if(new Set(s.orders.map(r=>keyFor(r.venue,r.item))).size!==s.orders.length)return false;
  const reg=s.regional,b=REGIONAL_BANANAS;
  const exportSale=reg?.export,unit=REGIONAL_EXPORT;
@@ -132,19 +180,20 @@ export function validatePlayerShopOrders(s,known=()=>true){
   const withBalance=record(e,'balanceAfter,balanceBefore,clerk,id,item,minute,orderId,quantity,total,type,venue');
   const validBalance=e?.type==='sale'&&Number.isSafeInteger(e.balanceBefore)&&Number.isSafeInteger(e.balanceAfter)
    &&e.balanceAfter>=0&&e.balanceBefore-e.balanceAfter===e.total;
-  return !!p&&(record(e,'clerk,id,item,minute,orderId,quantity,total,type,venue')||withBalance&&validBalance)&&staff(e.clerk)&&minute(e.minute)&&integer(e.id,1,s.nextId-1)&&
+  return !!p&&(record(e,'clerk,id,item,minute,orderId,quantity,total,type,venue')||withBalance&&validBalance)&&(staff(e.clerk)||e.type==='sale'&&e.clerk==='echo')&&minute(e.minute)&&integer(e.id,1,s.nextId-1)&&
    (e.type==='sale'?e.orderId===null&&integer(e.quantity,1,5)&&e.total===p.price*e.quantity:
     !!p.supplier&&integer(e.orderId,1,s.nextId-1)&&
    ((isBanana(e.venue,e.item)&&['local_purchase','local_delivered'].includes(e.type)&&integer(e.quantity,1,3)&&
      (e.total===0||e.type==='local_purchase'&&e.total===e.quantity*2))||
    e.quantity===p.supplier.quantity&&
-    (e.type==='ordered'?e.total===p.supplier.cost:['requested','delivered','denied'].includes(e.type)&&e.total===0)));
+    (e.type==='ordered'?e.total===p.supplier.cost:(['requested','delivered','denied'].includes(e.type)||e.type==='stock_check'&&isSoupFreight(e.venue,e.item))&&e.total===0)));
  })&&s.log.every((e,i)=>!i||s.log[i-1].id<e.id);
 }
-export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSupplier,payRegional,localBananas,settleLocalBananas,settlePurchase,balanceOfBuyer,canExport,withdrawExport,settleExport,onExport,onEvent}={}){
+export function createPlayerShopOrders({saved,known,isClerkAtCounter,terminalOpen,residentMealTerminalOpen,residentBasketTerminalOpen,localOvenBread=false,authorizeSupplier,payRegional,localBananas,settleLocalBananas,settlePurchase,balanceOfBuyer,canExport,withdrawExport,settleExport,onExport,onEvent,soupCourier,soilCourier,canAuditSoup}={}){
  const restored=validatePlayerShopOrders(saved,known)?saved:null;
  const stock={...Object.fromEntries(all.map(([key,p])=>[key,p.stock])),...restored?.stock};
- const orders=(restored?.orders||[]).map(r=>({...r})),log=(restored?.log||[]).map(e=>({...e}));
+ const copyOrder=r=>({...r,...(r.freight?{freight:{...r.freight}}:{})});
+ const orders=(restored?.orders||[]).map(copyOrder),log=(restored?.log||[]).map(e=>({...e}));
  const finishes=new Map((restored?.displayFinishes||[]).map(r=>[r.id,{...r}]));
  let displayDraft=null;
  function displayCopies(draft){
@@ -178,28 +227,56 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
   moving:(region.sent-region.received)*5,delivered:region.received*5,energy:{available:region.available,inTransit:region.inTransit,recovering:region.recovering},
   ...(outbound?{export:{quantity:REGIONAL_EXPORT.lot,total:REGIONAL_EXPORT.total,sent:outbound.sent*REGIONAL_EXPORT.lot,delivered:outbound.received*REGIONAL_EXPORT.lot,
    balance:buyerBalance(),held:outbound.pending?REGIONAL_EXPORT.total:0,pending:outbound.pending?{...outbound.pending}:null,receipt:outbound.receipt?{...outbound.receipt}:null}}:{})}:null;
+ let soupDepotUnits=restored?.soupDepotUnits??SOUP_DEPOT_CAPACITY;
+ let soilDepotUnits=restored?.soilDepotUnits??SOIL_DEPOT_CAPACITY;
+ let feedDepotUnits=restored?.feedDepotUnits??FEED_DEPOT_CAPACITY;
+ const isFeed=row=>isFeedFreight(row.venue,row.item);
+ const isSoil=row=>isSoilFreight(row.venue,row.item);
+ const courier=row=>isSoil(row)||isFeed(row)?soilCourier:isSoupFreight(row.venue,row.item)?soupCourier:null;
+ const freightAtReceivingPost=(row,route=courier(row))=>{
+  const f=row.freight;
+  return !!(f?.reserved&&f.carrier&&f.pickedAt!==null&&f.moved&&route&&
+   (route.atStore?.(f.carrier,row.id)??route.atGrocer?.(f.carrier,row.id))===true);
+ };
+ const depotStock=row=>isFeed(row)?feedDepotUnits:isSoil(row)?soilDepotUnits:soupDepotUnits;
+ const reserve=(row,q)=>{if(isFeed(row))feedDepotUnits-=q;else if(isSoil(row))soilDepotUnits-=q;else soupDepotUnits-=q;};
+ // A single collection point serializes pickups, not trips. A crate
+ // waiting for a closed shop belongs to its courier, not to the dock.
+ const pendingPickup=()=>orders.find(r=>r.freight?.reserved&&r.freight.pickedAt===null&&courier(r));
+ const custody=id=>id==='miko'||id==='hugo'?orders.find(r=>r.freight?.carrier===id):null;
+ const freightView=row=>row?{...liveView(row),venue:row.venue,item:row.item}:null;
+ const liveView=row=>row?{id:row.id,remaining:row.remaining,pickedAt:row.freight.pickedAt,moved:row.freight.moved,carrier:row.freight.carrier}:null;
+ // Migrate a previously paid order without charging it again. It waits
+ // for a reserved lot and the same physical pickup as a new order.
+ for(const row of orders){
+  if(row.state==='ordered'&&courier(row)&&!row.freight)
+   row.freight={reserved:false,pickedAt:null,moved:false,carrier:null};
+ }
  let nextId=restored?.nextId??1,last=null,busy=false,revision=0;
+ const breadFromOven=(v,id)=>localOvenBread&&v==='boulangerie'&&id==='pain';
  const staffed=(v,c,m)=>clerkId(c)&&(!known||known(c))&&isClerkAtCounter?.(v,c,m)===true;
  const fail=reason=>({ok:false,reason});
- function event(type,venue,p,clerk,m,orderId,quantity,total,balances,receivedOrigin){
+ function event(type,venue,p,clerk,m,orderId,quantity,total,balances,receivedOrigin,source){
   const e={id:nextId++,type,venue,item:p.id,clerk,minute:m,orderId,quantity,total,...balances};
   if(receivedOrigin&&isBanana(venue,p.id))bananaReceipt=bananaProof(e,receivedOrigin);
   log.push(e);if(log.length>logCap)log.shift();revision++;
-  onEvent?.({...e,name:p.name,channel:type==='ordered'?'phone':'counter'});
+  onEvent?.({...e,name:p.name,channel:type==='ordered'?'phone':'counter',...(source==='store'?{source}: {})});
   return {...e};
  }
- function request({venue,item:id,clerk,minute:m}={}){
+ function request({venue,item:id,clerk,minute:m}={},source){
   const p=lookup(venue,id);
   if(!p?.supplier||!minute(m))return fail('unsupported');
   if(busy||!staffed(venue,clerk,m))return fail('counter');
-  if(stock[keyFor(venue,id)]>0)return fail('stocked');
+  if(stock[keyFor(venue,id)]>0&&!(source==='store'&&isSoupFreight(venue,id)&&soupShelfNeedsCrate()))return fail('stocked');
   const existing=orders.find(r=>r.venue===venue&&r.item===id);
-  if(existing)return {ok:true,existing:true,order:{...existing}};
+  if(existing)return {ok:true,existing:true,order:copyOrder(existing)};
+  if(breadFromOven(venue,id))return fail('oven');
   if(orders.length>=cap)return fail('limit');
-  const row={id:nextId++,venue,item:id,clerk,created:m,placed:null,remaining:p.supplier.delay,state:'requested'};
+  const row={id:nextId++,venue,item:id,clerk,created:m,placed:null,remaining:p.supplier.delay,state:'requested',
+   ...(source==='store'?{source}:{})};
   orders.push(row);
-  event('requested',venue,p,clerk,m,row.id,p.supplier.quantity,0);
-  return {ok:true,existing:false,order:{...row}};
+  event(source==='store'?'stock_check':'requested',venue,p,clerk,m,row.id,p.supplier.quantity,0,undefined,undefined,source);
+  return {ok:true,existing:false,order:copyOrder(row)};
  }
  function advanceExport(m){
   if(!exportEnabled)return;
@@ -227,6 +304,12 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
  }
  function advance({minute:m,active,getClerks}={}){
   if(active!==true||!minute(m)){last=null;return;}
+  // Movement can happen between two clock ticks; observe the body each
+  // frame and checkpoint custody before the next settlement.
+  for(const cargo of orders)if(cargo.freight?.carrier&&!cargo.freight.moved&&courier(cargo)?.moving?.(cargo.freight.carrier,cargo.id)===true){
+   cargo.freight.moved=true;revision++;
+   courier(cargo).onProgress?.({phase:'transport',orderId:cargo.id,item:cargo.item,minute:m,carrier:cargo.freight.carrier});
+  }
   if(last!==null&&m<=last||busy)return;
   const progressed=last!==null&&m-last===1;last=m;
   busy=true;
@@ -238,8 +321,19 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
    for(const row of [...orders]){
     const p=lookup(row.venue,row.item),q=p.supplier.quantity,key=keyFor(row.venue,row.item);
     if(row.state==='requested'){
-     if(!progressed||m<=row.created||!staffed(row.venue,row.clerk,m))continue;
-     const decision={venue:row.venue,item:row.item,name:p.name,clerk:row.clerk,minute:m,orderId:row.id,quantity:q,total:p.supplier.cost};
+     if(!progressed||m<=row.created)continue;
+     // Only old orders already paid can complete their previous contract.
+     // Pending unpaid requests must never start a supplier charge for oven bread.
+     if(breadFromOven(row.venue,row.item)){
+      orders.splice(orders.indexOf(row),1);event('denied',row.venue,p,row.clerk,m,row.id,q,0,undefined,undefined,row.source);continue;
+     }
+     const physical=!!courier(row);
+     // The request belongs to the store. A real colleague can take it
+     // over at the same staffed counter; their name goes on the order.
+     const available=getClerks?.(row.venue);
+     const clerk=[row.clerk,...(Array.isArray(available)?available:[])].find(id=>staffed(row.venue,id,m));
+     if(!clerk)continue;
+     const decision={venue:row.venue,item:row.item,name:p.name,clerk,minute:m,orderId:row.id,quantity:q,total:p.supplier.cost};
      const banana=isBanana(row.venue,row.item)&&region;
      if(banana){
       const offer=localBananas?.();
@@ -247,29 +341,68 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
       const settled=local?settleLocalBananas?.({...decision,grower:offer.grower,quantity:local,total:local*2}):null;
       if(settled&&(settled.paid===0||settled.paid===local*2)){
        stock[key]+=local;orders.splice(orders.indexOf(row),1);
-       event('local_purchase',row.venue,p,row.clerk,m,row.id,local,settled.paid);event('local_delivered',row.venue,p,row.clerk,m,row.id,local,0,undefined,'epicerie');continue;
+       event('local_purchase',row.venue,p,clerk,m,row.id,local,settled.paid);event('local_delivered',row.venue,p,clerk,m,row.id,local,0,undefined,'epicerie');continue;
       }
      }
-     const approved=stock[key]+q<=p.cap&&(banana?region.pending===null&&circuit().stock>=q&&region.available>=REGIONAL_BANANAS.cargoEnergy&&payRegional(decision)===true:authorizeSupplier?.(decision)===true);
+     const approved=stock[key]+q<=p.cap&&(!physical||depotStock(row)>=q)&&(banana?region.pending===null&&circuit().stock>=q&&region.available>=REGIONAL_BANANAS.cargoEnergy&&payRegional(decision)===true:authorizeSupplier?.(decision)===true);
      if(!approved){
-      orders.splice(orders.indexOf(row),1);event('denied',row.venue,p,row.clerk,m,row.id,q,0);continue;
+      orders.splice(orders.indexOf(row),1);event('denied',row.venue,p,clerk,m,row.id,q,0,undefined,undefined,row.source);continue;
      }
-     row.state='ordered';row.placed=m;
+     row.state='ordered';row.placed=m;row.clerk=clerk;
+     if(physical){
+      reserve(row,q);
+      row.freight={reserved:true,pickedAt:null,moved:false,carrier:null};
+     }
      if(banana){region.pending=row.id;region.sent++;region.available-=REGIONAL_BANANAS.cargoEnergy;region.inTransit+=REGIONAL_BANANAS.cargoEnergy;}
-     event('ordered',row.venue,p,row.clerk,m,row.id,q,p.supplier.cost);continue;
+     event('ordered',row.venue,p,clerk,m,row.id,q,p.supplier.cost,undefined,undefined,row.source);continue;
     }
     if(progressed)row.remaining=Math.max(0,row.remaining-1);
     if(!progressed||row.remaining||stock[key]+q>p.cap)continue;
-    const available=getClerks?.(row.venue),clerk=[row.clerk,...(Array.isArray(available)?available:[])].find(c=>staffed(row.venue,c,m));
+    const freight=row.freight;
+    const route=courier(row);
+    if(freight){
+     if(!route)continue;
+     if(!freight.reserved){
+      if(depotStock(row)<q)continue;
+      reserve(row,q);freight.reserved=true;revision++;
+     }
+     if(freight.pickedAt===null){
+      if(pendingPickup()!==row)continue;
+      const carrier=m>row.placed?route.atDepot?.(row.id):null;
+      if(['miko','hugo'].includes(carrier)&&(!known||known(carrier))&&!custody(carrier)){
+       freight.pickedAt=m;freight.carrier=carrier;revision++;
+       route.onProgress?.({phase:'pickup',orderId:row.id,item:row.item,minute:m,carrier});
+      }
+      continue;
+     }
+     if(!freight.moved||m<=freight.pickedAt||!freightAtReceivingPost(row,route))continue;
+    }
+    const available=getClerks?.(row.venue),clerk=[row.clerk,...(Array.isArray(available)?available:[])].find(c=>staffed(row.venue,c,m)&&(!freight||route.canReceive?.(c,row.id,freight.carrier)===true));
     if(!clerk)continue;
     const regionalReceipt=region?.pending===row.id;
     if(regionalReceipt){
      region.pending=null;region.received++;region.recovering+=REGIONAL_BANANAS.cargoEnergy;region.inTransit-=REGIONAL_BANANAS.cargoEnergy;
     }
-    stock[key]+=q;orders.splice(orders.indexOf(row),1);event('delivered',row.venue,p,clerk,m,row.id,q,0,undefined,regionalReceipt?'region':'epicerie');
+    stock[key]+=q;orders.splice(orders.indexOf(row),1);event('delivered',row.venue,p,clerk,m,row.id,q,0,undefined,regionalReceipt?'region':'epicerie',row.source);
    }
    if(progressed&&(outbound?.pending||!localBananaDemand))advanceExport(m);
   }finally{busy=false;}
+  // Finn sees actual portions left on the shelves, not predicted demand.
+  // A working counter, supplier stock and budget all get first veto.
+  if(progressed&&m%10===0&&soupCourier&&canAuditSoup&&soupAuditNeeded()){
+   const clerk=canAuditSoup(m,lookup('epicerie','soupe').supplier.cost);
+   if(clerk)request({venue:'epicerie',item:'soupe',clerk,minute:m},'store');
+  }
+ }
+ function soupShelfNeedsCrate(){
+  const soup=stock['epicerie:soupe'];
+  // Do not wait for the very last item to sell when the existing household
+  // basket cannot be filled. Only food eligible for that basket counts.
+  return soup===0||soup+stock['epicerie:pain']+stock['epicerie:fruits']<3;
+ }
+ function soupAuditNeeded(){
+  return soupShelfNeedsCrate()&&soupDepotUnits>=lookup('epicerie','soupe').supplier.quantity&&
+   !orders.some(r=>isSoupFreight(r.venue,r.item));
  }
  function buy({venue,item:id,clerk,minute:m,quantity=1,confirmation}={}){
   const p=lookup(venue,id),key=keyFor(venue,id);
@@ -282,7 +415,7 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
     return {ok:true,item:id,venue,clerk,minute:sale.minute,quantity,total:sale.total,name:p.name,receipt:{...sale},replayed:true};
    }
   }
-  if(busy||!staffed(venue,clerk,m))return fail('counter');
+  if(busy||(clerk==='echo'?terminalOpen?.(venue,m)!==true:!staffed(venue,clerk,m)))return fail('counter');
   if(stock[key]<quantity)return fail('stock');
   busy=true;
   try{
@@ -304,8 +437,81 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
   const matches=p=>!q||q.split(' ').every(word=>[...aliases(p),norm(p.category)].some(text=>text.includes(word)));
   return PLAYER_SHOP_PRODUCTS[venue].filter(matches).map(p=>{
    const count=stock[keyFor(venue,p.id)],o=orders.find(r=>r.venue===venue&&r.item===p.id);
-   return {id:p.id,name:p.name,category:p.category,price:p.price,stock:count,canOrder:count===0&&!!p.supplier&&!o,order:o?{...o}:null};
+   return {id:p.id,name:p.name,category:p.category,price:p.price,stock:count,canOrder:count===0&&!!p.supplier&&!o&&!breadFromOven(venue,p.id),order:o?copyOrder(o):null,...(o?.freight&&freightAtReceivingPost(o)?{atReceivingPost:true}:{}),...(breadFromOven(venue,p.id)?{restock:'oven'}:{})};
   });
+ }
+ function shelveBakeryBread(count){
+  const key='boulangerie:pain',p=lookup('boulangerie','pain');
+  if(busy||count!==3||stock[key]+count>p.cap)return false;
+  stock[key]+=count;revision++;return true;
+ }
+ function bakeryBread(){
+  const p=lookup('boulangerie','pain');
+  return {stock:stock['boulangerie:pain'],price:p.price,name:p.name};
+ }
+ function takeBakeryBread(settle,{clerk,minute:m}={}){
+  const quote=bakeryBread();
+  if(busy||!quote.stock||!minute(m)||!(clerk==='echo'?residentMealTerminalOpen?.('boulangerie',m)===true:staffed('boulangerie',clerk,m))||typeof settle!=='function')return null;
+  busy=true;
+  try{
+   if(settle(quote)!==true)return null;
+   stock['boulangerie:pain']--;revision++;
+   // The city director records the resident transaction once, not as a
+   // purchase by the player. Both ledgers save after the completed action.
+   return quote;
+  }finally{busy=false;}
+ }
+ function groceryBasket(credits,maximum=3){
+  if(!Number.isFinite(credits)||credits<0||!integer(maximum,1,3))return null;
+  // Keep the usual varied basket when it fits. Smaller baskets favour
+  // the lower price; they don't spend a resident's last credit for variety.
+  for(let units=maximum;units>=1;units--){
+   let best=null;
+   for(let bread=0;bread<=units;bread++)for(let fruit=0;fruit<=units-bread;fruit++){
+    const portions=[['pain',bread],['fruits',fruit],['soupe',units-bread-fruit]].filter(([,n])=>n>0);
+    if(portions.some(([id,n])=>stock[keyFor('epicerie',id)]<n))continue;
+    const items=portions.map(([id,quantity])=>{const p=lookup('epicerie',id);return {id,name:p.name,price:p.price,quantity};});
+    const price=items.reduce((sum,p)=>sum+p.price*p.quantity,0);
+    if(price>credits)continue;
+    if(best&&(units===3
+     ?best.items.length>items.length||best.items.length===items.length&&best.price<=price
+     :best.price<price||best.price===price&&best.items.length>=items.length))continue;
+    best={price,units,items};
+   }
+   if(best)return best;
+  }
+  return null;
+ }
+ function groceryMeal(credits){
+  if(!Number.isFinite(credits)||credits<0)return null;
+  for(const id of ['soupe','pain','fruits']){
+   const p=lookup('epicerie',id);
+   if(stock[keyFor('epicerie',id)]>0&&p.price<=credits)return {id,name:p.name,price:p.price};
+  }
+  return null;
+ }
+ function takeGroceryMeal(credits,settle,{clerk,minute:m}={}){
+  if(busy||!minute(m)||!(clerk==='echo'?residentMealTerminalOpen?.('epicerie',m)===true:staffed('epicerie',clerk,m))||typeof settle!=='function')return null;
+  const quote=groceryMeal(credits);
+  if(!quote)return null;
+  busy=true;
+  try{
+   if(settle(quote)!==true)return null;
+   stock[keyFor('epicerie',quote.id)]--;revision++;return quote;
+  }finally{busy=false;}
+ }
+ function takeGroceryBasket(credits,settle,{clerk,minute:m,maximum=3}={}){
+  if(busy||!minute(m)||!(clerk==='echo'?residentBasketTerminalOpen?.('epicerie',m)===true:staffed('epicerie',clerk,m))||typeof settle!=='function')return null;
+  const quote=groceryBasket(credits,maximum);
+  if(!quote)return null;
+  busy=true;
+  try{
+   if(settle(quote)!==true)return null;
+   for(const {id,quantity} of quote.items)stock[keyFor('epicerie',id)]-=quantity;
+   // The resident journal saves after both the real shelves and the
+   // buyer's carried portions have changed. No synthetic shop restock.
+   revision++;return quote;
+  }finally{busy=false;}
  }
  function kitchenOffer(){
   const p=lookup('epicerie','banane'),count=stock[BANANA_KEY],lot=bananaReceipt;
@@ -336,14 +542,24 @@ export function createPlayerShopOrders({saved,known,isClerkAtCounter,authorizeSu
    return {...offer};
   }finally{busy=false;}
  }
- return {request,advance,buy,kitchenOffer,requestKitchenStock,takeKitchen,displayCopies,previewDisplay,clearDisplayPreview,confirmDisplay,checkoutConfirmation:()=>nextId,catalogue,circuit,finder:findShopProduct,
+ function soupDelivery(){
+  const row=orders.find(r=>isSoupFreight(r.venue,r.item)&&r.freight?.reserved);
+  return liveView(row);
+ }
+ function retailFreight(venue,{readyToReceive=false}={}){
+  return freightView(orders.find(r=>r.freight?.reserved&&(!readyToReceive||r.freight.moved)&&(!venue||r.venue===venue)));
+ }
+ return {request:details=>request(details),advance,buy,soupDelivery,soupAuditNeeded,retailFreight,
+  retailPickup:()=>freightView(pendingPickup()),retailFreightOf:id=>freightView(custody(id)),
+  wholesaleSoilStock:()=>soilDepotUnits,wholesaleFeedStock:()=>feedDepotUnits,
+  marketGardenShelf:()=>({soil:stock['marche:terre_toit'],feed:stock['marche:engrais_toit']}),wholesaleSoupStock:()=>soupDepotUnits,bakeryBread,takeBakeryBread,shelveBakeryBread,groceryBasket,takeGroceryBasket,groceryMeal,takeGroceryMeal,kitchenOffer,requestKitchenStock,takeKitchen,displayCopies,previewDisplay,clearDisplayPreview,confirmDisplay,checkoutConfirmation:()=>nextId,catalogue,circuit,finder:findShopProduct,
   isStocked:(v,id)=>Number.isInteger(stock[keyFor(v,id)])&&stock[keyFor(v,id)]>0,
-  orders:venue=>orders.filter(r=>!venue||r.venue===venue).map(r=>({...r})),
+  orders:venue=>orders.filter(r=>!venue||r.venue===venue).map(copyOrder),
   journal:()=>log.map(e=>({...e})),
   latestReceipt:venue=>{
    const e=log.findLast(e=>e.type==='sale'&&e.venue===venue);
    return e?{...e,name:lookup(e.venue,e.item).name}:null;
   },
-  snapshot:()=>({version:1,nextId,stock:{...stock},...(bananaReceipt?{bananaReceipt:{...bananaReceipt}}:{}),orders:orders.map(r=>({...r})),log:log.map(e=>({...e})),...(region?{regional:structuredClone(region)}:{}),...(finishes.size?{displayFinishes:[...finishes.values()].map(r=>({...r}))}:{})}),
+  snapshot:()=>({version:1,nextId,stock:{...stock},...(bananaReceipt?{bananaReceipt:{...bananaReceipt}}:{}),orders:orders.map(copyOrder),...((soupCourier||restored?.soupDepotUnits!==undefined)?{soupDepotUnits}:{}),...((soilCourier||restored?.soilDepotUnits!==undefined)?{soilDepotUnits}:{}),...((soilCourier||restored?.feedDepotUnits!==undefined)?{feedDepotUnits}:{}),log:log.map(e=>({...e})),...(region?{regional:structuredClone(region)}:{}),...(finishes.size?{displayFinishes:[...finishes.values()].map(r=>({...r}))}:{})}),
   get revision(){return revision;}};
 }

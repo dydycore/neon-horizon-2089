@@ -367,12 +367,12 @@ test('ARCH-T25: an incompatible profile leaves the dossier intact and cannot sta
  assert.equal(b.g.view().missions[0].id,before.missions[0].id);
 });
 
-test('the Firmament distinguishes 14 built-in roles from three Angels who received real dossiers',async()=>{
+test('the Firmament distinguishes 16 built-in roles from three Angels who received real dossiers',async()=>{
  const {summarizeGodActivity}=await import('../public/god-team.js');
  const r=rig(),summarize=running=>summarizeGodActivity({view:r.g.view(),release:'test-a',cycle:1,running});
  const empty=summarize(false);
- assert.equal(empty.roleCount,14);assert.equal(empty.agents.length,0);
- assert.equal(empty.roster.length,14);assert.ok(empty.roster.every(x=>x.status==='unassigned'));
+ assert.equal(empty.roleCount,16);assert.equal(empty.agents.length,0);
+ assert.equal(empty.roster.length,16);assert.ok(empty.roster.every(x=>x.status==='unassigned'));
  assert.equal(r.g.snapshot().agents.length,0);assert.equal(r.writes(),0);
  r.start();log(r.w);log(r.w,{kind:'trajet',target:'tao',reason:'traffic_stall'});
  log(r.w,{kind:'machine',target:'room:machine',reason:'no_effect'});
@@ -380,8 +380,8 @@ test('the Firmament distinguishes 14 built-in roles from three Angels who receiv
  const snapshot=r.g.snapshot(),writes=r.writes(),summary=summarize(true);
  assert.equal(summary.agents.length,3);
  assert.equal(summary.agents.filter(x=>x.onMission).length,3);
- assert.equal(summary.roster.filter(x=>x.status==='unassigned').length,11);
- assert.equal(new Set(summary.roster.map(x=>x.id)).size,14);
+ assert.equal(summary.roster.filter(x=>x.status==='unassigned').length,13);
+ assert.equal(new Set(summary.roster.map(x=>x.id)).size,16);
  assert.deepEqual(r.g.snapshot(),snapshot);assert.equal(r.writes(),writes);
 });
 
@@ -413,4 +413,42 @@ test('ARCH-T29: the real Angel button does not submit an old dossier after the p
   {supersede:true,count:0,note:false,state:'awaiting',proof:null},
   {supersede:false,count:1,note:true,state:'awaiting',proof:null}
  ]);
+});
+
+test('a verified Angel stays credited and searchable after a release change or a resident reset',async()=>{
+ const {summarizeGodActivity}=await import('../public/god-team.js');
+ const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
+ const js=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
+ const searchLogic=js.slice(js.indexOf(' const normalize=s=>String(s??'),js.indexOf(' const result=selected.slice'));
+ const r=rig(),target='building-9:venue:galerie',name='Éclairage et rendu';
+ r.start();
+ assert.ok(r.w.record({kind:'lumiere',target,venue:'galerie',reason:'adjusted',minute:800}));
+ r.g.observe(800);r.g.observe(800);
+ assert.ok(r.w.verify({kind:'lumiere',target,proof:'light_pixels',minute:801}));
+ r.g.observe(801);
+ assert.ok(log(r.w,{kind:'cinema',target:'another-room',reason:'black',minute:805}));
+ r.g.observe(805);r.g.observe(805);
+ const save=JSON.parse(JSON.stringify({workshop:r.w.snapshot(),team:r.g.snapshot()}));
+ assert.ok(validateGodTeam(save.team));
+ for(const [release,snapshot,expectedPending] of [['test-a',save.team,'awaiting'],['test-b',save.team,'archive'],
+  ['test-a',resetGodTeam(save.team,r.w.list()),'archive']]){
+  const w=createGodWorkshop(save.workshop),g=createGodTeam(snapshot,{release,reads:w.list,active:()=>true});
+  const input={rows:w.list(),view:g.view(),release,cycle:g.cycle,filter:'all'};
+  const result=summarizeGodActivity(input);
+  assert.equal(result.selected.find(x=>x.target===target)?.agent,name);
+  assert.equal(result.missionHistory.find(x=>x.target===target)?.agent,name);
+  assert.equal(result.selected.find(x=>x.target==='another-room')?.status,expectedPending);
+  assert.equal(result.agents.some(a=>a.onMission&&a.label===name),false);
+  assert.equal(runInNewContext(searchLogic+'; selected.length===1&&selected[0].agent===missions[0].agent;',{
+   a:result,agentSearch:{value:'eclairage et rendu'},godNames:{},godReasonLabels:{},agentCaseStates:{}
+  }),true);
+  assert.deepEqual(g.snapshot().missions,snapshot.missions,'reading cannot reactivate, transfer or rewrite a mission');
+ }
+ const w=createGodWorkshop(save.workshop),g=createGodTeam(save.team,{release:'test-a',reads:w.list});
+ const input={rows:w.list(),view:g.view(),release:'test-a',cycle:g.cycle,filter:'all'};
+  for(const change of [{first:799},{last:802},{proof:'screen_frames'}]){
+   const rows=input.rows.filter(x=>x.target===target).map(x=>({...x,...change}));
+   assert.equal(summarizeGodActivity({...input,rows}).selected[0].agent,'God');
+  }
+
 });

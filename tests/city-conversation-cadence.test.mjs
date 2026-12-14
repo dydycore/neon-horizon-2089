@@ -78,3 +78,35 @@ test('an outdoor group can talk at a shared park stop without holding a passerby
  assert.equal(run(world,44,{visible:undefined}).find(r=>r.group)?.outcome,'complete');
  assert.equal(crossing.walking,true);
 });
+
+test('an actually witnessed later calendar visit can change subject after the authored dialogue is exhausted',()=>{
+ const place='observatoire',loc=venue(place);
+ const cast=['lyra','selene'].map((id,i)=>actor(id,i,'social',loc));
+ const assign=slot=>cast.forEach((n,i)=>Object.assign(n,{plan:{kind:'social',place,key:slot+':friend-lyra:selene',meetingId:'lyra:selene',companionId:cast[1-i].id}}));
+ const start=6065,later=start+4*1440,init={residents:cast,groundedOnly:true,purposefulSpeech:true,realTime:true,allowDistantSpeech:true};
+ assign(3);const world=createNeighbourLife({...init,scheduledFriendWitness:()=>true});
+ const first=run(world,110,{minute:start}).filter(row=>row.outcome==='complete');
+ assert.equal(first.length,1);
+ const saved=world.snapshot();
+ assign(7);
+ const absent=createNeighbourLife({...init,saved,scheduledFriendWitness:()=>false});
+ assert.equal(run(absent,110,{minute:later}).filter(row=>row.outcome==='complete').length,1);
+ let witnessed=true;
+ const interrupted=createNeighbourLife({...init,saved,scheduledFriendWitness:()=>witnessed});
+ for(let time=0;time<=100;time+=.65){
+  if(interrupted.archive().rows.some(row=>row.minute>=later&&row.lines.length>=2))witnessed=false;
+  interrupted.advance({time,minute:later+Math.floor(time/60),locate:n=>n.loc});
+ }
+ const seen=interrupted.archive().rows.filter(row=>row.minute>=later);
+ assert.equal(seen.length,1);
+ assert.equal(seen[0].outcome,'interrupted');
+ assert.equal(seen[0].lines.length,2);
+ const second=createNeighbourLife({...init,saved,scheduledFriendWitness:()=>true});
+ const completed=run(second,165,{minute:later}).filter(row=>row.outcome==='complete');
+ assert.equal(completed.length,2);
+ assert.notEqual(completed.at(-1).lines[0][1],first[0].lines[0][1]);
+ assert.deepEqual(new Set(completed.at(-1).lines.map(([id])=>id)),new Set(['lyra','selene']));
+ const sameVisit=createNeighbourLife({...init,saved:second.snapshot(),scheduledFriendWitness:()=>true});
+ assert.equal(run(sameVisit,110,{minute:later+4}).filter(row=>row.outcome==='complete').length,2);
+ assert.equal(cast.every(n=>n.plan.place===place&&n.plan.kind==='social'),true);
+});

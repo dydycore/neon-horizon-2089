@@ -3,7 +3,7 @@ import {createPlayerLuggage,LUGGAGE_MODELS} from '/player-luggage.js';
 import {createPlayerHeldObject,objectInteraction} from '/player-held-object.js';
 import {homeRingState,homeDoorReply} from '/resident-availability.js';
 import {createCityDirectory} from '/city-directory.js';
-import {ARRIVAL_NOTE,getArrivalCase} from '/survival.js';
+import {ARRIVAL_TRACE,ARRIVAL_NOTE,getArrivalCase} from '/survival.js';
 import {selectSceneAction,isSceneActionAvailable} from '/scene-focus.js';
 import {buildInteriorCatalog,ensureSafeEntrances,getBuildingFloors,createInteriorRoom,residentInterior,interiorResidentPosition,layoutInteriorResidents,findResidentArrival,streetDoorFor,venueWorkApproach,selectStreetEntrance,nearestAvenueHomeFloor,rememberHomeSceneOrigin,stationClear} from '/interiors.js';
 import {getWorldConsequences} from '/world-consequences.js';
@@ -26,6 +26,11 @@ export function inventoryShortcut(event,{started=false,blocked=false}={}){
   !target?.isContentEditable&&!target?.closest?.('input,textarea,select,[contenteditable="true"],[role="textbox"]');
 }
 export function createExploration(host,saved={}){
+ let arrivalTrace=saved?.arrivalTrace===true;
+ function carryArrivalTrace(){
+  if(arrivalTrace)return false;
+  arrivalTrace=true;return true;
+ }
  const places={...host.places,...Object.fromEntries(RELATIONSHIP_VENUES.map(v=>[v.id,{name:v.label,...v.position}]))};
  const catalog=ensureSafeEntrances(buildInteriorCatalog(host.buildings,host.residents,places,{streetFrontages:host.streetFrontages===true,avenueHousing:host.avenueHousing===true}));let current=null,room=null,campaign=createCampaignState(saved?.campaign),lastUI=0,nearestAction=null,trackBuilding=null,trackVenue=null,liftTrip=null,activityContext=null,interactionVersion=0,sceneVisit=0;
  for(const unit of host.playerHomeUnits||[]){
@@ -38,20 +43,25 @@ export function createExploration(host,saved={}){
   b.playerHomes??={};b.playerHomes[unit.id]={...unit,buildingId:b.id,floor};b.apartmentIds.push(unit.id);
   b.roomFloors.apartments[unit.id]=floor;b.doorNumbers.apartments[unit.id]=number;
  }
- const serviceDisplays=[],serviceControls=[];let refreshGardenMenu=null,refreshCafeMachine=null;
+ const serviceDisplays=[],serviceControls=[];let refreshGardenMenu=null,refreshCafeMachine=null,refreshCafeDishes=null;
  const motion=createInteriorMotion({layoutResidents:layoutInteriorResidents});let motionFrame=-1,motionRender=[];
- const foodRooms=new Map(),foodPlaces=new Set(['jardin','cantine','gare','epicerie','cafe','bar','bibliotheque','fabrique']);
+ // These services contribute to supply even off camera. The job only
+ // progresses once the resident reaches a real station.
+ const verifiedWorkRooms=new Set(['cafe','cantine','epicerie','boulangerie','gare','jardin','police','marche']);
+ const backgroundSocialRooms=new Set(['cafe','bar','jardin','marche','bibliotheque','place','fabrique','atelier','observatoire']);
+ const foodRooms=new Map(),foodPlaces=new Set(['jardin','cantine','gare','epicerie','cafe','bar','bibliotheque','fabrique','place','boulangerie','marche','police','atelier','observatoire','cinema','ecole','galerie','jeux','sport','belvedere']);
  const exteriorEntries=catalog.buildings.filter(b=>!b.decorOnly).flatMap(b=>[{b,door:b.door},...(b.storefronts||[]).map(f=>({b,door:f.door,shop:f}))]);
  const streetSpaces=createStreetSpaces({onCue:id=>host.onObservationCue?.(id),management:typeof host.openManagementTerminal==='function',parkToilet:!!host.parkToiletDoor});
  const publicRestAreas=[...streetSpaces.spaces,{id:'place',bounds:{minX:3.5,maxX:7.05,minZ:-46.8,maxZ:-39.7}}];
- const street=createStreetTransitions({catalog,isWalkable:host.streetExactObstacles?undefined:host.isStreetPositionSafe,routeObstacles:host.streetRoutingObstacles,exactObstacles:host.streetExactObstacles,crowdRelief:host.crowdRelief===true,parkSeats:streetSpaces.seats,publicRestAreas,pendingArrivals:saved?.pendingStreetArrivals});let streetFrame=-1,streetRender=[],presentedLocations={},doorArrivals=[];
+ const street=createStreetTransitions({catalog,isWalkable:host.streetExactObstacles?undefined:host.isStreetPositionSafe,routeObstacles:host.streetRoutingObstacles,exactObstacles:host.streetExactObstacles,crowdRelief:host.crowdRelief===true,parkSeats:streetSpaces.seats,publicRestAreas,pendingArrivals:saved?.pendingStreetArrivals,pendingDepartures:saved?.pendingStreetDepartures});let streetFrame=-1,streetRender=[],presentedLocations={},doorArrivals=[];
  const rebuildDirectory=()=>createCityDirectory({catalog,residents:host.residents,streetSpaces:streetSpaces.spaces,places,outdoorDestinations:host.outdoorDestinations||[],accessIssue:roomAccessIssue});
  let cityDirectory=rebuildDirectory();
  const seating=createPlayerSeating({player:host.player,getContext:seatingContext});let seatRoom=null,roomSeats=[];
  const resumeLocation=saved?.location;let resumed=false;
  // New arrivals have no loose starter stock: the supplies are in the actual case.
  const fresh=!saved||!Object.keys(saved).length;
- const survival=createSurvival(saved?.survival??(fresh?{...createSurvivalState(),inventory:{}}:undefined));const heldObject=createPlayerHeldObject({count:survival.inventoryCount,portable:isTransferableInventoryItem,move:survival.moveBagItem,saved:saved?.playerObjects,onCue:id=>host.onCityActionCue?.(id)});let experiences=createExperiences(saved?.experiences),narrative=createNarrativeState(saved?.narrative),visualCycleKey='';
+ const legacyRestartCase=saved?.luggage?.bags?.some(b=>b.id==='sac_reprise'&&b.owner==='cindy')===true;
+ const survival=createSurvival(saved?.survival??(fresh?{...createSurvivalState(),inventory:{}}:undefined),{legacyRestartCase});const heldObject=createPlayerHeldObject({count:survival.inventoryCount,portable:isTransferableInventoryItem,move:survival.moveBagItem,saved:saved?.playerObjects,onCue:id=>host.onCityActionCue?.(id)});let experiences=createExperiences(saved?.experiences),narrative=createNarrativeState(saved?.narrative),visualCycleKey='';
  const luggagePosition=()=>({scene:sceneKey(),x:+host.player.x.toFixed(3),z:+host.player.z.toFixed(3)});
  function atLuggageCloset(store=false){
   const id=current?.residentId,home=findBuilding(current?.buildingId)?.playerHomes?.[id];
@@ -127,14 +137,17 @@ export function createExploration(host,saved={}){
   const phone=el('button','Téléphone');phone.type='button';phone.onclick=()=>host.openCityView('phone');roomBar.append(phone);
  }
 
- const missionButton=el('button','Missions · Le seuil ↗');missionButton.id='missionButton';missionButton.onclick=()=>openMissions();document.querySelector('.objective').append(missionButton);
+ const missionButton=el('button','Missions · Le seuil ↗');missionButton.id='missionButton';missionButton.onclick=()=>openMissions();const streetGuide=el('div');streetGuide.id='missionStreetGuide';streetGuide.hidden=true;
+ const streetGuideTask=el('small');streetGuideTask.hidden=true;
+ streetGuide.append(el('strong'),el('small'),el('small'),streetGuideTask);
+ document.querySelector('.objective').append(missionButton,streetGuide);
  const dossierButton=el('button','Mon dossier · enquête ↗','hint-button');dossierButton.id='playerDossierButton';dossierButton.onclick=openDossier;document.querySelector('.objective').append(dossierButton);
  const notebookButton=el('button','Repères & témoignages ↗','hint-button');notebookButton.id='notebookButton';notebookButton.onclick=()=>openNotebook();document.querySelector('.objective').append(notebookButton);
  const cafeButton=el('button','Rejoindre le Café des Aurores ↗','hint-button');cafeButton.id='cafeShortcut';cafeButton.onclick=()=>{if(catalog.venueBuilding.cafe){routeTo(catalog.venueBuilding.cafe,true,'cafe');host.toast('Devant le Café des Aurores · avance vers la porte, puis F pour entrer.');}};document.querySelector('.objective').append(cafeButton);
  const buildingsButton=el('button','Lieux & adresses ↗','hint-button');buildingsButton.onclick=()=>openBuildings();document.querySelector('#mapCanvas').after(buildingsButton);
  const credits=el('details',null,'model-credits');credits.append(el('summary','Modèles 3D et licences'));for(const item of (Array.isArray(MODEL_CREDITS)?MODEL_CREDITS:[MODEL_CREDITS])){const p=el('p',item.title+' · '+item.license+' · ');const a=el('a','Source et licence');a.href=item.licenseUrl||item.sourceUrl||item.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a);credits.append(p);}document.querySelector('#help').append(credits);
  function show(title,eyebrow='EXPLORER AURORA',scope=''){
-  interactionVersion++;activityContext=null;refreshGardenMenu=null;refreshCafeMachine=null;serviceDisplays.length=0;serviceControls.length=0;host.clearInput();
+  interactionVersion++;activityContext=null;refreshGardenMenu=null;refreshCafeMachine=null;refreshCafeDishes=null;serviceDisplays.length=0;serviceControls.length=0;host.clearInput();
   const fresh=!panel.open||panelScope!==scope,heading=el('h2',title);heading.id='explorationHeading';
   panelScope=scope;panel.dataset.explorationScope=scope;if(scope==='inventory'&&!inventoryOrigin)inventoryOrigin='scene';
   inventoryButton.setAttribute('aria-expanded',String(scope==='inventory'));
@@ -292,9 +305,49 @@ export function createExploration(host,saved={}){
  const activities=createActivities({show(title,eyebrow){const selection=activityContext,b=show(title,eyebrow);activityContext=selection;if(selection?.venueId)addServiceDisplay(b,selection.venueId);return b;},button(title,fn,description){const selection=activityContext;return button(title,()=>{if(!activityAccess(selection))return;activityContext=selection;fn();},description);},el,save:()=>host.save(),toast:host.toast},saved?.activities);
  function sameRoom(location){return !!location&&!!current&&location.buildingId===current.buildingId&&location.type===current.type&&(location.type==='apartment'?location.residentId===current.residentId:location.venueId===current.venueId);}
  function sameLocation(a,b){return (!a&&!b)||(!!a&&!!b&&a.buildingId===b.buildingId&&a.type===b.type&&a.venueId===b.venueId&&a.residentId===b.residentId);}
- function confirmedCafeWasher(actor,loc){return loc?.type==='venue'&&loc.venueId==='cafe'&&actor?.id==='oscar'&&actor.plan?.foodDuty==='wash'&&['moving','settling','active'].includes(actor.motionPhase);}
- function canonicalLocations(){
+ let cafeRinseInside=false;
+ function rememberCafeRinse(actors){
+  const a=actors.find(n=>n.id==='oscar');
+  if(!a||a.plan?.place!=='cafe'||a.plan?.kind!=='work'||a.motionPhase==='arriving'||a.motionPhase==='leaving'){cafeRinseInside=false;return;}
+  if(a.plan.foodDuty==='wash'&&a.activityStationId==='cafe:10'&&a.motionPhase==='active')cafeRinseInside=true;
+  else if(a.plan.foodDuty!=='wash'&&a.motionPhase==='active')cafeRinseInside=false;
+ }
+ function cafeWorkerMovingInside(actor,loc){
+  // A public arrival is not an indoor return from the sink.
+  return loc?.type==='venue'&&loc.venueId==='cafe'&&actor?.id==='oscar'&&actor.plan?.kind==='work'&&actor.plan.place==='cafe'&&
+   (actor.plan.foodDuty==='wash'||cafeRinseInside)&&!actor.motionQueued&&['moving','settling'].includes(actor.motionPhase);
+ }
+ const staffedLeisureDoors=new Set(['galerie','musique','cinema','jeux','sport','bibliotheque']);
+ function canonicalLocations(closedAppointments){
   const raw=Object.fromEntries(host.residents.map(n=>[n.id,residentInterior(n,catalog)]));
+  if(host.getCalendarVisitServiceState){
+   const visitors=host.residents.filter(n=>{
+    const venue=raw[n.id],plan=n.plan;
+    if(venue?.type!=='venue'||!plan)return false;
+    const playerAppointment=plan.stage==='player-appointment'&&plan.playerRequest===plan.meetingId;
+    const appointment=plan.kind==='social'&&plan.meetingId&&(plan.friendWindow||plan.outingId||playerAppointment);
+    const ordinary=staffedLeisureDoors.has(venue.venueId)&&['leisure','social'].includes(plan.kind);
+    return (appointment||ordinary)&&
+     !(sameLocation(venue,presentedLocations[n.id])&&!street.ownsStreet(n.id)&&!street.isInTransit(n.id));
+   });
+   if(visitors.length){
+    // Use the last completed presentation so checking a door doesn't run
+    // another frame. Employees can still enter to open it for visitors.
+    const onSite=Object.fromEntries(host.residents.filter(n=>n.plan?.kind==='work'&&raw[n.id]?.type==='venue'&&
+     n.plan.place===raw[n.id].venueId&&sameLocation(raw[n.id],presentedLocations[n.id])&&
+     !street.ownsStreet(n.id)&&!street.isInTransit(n.id)&&!host.isResidentAirborne?.(n.id)).map(n=>[n.id,raw[n.id]]));
+    const openings=new Map(),minute=host.getLifeClock?.()?.minute;
+    for(const n of visitors){
+     const id=raw[n.id].venueId;
+     if(!openings.has(id))openings.set(id,host.getCalendarVisitServiceState(id,minute,onSite)?.venueOpen);
+     if(openings.get(id)!==true){
+      const off=raw[n.id],door=streetDoorFor(findBuilding(off.buildingId),id);
+      if(openings.get(id)===false&&door&&closedAppointments)closedAppointments.set(n.id,{door,venueId:id,key:n.plan.key});
+      raw[n.id]=null;
+     }
+    }
+   }
+  }
   if(!host.filterCafeResidentLocations||!Object.values(raw).some(loc=>loc?.type==='venue'&&loc.venueId==='cafe'))return raw;
   // Read only completed presentation, never recursively resolve a service.
   const insideCafe=current?.type==='venue'&&current.venueId==='cafe';
@@ -302,8 +355,10 @@ export function createExploration(host,saved={}){
   for(const [id,loc] of Object.entries(raw)){
    if(loc?.type!=='venue'||loc.venueId!=='cafe'||!sameLocation(loc,presentedLocations[id])||
       street.ownsStreet(id)||street.isInTransit(id)||host.isResidentAirborne?.(id))continue;
-   if(insideCafe&&!motionRender.some(a=>a.id===id&&(a.motionPhase==='active'||confirmedCafeWasher(a,loc))))continue;
-   confirmed[id]=loc;
+   const actor=(insideCafe?motionRender:foodRooms.get('cafe')?.render)?.find(a=>a.id===id);
+   const moving=cafeWorkerMovingInside(actor,loc);
+   if(insideCafe&&actor?.motionPhase!=='active'&&!moving)continue;
+   confirmed[id]=moving?{...loc,serviceMoving:true}:loc;
   }
   return host.filterCafeResidentLocations(raw,confirmed);
  }
@@ -315,19 +370,56 @@ export function createExploration(host,saved={}){
    // presentation step. An arriving or departing body is not serving a desk.
    const actor=actual.get(id),movingCantineWorker=includeCantineWorkers&&location?.venueId==='cantine'&&
     actor?.plan?.kind==='work'&&actor.plan.place==='cantine'&&['moving','settling'].includes(actor.motionPhase)&&!actor.motionQueued;
-   const unavailable=!sameLocation(location,presentedLocations[id])||street.ownsStreet(id)||street.isInTransit(id)||(sameRoom(location)&&actor?.motionPhase!=='active'&&!confirmedCafeWasher(actor,location)&&!movingCantineWorker)||(actor&&!sameRoom(location));
-   return [id,unavailable?null:location];
+   const cafeActor=location?.venueId==='cafe'?(sameRoom(location)?actor:foodRooms.get('cafe')?.render.find(n=>n.id===id)):null;
+   const movingCafeWorker=cafeWorkerMovingInside(cafeActor,location);
+   const cafePostPending=host.cantinePreparedOnly===true&&location?.venueId==='cafe'&&
+    cafeActor?.plan?.kind==='work'&&cafeActor.plan.place==='cafe'&&!confirmedWorkPresence(id,'cafe');
+   const waterWorkerInside=actor?.plan?.kind==='work'&&actor.plan.waterDuty===true&&actor.plan.place===location?.venueId&&
+    ['moving','settling'].includes(actor.motionPhase)&&!actor.motionQueued;
+   const unavailable=!sameLocation(location,presentedLocations[id])||street.ownsStreet(id)||street.isInTransit(id)||(sameRoom(location)&&actor?.motionPhase!=='active'&&!movingCafeWorker&&!movingCantineWorker&&!waterWorkerInside)||(actor&&!sameRoom(location));
+   return [id,unavailable?null:movingCafeWorker||cafePostPending?{...location,serviceMoving:true}:location];
   }));
  }
+ function groundedServiceStation(id,place,loc){
+  const state=foodRooms.get(place),inView=sameRoom(loc);
+  const actor=(inView?motionRender:state?.render)?.find(n=>n.id===id);
+  const live=host.residents.find(n=>n.id===id);
+  if(!actor||actor.motionPhase!=='active'||actor.held||actor.walking||actor.motionQueued||
+     actor.plan?.kind!=='work'||live?.plan?.kind!=='work'||live.plan.key!==actor.plan.key||live.plan.place!==place)return null;
+  const station=(inView?room:state?.base)?.activityStations.find(s=>s.id===actor.activityStationId);
+  if(!station||Math.hypot(station.x-actor.x,station.z-actor.z)>.28)return null;
+  // Furniture can move after the last observation. A cached working pose
+  // cannot offer service or earn work at a now obstructed station.
+  const layout=inView?{colliders:currentColliders()}:liveFoodLayout(state);
+  return stationClear(layout,station)?station:null;
+ }
+ function cafeCoffeeScene(){
+  const state=foodRooms.get('cafe'),here=current?.type==='venue'&&current.venueId==='cafe';
+  if(!here&&!state)return {actors:[],stations:[]};
+  const loc=here?current:state.loc,layout=here?{...room,colliders:currentColliders()}:liveFoodLayout(state);
+  const actors=(here?motionRender:state.render).filter(a=>{
+   const live=host.residents.find(n=>n.id===a.id);
+   return a.plan?.key&&live?.plan?.key===a.plan.key&&live.plan.place==='cafe'&&!live.walking&&!live.held&&!live.busy&&
+    sameLocation(loc,presentedLocations[a.id])&&!street.ownsStreet(a.id)&&!street.isInTransit(a.id)&&!host.isResidentAirborne?.(a.id);
+  });
+  const occupied=new Set(actors.map(a=>a.activityStationId));
+  return {actors,stations:(layout.activityStations||[]).filter(s=>occupied.has(s.id)&&stationClear(layout,s))};
+ }
  function confirmedWorkPresence(id,place){
-  // Last completed render frame owns the doorway. Reading this from the
-  // simulation must not advance a frame or reroute an actor mid-tick.
+  // Read only the last completed render frame, not a work plan or doorway.
   const loc=presentedLocations[id];
   const atWork=place==='home'?loc?.type==='apartment'&&loc.residentId===id:loc?.type==='venue'&&loc.venueId===place;
   if(!atWork||host.isResidentAirborne?.(id)||street.ownsStreet(id)||street.isInTransit(id))return false;
+  if(host.cantinePreparedOnly===true&&verifiedWorkRooms.has(place))return !!groundedServiceStation(id,place,loc);
   if(!sameRoom(loc))return true;
   const observed=motionRender.find(n=>n.id===id);
   return observed?.motionPhase==='active'&&!!observed.activityStationId;
+ }
+ function confirmedCantineCounter(id){
+  const loc=presentedLocations[id];
+  if(loc?.type!=='venue'||loc.venueId!=='cantine'||host.isResidentAirborne?.(id)||
+     street.ownsStreet(id)||street.isInTransit(id))return false;
+  return groundedServiceStation(id,'cantine',loc)?.bowlCashier===true;
  }
  function serviceState(venueId){
   if(typeof host.getServiceState!=='function')return undefined;
@@ -343,19 +435,20 @@ export function createExploration(host,saved={}){
  }
  function serviceText(venueId){
   const state=serviceState(venueId);if(!state)return '';
-  const parts=[state.label||'Accueil indisponible pour le moment.'];
+  const leading=state.label||'Accueil indisponible pour le moment.';
+  const parts=[/[.!?]$/.test(leading)?leading:leading+'.'];
   if(state.hours)parts.push('Permanences prévues : '+state.hours+'.');
   const cantine=venueId==='cantine',visibleNames=ids=>ids.map(id=>host.residents.find(n=>n.id===id)?.name).filter(Boolean);
   const names=visibleNames(cantine?state.staffPresentIds.filter(id=>!state.staffBusyIds.includes(id)):state.staffPresentIds);
   if(names.length)parts.push('Présence à l’accueil : '+names.join(', ')+(state.staffBusyIds.length?' · une personne est occupée.':'.'));
   else parts.push('Personne à l’accueil pour le moment.');
   if(cantine&&state.staffBusyIds.length){const busy=visibleNames(state.staffBusyIds);if(busy.length)parts.push('Personnel occupé sur place : '+busy.join(', ')+'.');}
-  if(!state.deskOpen&&(!cantine||!state.scheduledOpen)&&Number.isFinite(state.nextOpeningMinute)){const minute=Math.floor(state.nextOpeningMinute),hour=String(Math.floor(minute%1440/60)).padStart(2,'0'),min=String(minute%60).padStart(2,'0');parts.push('Prochaine permanence prévue : jour '+(Math.floor(minute/1440)+1)+' à '+hour+' h '+min+'. Présence à vérifier sur place.');}
+  if(!state.deskOpen&&state.venueOpen!==true&&state.scheduledOpen!==true&&Number.isFinite(state.nextOpeningMinute)){const minute=Math.floor(state.nextOpeningMinute),hour=String(Math.floor(minute%1440/60)).padStart(2,'0'),min=String(minute%60).padStart(2,'0');parts.push('Prochaine permanence prévue : jour '+(Math.floor(minute/1440)+1)+' à '+hour+' h '+min+'. Présence à vérifier sur place.');}
   if(state.venueOpen!==false&&(state.alwaysAvailable?.length||state.campaignAccess))parts.push('Les services autonomes'+(state.campaignAccess?' et les bornes d’enquête':'')+' restent accessibles.');
   return parts.join(' ');
  }
  function addServiceDisplay(container,venueId){if(typeof host.getServiceState!=='function')return;const node=el('p',serviceText(venueId),'survival-note service-status');node.setAttribute('aria-live','polite');container.append(node);serviceDisplays.push({node,venueId});}
- function refreshServiceDisplays(readyContext){if(panel.open)refreshGardenMenu?.();const context=serviceControls.length?(readyContext||survivalContext()):null;for(const {node,selection,action,unavailable}of serviceControls){node.disabled=!!unavailable||context.buildingId!==selection.buildingId||context.type!==selection.type||context.venueId!==selection.venueId||!!getSurvivalServiceIssue(context,action);}if(panel.open)refreshCafeMachine?.();for(const {node,venueId}of serviceDisplays){const text=serviceText(venueId);if(node.textContent!==text)node.textContent=text;}if(current?.type==='venue'){const state=serviceState(current.venueId);roomName.textContent=(current.venueId==='seuil'?'Laboratoire du Seuil':room.title||describeRoom(current))+' · NIVEAU '+current.floor+(state?.venueOpen===false?(current.venueId==='seuil'?' · ACCUEIL FERMÉ — SORTIE LIBRE':' · FERMÉ — SORTIE LIBRE'):'');roomActivity.textContent=current.venueId==='cinema'&&host.openCinema?'Programme des films':host.hasRetail?.(current.venueId)?'Caisse et catalogue':getShopProducts(current.venueId).length?(state&&!state.deskOpen?'Comptoir · '+({busy:'occupé',delayed:'en attente',closed:'fermé'}[state.status]||'indisponible'):'Comptoir'):current.venueId==='place'?'Accueil & refuge':current.venueId==='consigne'?'Borne de consigne':state&&!state.deskOpen?'Accueil & activités':'Activités';}}
+ function refreshServiceDisplays(readyContext){if(panel.open)refreshGardenMenu?.();const context=serviceControls.length?(readyContext||survivalContext()):null;for(const {node,selection,action,unavailable}of serviceControls){node.disabled=!!unavailable||context.buildingId!==selection.buildingId||context.type!==selection.type||context.venueId!==selection.venueId||!!getSurvivalServiceIssue(context,action);}if(panel.open){refreshCafeMachine?.();refreshCafeDishes?.();}for(const {node,venueId}of serviceDisplays){const text=serviceText(venueId);if(node.textContent!==text)node.textContent=text;}if(current?.type==='venue'){const state=serviceState(current.venueId);roomName.textContent=(current.venueId==='seuil'?'Laboratoire du Seuil':room.title||describeRoom(current))+' · NIVEAU '+current.floor+(state?.venueOpen===false?(current.venueId==='seuil'?' · SALLE D’ÉVEIL · SORTIE LIBRE':' · FERMÉ — SORTIE LIBRE'):'');roomActivity.textContent=current.venueId==='cinema'&&host.openCinema?'Programme des films':host.hasRetail?.(current.venueId)?'Caisse et catalogue':current.venueId==='cantine'&&host.cantineTerminalOpen?'Terminal d’achat · Écho':getShopProducts(current.venueId).length?(state&&!state.deskOpen?'Comptoir · '+({busy:'occupé',delayed:'en attente',closed:'fermé'}[state.status]||'indisponible'):'Comptoir'):current.venueId==='place'?'Accueil & refuge':current.venueId==='consigne'?'Borne de consigne':state&&!state.deskOpen?'Accueil & activités':'Activités';}}
  function activityAccess(selection){
   const context=survivalContext();let issue;
   if(!selection||context.type!=='venue'||context.buildingId!==selection.buildingId||context.venueId!==selection.venueId)issue='Cette activité se prend dans le lieu où vous l’avez ouverte.';
@@ -389,8 +482,11 @@ export function createExploration(host,saved={}){
   }
  }
  function updateSurvivalHUD(view=survival.view){updateInventoryRail(view);for(const key of Object.keys(meterEntries))meterEntries[key].update(view.needs[key]);survivalStatus.textContent=view.low.length?view.condition+' Marche '+Math.round(view.moveMultiplier*100)+' %.':'Provisions et services gratuits';}
- function survivalContext(){if(!current)return !host.isAirborne?.()&&host.parkToiletDoor?.inPrivateRoom(host.player)?host.parkToiletDoor.context(host.player):{type:'street',authorized:true,x:host.player.x,z:host.player.z};const building=findBuilding(current.buildingId);let authorized=!!building;if(current.type==='apartment'){const home=building.playerHomes?.[current.residentId];authorized=authorized&&building.apartmentIds.includes(current.residentId)&&(home?['owned','rented'].includes(host.playerHomeStatus?.(home.id)):!!host.getRelationship(current.residentId)?.apartmentInvited);}if(current.type==='venue')authorized=authorized&&building.venueIds.includes(current.venueId)&&(!RELATIONSHIP_VENUES.some(v=>v.id===current.venueId)||host.canVisitVenue(current.venueId));authorized=authorized&&!roomAccessIssue(building,current);const taps=room?.hotspots.filter(p=>p.networkTap===true)||[],tap=taps.find(tapWithinReach);return {...current,authorized,...((host.networkTap||host.cafeTap)&&taps.length?{connectedTap:!!tap,publicFountain:tap?.publicFountain===true}:{}),...(room?.privacyCabin?{privateWc:!!currentCabin()?.privateUse(host.player)}:room?.cafeWcSeat?{privateWc:host.cafeWcPrivate?.(room,host.player)===true}:{}),x:host.player.x,z:host.player.z,hasRest:!!room?.hotspots?.some(p=>p.kind==='rest'),hasKitchen:current.type==='apartment'&&!!room?.hotspots?.some(p=>p.kind==='meal'),...(current.type==='venue'&&typeof host.getServiceState==='function'?{serviceState:serviceState(current.venueId)}:{})};}
- function actSurvival(action,shop=false,selection=null,direct=false,{save=true,bin=null}={}){const foodBefore=survival.view.needs.food,context=survivalContext();if(bin&&binAvailable(bin))context.binId=bin.id;if(action.type==='refuge-meal')context.refugeDispenser=echoFixtureInReach('refuge-meal','place');const moved=selection&&action.type!=='consume'&&(context.buildingId!==selection.buildingId||context.type!==selection.type||context.venueId!==selection.venueId||context.residentId!==selection.residentId);const unprepared=host.cantinePreparedOnly&&context.venueId==='cantine'&&action.type==='buy'&&action.itemId!=='eau';const result=unprepared?{ok:false,message:'Choisis une portion réellement prête au comptoir de la Cantine.',minutesSpent:0}:moved?{ok:false,message:'Ce service se prend dans le lieu où vous l’avez ouvert.',minutesSpent:0}:
+ function survivalContext(action){if(!current)return !host.isAirborne?.()&&host.parkToiletDoor?.inPrivateRoom(host.player)?host.parkToiletDoor.context(host.player):{type:'street',authorized:true,x:host.player.x,z:host.player.z};const building=findBuilding(current.buildingId);let authorized=!!building;if(current.type==='apartment'){const home=building.playerHomes?.[current.residentId];authorized=authorized&&building.apartmentIds.includes(current.residentId)&&(home?['owned','rented'].includes(host.playerHomeStatus?.(home.id)):!!host.getRelationship(current.residentId)?.apartmentInvited);}if(current.type==='venue')authorized=authorized&&building.venueIds.includes(current.venueId)&&(!RELATIONSHIP_VENUES.some(v=>v.id===current.venueId)||host.canVisitVenue(current.venueId));authorized=authorized&&!roomAccessIssue(building,current);const taps=room?.hotspots.filter(p=>p.networkTap===true)||[],refugeSharedWater=current.venueId==='place'&&!!(host.networkTap||host.cafeTap)&&taps.length>0;
+  const tap=refugeSharedWater?taps.filter(p=>tapWithinReach(p)&&(action==='wash'?!p.publicFountain:action==='refill'?p.publicFountain:true))
+   .sort((a,b)=>Math.hypot(a.x-host.player.x,a.z-host.player.z)-Math.hypot(b.x-host.player.x,b.z-host.player.z))[0]:taps.find(tapWithinReach);
+  return {...current,authorized,...(refugeSharedWater?{refugeSharedWater:true}:{}),...((host.networkTap||host.cafeTap)&&taps.length?{connectedTap:!!tap,publicFountain:tap?.publicFountain===true}:{}),...(room?.privacyCabin?{privateWc:!!currentCabin()?.privateUse(host.player)}:room?.cafeWcSeat?{privateWc:host.cafeWcPrivate?.(room,host.player)===true}:{}),x:host.player.x,z:host.player.z,hasRest:!!room?.hotspots?.some(p=>p.kind==='rest'),hasKitchen:current.type==='apartment'&&!!room?.hotspots?.some(p=>p.kind==='meal'),...(current.type==='venue'&&typeof host.getServiceState==='function'?{serviceState:serviceState(current.venueId)}:{})};}
+ function actSurvival(action,shop=false,selection=null,direct=false,{save=true,bin=null}={}){const foodBefore=survival.view.needs.food,context=survivalContext(action.type);if(bin&&binAvailable(bin))context.binId=bin.id;if(action.type==='refuge-meal')context.refugeDispenser=echoFixtureInReach('refuge-meal','place');const moved=selection&&action.type!=='consume'&&(context.buildingId!==selection.buildingId||context.type!==selection.type||context.venueId!==selection.venueId||context.residentId!==selection.residentId);const unprepared=host.cantinePreparedOnly&&context.venueId==='cantine'&&action.type==='buy'&&action.itemId!=='eau';const result=unprepared?{ok:false,message:'Choisis une portion réellement prête au comptoir de la Cantine.',minutesSpent:0}:moved?{ok:false,message:'Ce service se prend dans le lieu où vous l’avez ouvert.',minutesSpent:0}:
   Object.hasOwn(context,'connectedTap')&&['refill','wash'].includes(action.type)?useNetworkTap(action,context):survival.act(action,context);if(result.ok){if(['buy','sell','deposit'].includes(action.type))host.onCityActionCue?.('cash');else if(['refill','toilet','wash'].includes(action.type))host.onCityActionCue?.(({refill:'object-water',toilet:'object-toilet',wash:'object-wash'})[action.type]);if(action.type==='consume')host.onFoodIntake?.(action.itemId);else if(['aid','refuge-meal'].includes(action.type)&&result.state.needs.food>foodBefore)host.onFoodIntake?.('aid');
   const counter=action.type==='consume'?(['eau','cafe_aurora'].includes(action.itemId)?null:'meal'):action.type==='refuge-meal'?'meal':action.type==='toilet'?'toilet':['sleep','rest'].includes(action.type)?'rest':null;if(counter)daily[counter]=Math.min(9999,daily[counter]+1);if(result.minutesSpent)host.advanceLifeMinutes?.(result.minutesSpent);survival.sync(performance.now()/1000,host.getLifeClock?.()||{});if(save)host.save();updateSurvivalHUD();}host.toast(result.message);if(action.type==='collect'||direct)return result;if(shop)openShop(result.message);else openNeeds(result.message);return result;}
  function echoFixtureInReach(id,venue){
@@ -440,6 +536,7 @@ export function createExploration(host,saved={}){
  function openObjectList(){
   if(!['venue','apartment'].includes(current?.type))return;const b=show('Objets & activités du lieu','EXPLORER LE LIEU');
   b.append(el('p','Ces objets sont réellement dans la pièce. Rejoignez-les à pied puis utilisez F.'));
+  if(current.venueId==='seuil')for(const p of room.hotspots.filter(v=>v.kind==='seuil-opening-clue'))b.append(button(p.label,()=>{if(!openSeuilClue(p)){panel.close();host.toast('Approche du chevet, puis utilise F.');}}));
   if(current.type==='venue'&&current.venueId==='cafe')b.append(el('p','Le Café des Aurores fait partie de ta ville. Ferme le comptoir pour explorer la salle, t’asseoir ou parler aux habitants.','muted'));
   appendRepeatables(b);
   const terminal=libraryTerminal();
@@ -448,6 +545,12 @@ export function createExploration(host,saved={}){
    else{panel.close();host.player.yaw=Math.atan2(terminal.x-host.player.x,-(terminal.z-host.player.z));host.toast('Approche de l’ordinateur puis utilise F.');}
   },'Images réellement déposées à la Mnémothèque.'));
   for(const obj of INTERACTIVE_OBJECTS.filter(o=>o.venueId===current.venueId)){const status=getObjectStatus(survival.snapshot(),obj.id,survivalContext());b.append(button((status.completed?'✓ ':'')+obj.label,()=>{if(Math.hypot(host.player.x-obj.x,host.player.z-obj.z)<=2.8)openObject(obj.id);else{panel.close();host.player.yaw=Math.atan2(obj.x-host.player.x,-(obj.z-host.player.z));host.toast('Approchez de l’objet, puis F pour interagir.');}},status.completed?'Activité terminée · résultat conservé':status.description));}
+ }
+ function openSeuilClue(p){
+  if(current?.venueId!=='seuil'||!room?.hotspots.includes(p)||Math.hypot(host.player.x-p.x,host.player.z-p.z)>2.8)return false;
+  const clue=host.readSeuilClue?.(p.id);if(!clue)return false;
+  const body=show(clue.title,'LABORATOIRE DU SEUIL · INDICE');
+  body.append(el('p',clue.text),el('p','Note ajoutée à ton carnet.','muted'));return true;
  }
  function localRepeatables(){const context=survivalContext();return REPEATABLE_ACTIVITIES.filter(a=>current?.type==='venue'?a.venueId===current.venueId:current?.type==='apartment'&&context.hasKitchen&&a.id==='cook_meal').map(a=>getRepeatableStatus(survival.snapshot(),a.id,context));}
  function repeatableStates(){return Object.fromEntries(REPEATABLE_ACTIVITIES.map(a=>{const st=getRepeatableStatus(survival.snapshot(),a.id,current?{...current,authorized:true,hasKitchen:current.type==='apartment'}:{});return [a.id,{stage:st.stage,phase:st.phase,completedCount:st.completedCount}];}));}
@@ -501,7 +604,7 @@ export function createExploration(host,saved={}){
  }
  function refreshObjectGeometry(){
   if(!current||!room)return;
-  const building=findBuilding(current.buildingId);room=createInteriorRoom(building,current,host.residents,{managementTerminal:host.hasManagementTerminal?.(current.venueId)===true,foodStations:host.cantinePreparedOnly===true,objectStates:objectStates(),repeatableStates:repeatableStates(),worldConsequences:worldEffects(),cityRenovationWindow:host.getCityWindow?.()===true,vestiairePaint:host.getVestiairePaint?.(),apartmentFormat:host.getApartmentFormat?.(current.residentId),barArtwork:current.venueId==='bar'?host.getBarArtwork?.():null,privateBalcony:current.type==='apartment'&&!!host.apartmentBalcony?.(current.residentId),cafeChairPose});
+  const building=findBuilding(current.buildingId);room=createInteriorRoom(building,current,host.residents,{managementTerminal:host.hasManagementTerminal?.(current.venueId)===true,foodStations:host.cantinePreparedOnly===true,cantineLocker:host.cantineLocker===true,objectStates:objectStates(),repeatableStates:repeatableStates(),worldConsequences:worldEffects(),cityRenovationWindow:host.getCityWindow?.()===true,vestiairePaint:host.getVestiairePaint?.(),apartmentFormat:host.getApartmentFormat?.(current.residentId),barArtwork:current.venueId==='bar'?host.getBarArtwork?.():null,privateBalcony:current.type==='apartment'&&!!host.apartmentBalcony?.(current.residentId),cafeChairPose});
   geometries.clear();residentLayoutKey='';motionFrame=-1;host.setGeometry(addModels(buildRoomGeometry(room, current),current),true);
  }
  let lampMeshRevision=0;
@@ -633,9 +736,23 @@ export function createExploration(host,saved={}){
   }
   b.append(section);
  }
- function openInventory(){
-  const ids=luggage.carriedIds(),id=ids.includes(starterLuggageId)?starterLuggageId:ids[0];
-  return id&&luggage.access(id)?openLuggage(id):openNeeds();
+ const isDrink=id=>id==='eau'||id==='cafe_aurora';
+ function openInventory(){return openNeeds();}
+ function appendPocketProvisions(parent,view,version){
+  const items=SURVIVAL_PRODUCTS.filter(product=>view.inventory[product.id]>0);
+  if(!items.length)return false;
+  const list=el('section',null,'inventory-carried');list.setAttribute('aria-label','Provisions dans tes poches');
+  list.append(el('h3','Provisions dans tes poches'));
+  for(const product of items){
+   const count=view.inventory[product.id],drink=isDrink(product.id),surplus=!drink&&view.needs.food>=100;
+   const item=el('div',null,'inventory-provision');
+   const label=(drink?'Boire':surplus?'Manger quand même':'Manger')+' · '+product.name+' ×'+count;
+   item.append(button(label,()=>{
+    if(panel.open&&version===interactionVersion)actSurvival({type:'consume',itemId:product.id,allowSurplus:surplus});
+   },Object.entries(product.effects).filter(([,value])=>value>0).map(([key,value])=>SURVIVAL_NEEDS[key]+' +'+value).join(' · ')));
+   appendHoldControl(item,product);list.append(item);
+  }
+  parent.append(list);return true;
  }
  function openNeeds(notice){
  if(host.getConversationNpcId?.())host.closeChat();
@@ -646,6 +763,16 @@ export function createExploration(host,saved={}){
  const balance=el('div',null,'inventory-balance');
  balance.append(el('span','Porte-monnaie','inventory-readout-label'),el('strong',String(view.credits)),el('small',' crédits fictifs'));
  b.append(balance);
+ if(arrivalTrace){
+  const docs=el('section',null,'inventory-carried');docs.setAttribute('aria-label','Documents');
+  docs.append(el('h3','Documents'),button('Relire · Relevé du laboratoire',()=>{
+   if(!panel.open||version!==interactionVersion)return;
+   const documentView=show('Relevé du laboratoire','DOCUMENT · PROLOGUE');
+   documentView.append(el('p',ARRIVAL_TRACE),button('Retour à l’inventaire',()=>openInventory()));
+  },'La feuille ramassée au sol.'));
+  b.append(docs);
+ }
+ const pocketProvisions=appendPocketProvisions(b,view,version);
  if(catalog.venueBuilding.consigne)b.append(button(current?.venueId==='consigne'?'Ouvrir la borne de consigne':'Rejoindre la Consigne circulaire',()=>current?.venueId==='consigne'?openDeposit():jumpToPlace('venue:consigne'),'Canettes : 1 crédit. Bouteilles : 2 crédits. Service automatique 24 h/24.'));
  const storedBags=luggage.list().filter(row=>!row.owner.startsWith('pnj:'));
  const carried=storedBags.filter(bag=>['hand','worn'].includes(bag.location.mode)).sort((a,b)=>(b.id===starterLuggageId)-(a.id===starterLuggageId));
@@ -675,7 +802,7 @@ export function createExploration(host,saved={}){
  if(host.openCityPhone)b.append(button('Téléphone d’Aurora',()=>{panel.close();host.openCityPhone();},'Contacts, croquis, appels et commandes du jeu.'));
  const garments=host.getTailorGarments?.()||[];
  if(garments.length){b.append(el('h3','Vêtements sur mesure'));
-  for(const item of garments)b.append(button(item.label,()=>host.openTailorGarment?.(item.id),'Acheté et remis dans la ville.'));}
+  for(const item of garments)b.append(button(item.label,()=>host.openTailorGarment?.(item.id),item.worn?'Porté en ce moment.':'Acheté et remis dans la ville.'));}
  const held=heldObject.current;
  if(held){
   b.append(el('h3','En main · '+itemName(held.id)),button('Ranger dans l’inventaire',()=>{if(heldObject.stow())host.save();openNeeds();},'L’objet reste dans ton sac.'));
@@ -685,13 +812,30 @@ export function createExploration(host,saved={}){
   }
  }
  b.append(button('Bagages · sacs, sacoches et valises',()=>openLuggage(),'Transport, poids et inventaires séparés.'));
- const looseItems=getInventoryItems(survival.snapshot());
- if(looseItems.length)b.append(el('h3','Objets hors contenant'),el('p','Les objets déjà sur toi sont séparés. Tu peux les ranger dans ton contenant si tu as de la place.','muted'));
- for(const item of getInventoryItems(survival.snapshot()).filter(i=>i.effects))appendHoldControl(b,item);
-let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.some(p=>p.id===id)));for(const product of SURVIVAL_PRODUCTS){const count=view.inventory[product.id];if(count){provisions=true;b.append(button((product.id==='eau'?'Boire · ':view.needs.food>=100?'Manger quand même · ':'Manger · ')+product.name+' ×'+count,()=>{if(panel.open&&version===interactionVersion)actSurvival({type:'consume',itemId:product.id,allowSurplus:product.id!=='eau'&&view.needs.food>=100});},Object.entries(product.effects).filter(([,value])=>value>0).map(([key,value])=>SURVIVAL_NEEDS[key]+' +'+value).join(' · ')));}}if(!provisions&&carried.length)b.append(el('p','Aucune provision sur toi. Le refuge de la Place des possibles peut t’aider gratuitement.'));
+ if(!pocketProvisions&&carried.length&&!carried.some(bag=>Object.keys(bag.items).some(id=>SURVIVAL_PRODUCTS.some(p=>p.id===id))))
+  b.append(el('p','Aucune provision sur toi. Le refuge de la Place des possibles peut t’aider gratuitement.'));
  appendRecoveryInventory(b,context,services);
  b.append(el('h3',current?'Services ici · '+describeRoom(current):'Trouver de quoi vivre'));if(context.type==='venue'&&context.authorized)addServiceDisplay(b,context.venueId);if(services.shop)b.append(button('Acheter des provisions',()=>openShop(),'Prix en crédits du jeu · ajout dans votre sac'));
- const actions=[['refill',context.connectedTap?(context.publicFountain?'Boire à l’abreuvoir':'Boire au lavabo'):'Boire & remplir la gourde',context.connectedTap?'Une portion bue · réseau d’eau du quartier':'Gratuit · eau rétablie et au moins deux portions dans le sac'],['toilet','Utiliser les sanitaires','Gratuit · confort rétabli, en privé'],['wash',context.connectedTap?'Se laver les mains':'Se rafraîchir','Gratuit · hygiène rétablie'],['rest','Se reposer 30 minutes','Gratuit · énergie +24, jusqu’à 65 · le temps passe'],['sleep',context.venueId==='place'?'Dormir au refuge · 6 heures':'Dormir · 6 heures',context.venueId==='place'?'Gratuit, sans invitation · énergie rétablie, petit déjeuner et sanitaires inclus':'Énergie rétablie · prévoyez de quoi manger et boire au réveil'],['aid','Demander l’accueil solidaire','Repas de secours sans frais, même de nuit · coupe le pire de la faim sans rassasier'],['work','Donner un coup de main · +6 crédits','Trier des pièces pendant 45 minutes · fatigue légère · un service toutes les 120 minutes vécues']];for(const [type,title,description]of actions)if(services[type]&&!(type==='wash'&&context.publicFountain))b.append(button(title,()=>type==='toilet'&&(room?.privacyCabin||room?.cafeWcSeat||context.type==='park-wc')?useCabin(context,context.type==='park-wc'):actSurvival({type},false,context),description));
+ if(context.refugeSharedWater)b.append(el('p',host.waterReserve?.()===0?'Fontaine à sec : le réseau n’a plus d’eau. Le repas de secours reste gratuit.':'Le repas de secours reste gratuit. La fontaine utilise la réserve d’eau du quartier.','survival-note'));
+ // The Refuge has two nearby fixtures: the nearest one does not decide
+ // which of the two services to show. The click still checks real reach.
+ const drink=context.refugeSharedWater?survivalContext('refill'):context;
+ const wash=context.refugeSharedWater?survivalContext('wash'):context;
+ const actions=[
+  ['refill',drink.connectedTap?(drink.publicFountain?'Boire à l’abreuvoir':'Boire au lavabo'):'Boire & remplir la gourde',drink.connectedTap?'Une portion bue · réseau d’eau du quartier':'Gratuit · eau rétablie et au moins deux portions dans le sac'],
+  ['toilet','Utiliser les sanitaires','Gratuit · confort rétabli, en privé'],
+  ['wash',wash.connectedTap?'Se laver les mains':'Se rafraîchir','Gratuit · hygiène rétablie'],
+  ['rest','Se reposer 30 minutes','Gratuit · énergie +24, jusqu’à 65 · le temps passe'],
+  ['sleep',context.venueId==='place'?'Dormir au refuge · 6 heures':'Dormir · 6 heures',context.venueId==='place'?(context.refugeSharedWater?'Gratuit, sans invitation · énergie rétablie, repas simple et sanitaires inclus. Eau à la fontaine.':'Gratuit, sans invitation · énergie rétablie, petit déjeuner et sanitaires inclus'):'Énergie rétablie · prévoyez de quoi manger et boire au réveil'],
+  ['aid','Demander l’accueil solidaire','Repas de secours sans frais, même de nuit · coupe le pire de la faim sans rassasier'],
+  ['work','Donner un coup de main · +6 crédits','Trier des pièces pendant 45 minutes · fatigue légère · un service toutes les 120 minutes vécues']
+ ];
+ for(const [type,title,description] of actions){
+  const selected=type==='refill'?drink:type==='wash'?wash:context;
+  const available=selected===context?services[type]:getSurvivalServices(selected)[type];
+  if(!available||type==='wash'&&(selected.publicFountain||context.refugeSharedWater&&!selected.connectedTap))continue;
+  b.append(button(title,()=>type==='toilet'&&(room?.privacyCabin||room?.cafeWcSeat||context.type==='park-wc')?useCabin(context,context.type==='park-wc'):actSurvival({type},false,selected),description));
+ }
  if(!Object.values(services).some(Boolean))b.append(el('p','Les services se prennent sur place. Vous pouvez manger et boire ce que vous transportez partout.'));
  if(current?.type==='venue'&&!['pawnshop','consigne'].includes(current.venueId)){b.append(button('Loisirs du lieu',openActivity,'Mini-jeux indépendants des achats et de votre sac'));if(locations().some(p=>p.venue===current.venueId))b.append(button('Examiner les pistes du lieu',openMissions));}
  if(localRepeatables().length)b.append(button('Activités rejouables ici',openObjectList,'Cuisine, travail, réparation ou culture selon le lieu · ressources du sac'));if(current?.type==='venue'){const objects=INTERACTIVE_OBJECTS.filter(o=>o.venueId===current.venueId);if(objects.length)b.append(el('h3','Objets à manipuler ici'));for(const obj of objects){const status=getObjectStatus(survival.snapshot(),obj.id,context);b.append(button((status.completed?'✓ ':'')+obj.label,()=>{const d=Math.hypot(host.player.x-obj.x,host.player.z-obj.z);if(d<=2.8)openObject(obj.id);else{panel.close();host.player.yaw=Math.atan2(obj.x-host.player.x,-(obj.z-host.player.z));host.toast('Approchez de '+obj.label.toLocaleLowerCase('fr')+' puis appuyez sur F.');}},status.completed?'Résultat conservé':Math.ceil(Math.hypot(host.player.x-obj.x,host.player.z-obj.z))+' m · interaction sur place'));}}
@@ -748,11 +892,11 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
      const count=row.items[key];if(!count)return;
      for(const cell of gallery.querySelectorAll?.('button[data-item]')||[])cell.setAttribute('aria-pressed',String(cell.dataset.item===key));
      controls.replaceChildren(el('h4',itemName(key)+' · '+count+' unité'+(count>1?'s':'')+' dans la valise'));
-     if(SURVIVAL_PRODUCTS.some(product=>product.id===key))controls.append(button((key==='eau'?'Boire':'Manger')+' · '+itemName(key)+' ×'+count,()=>{
+     if(SURVIVAL_PRODUCTS.some(product=>product.id===key))controls.append(button((isDrink(key)?'Boire':'Manger')+' · '+itemName(key)+' ×'+count,()=>{
       if(!panel.open||version!==interactionVersion)return;
       const moved=luggage.transfer(key,id,'pocket');
       if(!moved.ok){openLuggage(id,moved.reason,key);return;}
-      const consumed=actSurvival({type:'consume',itemId:key,allowSurplus:key!=='eau'&&survival.view.needs.food>=100},false,null,true,{save:false});
+      const consumed=actSurvival({type:'consume',itemId:key,allowSurplus:!isDrink(key)&&survival.view.needs.food>=100},false,null,true,{save:false});
       if(!consumed.ok)luggage.transfer(key,'pocket',id);
       else host.save();
       updateSurvivalHUD();openLuggage(id,consumed.message,key);
@@ -857,6 +1001,9 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   }
   return result;
  }
+ function claimArrivalCredits(){
+  survival.claimArrivalCredits();updateSurvivalHUD();return survival.view.credits;
+ }
  function equipArrivalBag(){
   if(current){
    if(current.venueId!=='seuil'||!seuilOpeningUsed)return false;
@@ -874,8 +1021,9 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    const result=collectStreet(point,null,true);
    return result.ok&&luggage.carriedIds().includes(starterLuggageId);
   }
-  // A new investigation after a chosen reset must not award the original
-  // provisions or credits again, or reclaim a bag already given away.
+  // The restart has its own 40-credit allowance; never duplicate the old
+  // valise or its physical supplies, even if someone else owns them now.
+  claimArrivalCredits();
   const id=arrivalBackpackId;
   const result=luggage.acquire('backpack',{id,kind:'gift'});
   if(!result.ok)return false;
@@ -936,18 +1084,20 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    addServiceDisplay(fascia,context.venueId);b.append(fascia);
    if(notice){
     receipt=el('div',null,'aurora-ticket');receipt.tabIndex=-1;
-    receipt.append(el('small','RETOUR DU COMPTOIR'),el('p',notice));b.append(receipt);
+    receipt.append(el('small','RETOUR DU COMPTOIR'),el('p',notice),button('Voir dans mon inventaire',openInventory));b.append(receipt);
    }
   }else{
    addServiceDisplay(b,context.venueId);
    b.append(el('p',`Votre porte-monnaie : ${view.credits} crédits fictifs. Chaque achat ajoute une portion dans le sac ; choisissez ensuite de la manger ou de la boire. Aucun paiement réel.`));
-   if(notice)b.append(el('p',notice,'survival-note'));
+   if(notice)b.append(el('p',notice,'survival-note'),button('Voir dans mon inventaire',()=>{
+    if(panel.open&&version===interactionVersion)openInventory();
+   }));
   }
   if(cantine&&host.gardenMenu){
    const section=el('section',null,'aurora-menu-group');
    const status=el('p',null,'survival-note');status.setAttribute('aria-live','polite');
    const offer=el('div');
-   section.append(el('h3','Du Jardin à la Cantine'),status,offer);
+   section.append(el('h3',host.cantineTerminalOpen?'Terminal d’achat · Écho':'Arrivages et bols du jour'),status,offer);
    b.append(section);
    let displayed='';
    refreshGardenMenu=()=>{
@@ -955,32 +1105,49 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
     const menu=host.gardenMenu(), now=survivalContext();
     if(!menu)return;
     const available=now.buildingId===context.buildingId&&now.venueId==='cantine'&&!getSurvivalServiceIssue(now,'buy');
-    const clerk=available?now.serviceState?.staffPresentIds.find(id=>!now.serviceState.staffBusyIds.includes(id)):null;
+    const terminal=typeof host.cantineTerminalOpen==='function',terminalOpen=terminal&&now.buildingId===context.buildingId&&now.venueId==='cantine'&&host.cantineTerminalOpen()===true;
+    const clerk=terminal?terminalOpen?'echo':null:available?now.serviceState?.staffPresentIds.find(id=>!now.serviceState.staffBusyIds.includes(id)):null;
     const till=room?.hotspots?.find(x=>x.id==='food-register');
     const near=!!till&&Math.hypot(till.x-host.player.x,till.z-host.player.z)<=3.05;
-    const product=SURVIVAL_PRODUCTS.find(x=>x.id===(menu.mealId||(['region','epicerie'].includes(menu.source)?'repas_marche':'repas_jardin')));
-    if(!product)return;
-    const wallet=survival.view,missing=Math.max(0,product.price-wallet.credits);
-    const blocker=missing?'Il te manque '+missing+' cr.':!near?'Approche du comptoir.':!clerk?'Le comptoir attend une personne disponible.':
-     wallet.inventory[product.id]>=(product.maxStack||20)?'Ton sac ne peut pas prendre un bol de plus.':null;
+    const wallet=survival.view;
+    const options=(Array.isArray(menu.portions)?menu.portions:menu.id?[menu]:[]).flatMap(lot=>{
+     const product=SURVIVAL_PRODUCTS.find(x=>x.id===(lot.mealId||(['region','epicerie'].includes(lot.source)?'repas_marche':'repas_jardin')));
+     if(!product)return [];
+     const missing=Math.max(0,product.price-wallet.credits);
+     const blocker=missing?'Il te manque '+missing+' cr.':!near?'Approche du comptoir.':!clerk?(terminal?'Le terminal ne distribue pas de repas pour le moment.':'Le comptoir attend une personne disponible.'):
+      wallet.inventory[product.id]>=(product.maxStack||20)?'Ton sac ne peut pas prendre un bol de plus.':null;
+     return [{lot,product,missing,blocker}];
+    });
     const fruit=wallet.inventory.fruit_toit||0,berries=wallet.inventory.baie_azur||0,receiver=fruit||berries?host.roofFruitReceiver?.():null;
-    const lane=menu.transport?.some(job=>job.status==="carrying")?cantineRemise():null;
-    const key=JSON.stringify([menu,clerk,blocker,missing,fruit,berries,receiver,lane]);if(key===displayed)return;displayed=key;
+    const lane=menu.transport?.some(job=>job.status==='carrying'&&job.nearCounter!==false)?cantineRemise():null;
+    const key=JSON.stringify([menu,clerk,options.map(x=>x.blocker),fruit,berries,receiver,lane]);if(key===displayed)return;displayed=key;
     const delayText={water:'L’eau potable manque. La préparation reprendra quand la réserve sera alimentée.',staple:'Un ingrédient de base manque. L’équipe vérifie les réserves.',
      intake:'Le lot est arrivé, mais personne ne peut le réceptionner pour le moment.',
      cook:'Les ingrédients sont reçus. La cuisine attend une personne disponible.',
      courier:'Un lot est disponible, mais personne ne peut aller le chercher.',
      produce:'Aucun lot n’est prêt à ramasser au Jardin ou à l’épicerie.'};
     const immediateDelay=['staple','water','intake','cook'].includes(menu.shortage)?delayText[menu.shortage]:null;
-    status.textContent=menu.ready?menu.ready+' '+(menu.ready===1?'bol prêt':'bols prêts')+' · '+(menu.source==='baie'?'Baies azur du toit du 101':menu.source==='toit'?'Récolte du toit du 101':menu.source==='region'?'Val-des-Serres, via l’épicerie':menu.source==='epicerie'?'Acheté à l’épicerie':'Récolte de '+(host.residents.find(n=>n.id===menu.grower)?.name||'l’équipe du Jardin'))+'.':immediateDelay|| (menu.preparing?'Ingrédient reçu. Aucun bol ne sort avant la préparation.':menu.pending?'Ingrédient en livraison. Aucun bol n’est prêt.':host.cantinePreparedOnly&&delayText[menu.shortage]?delayText[menu.shortage]:host.cantinePreparedOnly?'Aucun repas prêt. La Cantine attend des ingrédients ou une livraison.':'Aucun bol du Jardin pour le moment. Le menu habituel reste disponible.');
+    const provenance=lot=>lot.source==='baie'?'Baies azur du toit du 101':lot.source==='toit'?'Récolte du toit du 101':
+     lot.source==='region'?'Val-des-Serres, via l’épicerie':lot.source==='epicerie'?'Acheté à l’épicerie':
+     'Récolte de '+(host.residents.find(n=>n.id===lot.grower)?.name||'l’équipe du Jardin');
+
+    status.textContent=menu.ready?menu.ready===1?'1 bol prêt · '+provenance(menu)+'.':menu.ready+' bols prêts. Choisis ta portion.':(menu.awaitingDeposit?'Cuisson terminée. Le bol sera offert dès que l’équipe le dépose au terminal.':null)||immediateDelay|| (menu.preparing?'Ingrédient reçu. Aucun bol ne sort avant la préparation.':menu.pending?'Ingrédient en livraison. Aucun bol n’est prêt.':host.cantinePreparedOnly&&delayText[menu.shortage]?delayText[menu.shortage]:host.cantinePreparedOnly?'Aucun repas prêt. La Cantine attend des ingrédients ou une livraison.':'Aucun bol du Jardin pour le moment. Le menu habituel reste disponible.');
     offer.replaceChildren();
+    if(Number.isInteger(menu.pantry?.staple)&&Number.isInteger(menu.pantry?.potable)){
+     const {staple,potable}=menu.pantry;
+     const portions=n=>n+' '+(n===1?'portion':'portions');
+     offer.append(el('p','Réserve de céréales de la Cantine : '+portions(staple)+' · Eau potable du réseau : '+portions(potable)+'.','survival-note'));
+    }
+    if(menu.ready>0&&menu.preparing&&['water','staple','cook'].includes(menu.shortage)){
+     offer.append(el('p','Prochain bol · '+delayText[menu.shortage],'survival-note'));
+    }
     if(menu.transport?.length){
-     const names={gare:'Gare',jardin:'Jardin',epicerie:'Épicerie',region:'Épicerie · arrivage régional'};
+     const names={gare:'Centre d’approvisionnement',jardin:'Jardin',epicerie:'Épicerie',region:'Épicerie · arrivage régional'};
      for(const job of menu.transport){
       const name=host.residents.find(n=>n.id===job.carrier)?.name;
-      const label=job.status==='supplier'?'En route vers le dépôt.':job.status==='waiting'?(job.source==='gare'?'Lot réservé · attend un créneau de retrait.':'Retard : aucun livreur disponible.'):
-       job.status==='carrying'?(name||'Le livreur')+' transporte le lot.':(name||'Le livreur')+' va chercher le lot.';
-      offer.append(el('p',(names[job.source]||'Approvisionnement')+' · '+label+' · '+job.id,'survival-note'));
+      const label=job.detail||(job.status==='supplier'?'En route vers le dépôt.':job.status==='waiting'?(job.source==='gare'?'Lot réservé · attend un créneau de retrait.':'Retard : aucun livreur disponible.'):
+       job.status==='carrying'?(name||'Le livreur')+' transporte le lot.':(name||'Le livreur')+' va chercher le lot.');
+      offer.append(el('p',(names[job.source]||'Approvisionnement')+' · '+label.replace(/\.$/,'')+' · '+job.id,'survival-note'));
      }
     }
     if(lane==='blocked')offer.append(el('p','Les deux postes de remise sont encombrés. Le lot reste avec son livreur.','survival-note'));
@@ -988,11 +1155,34 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
     if(menu.cooking){
      const name=host.residents.find(n=>n.id===menu.cooking.actor)?.name||'la cuisine';
      const left=menu.cooking.remaining;
-     const line=menu.cooking.atPlate?(left>0?name+' prépare le bol à la plaque · '+left+' min de cuisson dans le jeu.':'Cuisson terminée · la cuisine doit confirmer les ingrédients.')
+     const line=menu.cooking.atPlate?(left>0?name+' prépare le bol à la plaque · '+left+' min de cuisson dans le jeu, puis dépôt au terminal.':'Cuisson terminée · la cuisine doit confirmer les ingrédients.')
       :'En attente à la cuisine · '+name+' n’est pas au poste de cuisson.';
      offer.append(el('p',line,'survival-note'));
     }
-    if(menu.ingredientRequest)offer.append(el('p','Tao cherche un fruit du toit pour essayer une recette. Il faut le récolter et le remettre au comptoir.','survival-note'));
+    const progress=menu.ingredientProgress;
+    if(progress){
+     const requester=host.residents.find(n=>n.id===progress.requester)?.name||'La cuisine';
+     const steps=['Source','Remise','Cuisine',progress.stage==='served'?'Servi':'Comptoir'];
+     const stages={
+      source:['Source à confirmer','La cuisine vérifie d’où viendra cet ingrédient.',0],
+      handoff:['En attente d’une récolte','Cultive un fruit au toit du 101, puis remets-le au comptoir.',1],
+      history:['Remise confirmée','La récolte a été reçue, mais le détail du bol n’est plus affiché.',1],
+      kitchen:['Reçu, pas encore prêt','Le fruit a été remis. La cuisine doit encore préparer le bol.',2],
+      ready:['Bol prêt au comptoir','Le fruit a été cuisiné. Cette portion n’a pas encore été servie.',3],
+      served:['Bol servi','Ce fruit a été cuisiné, puis servi au comptoir.',3]
+     };
+     const [label,detail,index]=stages[progress.stage]||stages.source;
+     const card=el('section',null,'cantine-ingredient-card');card.setAttribute('aria-label','Suivi de la demande d’ingrédient');
+     const top=el('div',null,'cantine-ingredient-heading');
+     top.append(el('strong',progress.kind==='roof'?'Fruit du toit du 101':'Nouvel ingrédient'),el('small','Demande · '+requester));
+     const track=el('ol',null,'cantine-ingredient-track');
+     for(const [i,step] of steps.entries()){
+      const chip=el('li',step,i===index?'is-current':i<index?'is-complete':'');
+      if(i===index)chip.setAttribute('aria-current','step');
+      track.append(chip);
+     }
+     card.append(top,track,el('b',label),el('p',detail));offer.append(card);
+    }
     if(fruit){
      const handoff=button('Donner 1 fruit du toit à la Cantine',()=>{
       if(!panel.open||version!==interactionVersion||handoff.disabled)return;
@@ -1009,17 +1199,16 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
      },receiver?berries+' dans ton sac · Aucun crédit échangé.':'Approche du poste « Remettre une récolte » quand une personne est là.');
      handoff.disabled=!receiver;offer.append(handoff);
     }
-    const expected=menu.id;
-    const recipeName=menu.recipe?.name||product.name;
-    if(menu.recipe)offer.append(el('p','Essai proposé par '+(host.residents.find(n=>n.id===menu.recipe.by)?.name||'la cuisine')+' : '+recipeName+'.','survival-note'));
-    if((!expected||missing)&&host.cantinePreparedOnly)offer.append(button('Trouver le Refuge · repas de secours gratuit',()=>routeToService('place'),'Place des possibles · ouvert jour et nuit, sans achat ni invitation.'));
-    if(expected){
+    if((!options.length||options.every(x=>x.missing))&&host.cantinePreparedOnly)offer.append(button('Trouver le Refuge · repas de secours gratuit',()=>routeToService('place'),'Place des possibles · ouvert jour et nuit, sans achat ni invitation.'));
+    for(const {lot,product,blocker} of options){
+     const expected=lot.id,recipeName=lot.recipe?.name||product.name;
+     if(lot.recipe)offer.append(el('p','Essai proposé par '+(host.residents.find(n=>n.id===lot.recipe.by)?.name||'la cuisine')+' : '+recipeName+'.','survival-note'));
      const choice=button('Acheter · '+recipeName+' · '+product.price+' cr.',()=>{
       if(!panel.open||version!==interactionVersion||choice.disabled)return;
       const result=host.purchaseGardenMeal?.(expected,clerk);
       const notice=result?recipeName+' dans ton sac · lot '+result.id+' · '+product.price+' cr.':'Ce bol n’a pas été débité. Vérifie la disponibilité au comptoir.';
       host.toast(notice);openShop(notice);updateSurvivalHUD();
-     },blocker||'Lot '+expected+' · Bol à manger depuis ton sac.');
+     },blocker||provenance(lot)+' · Lot '+expected+' · Bol à manger depuis ton sac.');
      choice.disabled=!!blocker;offer.append(choice);
     }
    };
@@ -1038,10 +1227,10 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   function purchaseOption(product){
    const effects=Object.entries(product.effects).filter(([,n])=>n>0).map(([key,n])=>SURVIVAL_NEEDS[key]+' +'+n).join(' · ');
    const count=view.inventory[product.id];
-   const description=effects+(!cafe||count?' · Dans le sac : '+count:'');
+   const description=effects+(!cafe||count?' · Dans tes poches : '+count:'');
    const label='Acheter · '+product.name+' · '+product.price+' cr.';
    const buy=button(label,()=>{
-    if(cafe&&(!panel.open||version!==interactionVersion||buy.disabled))return;
+    if(!panel.open||version!==interactionVersion||buy.disabled)return;
     const till=room?.hotspots?.find(h=>h.id==='bar-counter'||h.id==='food-register');
     if(host.streetFrontages&&(!till||Math.hypot(till.x-host.player.x,till.z-host.player.z)>3.05)){host.toast('Approche du comptoir et paie sur place.');panel.close();return;}
     if(cafe&&product.id==='cafe_aurora'){
@@ -1063,17 +1252,39 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   }
   const products=getShopProducts(context.venueId).filter(x=>!cantine||!host.cantinePreparedOnly||x.id==='eau');
   if(cafe){
-   const dishes=host.cafeDishView?.();
-   if(dishes&&(dishes.dirty||dishes.carried||dishes.washed)){
-    const count=(n,one,many)=>n+' '+(n===1?one:many),items=[];
-    if(dishes.dirty)items.push(count(dishes.dirty,'tasse à laver','tasses à laver'));
-    if(dishes.washed)items.push(count(dishes.washed,'tasse lavée','tasses lavées'));
-    if(dishes.counterTurn&&dishes.dirty)items.push('Priorité au comptoir, vaisselle en attente');
-    if(items.length)b.append(el('p','Vaisselle d’Oscar · '+items.join(' · '),'muted'));
-    if(dishes.carried)b.append(button('Rapporter une tasse vide',()=>{
-     if(!panel.open||version!==interactionVersion)return;
-     const message=host.returnCafeCup();host.toast(message);openShop(message);
-    },count(dishes.carried,'tasse vide avec toi','tasses vides avec toi')));
+   if(typeof host.cafeDishView==='function'){
+    const dishStatus=el('p','','muted');
+    dishStatus.id='cafeDishState';dishStatus.hidden=true;dishStatus.setAttribute('role','status');dishStatus.setAttribute('aria-live','polite');
+    const returnNote=el('small');
+    const atCounter=()=>{
+     const till=room?.hotspots?.find(h=>h.id==='food-register');
+     return current?.venueId==='cafe'&&current.buildingId===context.buildingId&&!!till&&
+      Math.hypot(host.player.x-till.x,host.player.z-till.z)<=3.05&&host.getLifeClock?.()?.paused!==true&&!document.hidden;
+    };
+    const returnCup=button('Rapporter une tasse vide',()=>{
+     if(!panel.open||version!==interactionVersion||returnCup.hidden||returnCup.disabled||!atCounter()||!host.cafeDishView()?.carried)return;
+     const message=host.returnCafeCup?.();
+     if(message){host.toast(message);openShop(message);}
+    });
+    returnCup.append(returnNote);returnCup.hidden=true;returnCup.disabled=true;
+    b.append(dishStatus,returnCup);
+    const count=(n,one,many)=>n+' '+(n===1?one:many);
+    refreshCafeDishes=()=>{
+     if(!panel.open||version!==interactionVersion||current?.venueId!=='cafe'||current.buildingId!==context.buildingId)return;
+     const dishes=host.cafeDishView(),items=[];
+     if(dishes?.dirty)items.push(count(dishes.dirty,'tasse à laver','tasses à laver'));
+     if(dishes?.washed)items.push(count(dishes.washed,'tasse lavée','tasses lavées'));
+     const wait=dishes?.wait??(dishes?.working?'Oscar lave une tasse à l’évier':dishes?.counterTurn?'Priorité au comptoir, vaisselle en attente':'');
+     if(dishes?.dirty&&wait)items.push(wait);
+     const status=items.length?'Vaisselle d’Oscar · '+items.join(' · '):'';
+     if(dishStatus.textContent!==status)dishStatus.textContent=status;
+     if(dishStatus.hidden!==!status)dishStatus.hidden=!status;
+     const carried=dishes?.carried||0,canReturn=!!carried&&atCounter()&&typeof host.returnCafeCup==='function';
+     if(returnCup.hidden!==!carried)returnCup.hidden=!carried;
+     if(returnCup.disabled===canReturn)returnCup.disabled=!canReturn;
+     const hint=carried?count(carried,'tasse vide avec toi','tasses vides avec toi')+(canReturn?'':' · Approche du comptoir et reprends le jeu au besoin.'):'';
+     if(returnNote.textContent!==hint)returnNote.textContent=hint;
+    };
    }
    if(host.readCafeMachine){
     const status=el('p','','muted');status.id='cafeMachineAvailability';status.setAttribute('role','status');b.append(status);
@@ -1091,11 +1302,13 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
     group.append(list);b.append(group);
    }
    const foot=el('footer',null,'aurora-counter-foot');
-   foot.append(el('p','Achat en crédits du jeu. Ta portion va dans ton sac.'),button('Voir mon sac',openInventory));
+   foot.append(el('p','Une fois servi, ton achat est dans Inventaire (I) → Provisions dans tes poches.'),button('Ouvrir mon inventaire',openInventory));
    const other=el('details');other.append(el('summary','Activités du lieu'),button('Défi du panier',openActivity,'Mini-jeu gratuit et séparé de la commande.'));
    foot.append(other);b.append(foot);refreshServiceDisplays(context);receipt?.focus?.({preventScroll:true});
   }else{
-   b.append(...products.map(purchaseOption),button('Ouvrir le sac & les services',()=>openNeeds()),button('Défi du panier',openActivity,'Mini-jeu gratuit et séparé : ne donne pas les produits du magasin'));
+   b.append(...products.map(purchaseOption));
+   if(!notice)b.append(button('Ouvrir mon inventaire',openInventory));
+   b.append(button('Défi du panier',openActivity,'Mini-jeu gratuit et séparé : ne donne pas les produits du magasin'));
   }
  }
  function openDeposit(notice){
@@ -1239,16 +1452,94 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
  }
  function knockAtResidence(id){const buildingId=catalog.homeBuilding[id];return !!buildingId&&goToResidentDoor(buildingId,id);}
  function openEntrance(buildingId,preferredVenue){const building=findBuilding(buildingId);if(!building)return;const b=show(building.label+' · RDC + '+building.floorCount+' étages','ENTRÉE · CHOISIR UN LIEU');if(building.address)b.append(el('p',building.address.label,'muted'));b.append(el('p','Cette porte donne accès aux lieux ci-dessous. Choisissez votre destination : la cabine vous conduit au bon étage puis vous entrez dans la pièce. Vous pouvez aussi explorer le hall et les paliers librement.'));const venues=[...building.venueIds].sort((a,c)=>(c===preferredVenue?1:0)-(a===preferredVenue?1:0));for(const venueId of venues){const selection={type:'venue',venueId},floor=floorFor(building,selection),issue=roomAccessIssue(building,selection);b.append(button((issue?'🔒 ':'Aller à · ')+(building.venueNames[venueId]||places[venueId]?.name||venueId),()=>visitBuildingRoom(building.id,selection),'Niveau '+floor+' · '+(issue?issue:floor===0?'Entrée directe depuis la rue':'Ascenseur puis entrée dans ce lieu')));addServiceDisplay(b,venueId);}const doors=building.apartmentIds.filter(id=>!building.playerHomes?.[id]);for(const residentId of doors)b.append(button('Cogner ou sonner · '+(host.residents.find(n=>n.id===residentId)?.name||residentId),()=>goToResidentDoor(building.id,residentId),'Appartement · niveau '+floorFor(building,{type:'apartment',residentId})));b.append(button('Entrer dans le hall',()=>enter(building.id,{type:'lobby'}),'Rez-de-chaussée · ascenseur et tous les paliers'));if(!venues.length)b.append(el('p','Ce bâtiment contient des logements. Les appartements demandent une invitation ; les espaces communs restent accessibles.'));}
+ function liftTravelRatio(trip){
+  const now=performance.now(),suspended=document.hidden||host.getLifeClock?.()?.paused===true;
+  if(!suspended&&!trip.suspended)trip.elapsed+=Math.max(0,now-trip.sampleAt);
+  trip.sampleAt=now;trip.suspended=suspended;
+  return Math.min(1,trip.elapsed/trip.duration);
+ }
+ document.addEventListener?.('visibilitychange',()=>{
+  if(liftTrip&&document.hidden){liftTrip.suspended=true;liftTrip.sampleAt=performance.now();}
+ });
  function stopLift(){liftTrip=null;liftStatus.hidden=true;document.body.classList.remove('lift-moving');}
  function returnToFloor(){if(!current)return;const floor=current.floor||0;enter(current.buildingId,{type:floor?'landing':'lobby',floor});}
  function enterLift(){if(!current||liftTrip)return;enter(current.buildingId,{type:'elevator',floor:current.floor||0});}
- function travelFloor(floor,destination=null){if(!current||liftTrip)return;const building=findBuilding(current.buildingId),from=current.floor||0;if(!Number.isInteger(floor)||floor<0||floor>building.floorCount)return;enter(building.id,{type:'elevator',floor:from});liftTrip={buildingId:building.id,from,floor,destination,start:performance.now(),duration:Math.min(2600,850+Math.abs(floor-from)*120)};liftStatus.hidden=false;liftStatus.textContent='Ascenseur · départ du '+(from?'niveau '+from:'rez-de-chaussée')+(destination?' → '+describeRoom(destination):'');document.body.classList.add('lift-moving');host.clearInput();}
+ function travelFloor(floor,destination=null){if(!current||liftTrip)return;const building=findBuilding(current.buildingId),from=current.floor||0;if(!Number.isInteger(floor)||floor<0||floor>building.floorCount)return;enter(building.id,{type:'elevator',floor:from});liftTrip={buildingId:building.id,from,floor,destination,sampleAt:performance.now(),elapsed:0,suspended:document.hidden||host.getLifeClock?.()?.paused===true,duration:Math.min(2600,850+Math.abs(floor-from)*120)};liftStatus.hidden=false;liftStatus.textContent='Ascenseur · départ du '+(from?'niveau '+from:'rez-de-chaussée')+(destination?' → '+describeRoom(destination):'');document.body.classList.add('lift-moving');host.clearInput();}
  function streetApproach(door,frontage=false){
   const point=distance=>({x:door.x-Math.sin(door.yaw)*distance,z:door.z+Math.cos(door.yaw)*distance});
   return (frontage?[3.15,2.5,1.8,1.2]:[1.8,1.2,.7]).map(point).find(p=>host.isStreetPositionSafe?.(p.x,p.z,.26)!==false)||point(1.8);
  }
- function routeTo(id,fast=false,venueId){if(host.isAirborne?.()){host.toast('Attendez la dépose avant de changer de lieu.');return false;}trackVenue=null;const b=findBuilding(id);if(!b)return false;const door=streetDoorFor(b,venueId);if(host.rearResidence?.(b.id)&&!host.atResidenceGround?.(b.id))return host.callResidenceTaxi?.(b.id)===true;if(host.groundAccess&&!host.groundAccess(door.x,door.z,0)){host.toast('Ce secteur n’est pas accessible à pied.');return false;}host.onAirRoofExit?.();if(current)exit();if(!host.rearResidence?.(b.id))host.clearResidenceGround?.();trackBuilding=id;panel.close();document.querySelector('#map')?.close();const dx=door.x-host.player.x,dz=door.z-host.player.z;if(fast){seating.reset();wcEye=null;Object.assign(host.player,streetApproach(door,!!b.storefronts?.some(f=>f.venueId===venueId)));host.player.yaw=door.yaw;host.player.pitch=0;trackBuilding=null;}else host.player.yaw=Math.atan2(dx,-dz);host.toast(fast?'Vous arrivez devant '+b.label+'. Appuyez sur F pour entrer.':'Direction '+b.label+' affichée. Vous pouvez aussi utiliser le trajet rapide.');}
- function routeToVenue(venueId){const b=catalog.buildings.find(b=>b.venueIds.includes(venueId));if(!b)return false;const issue=roomAccessIssue(b,{type:'venue',venueId});if(issue){host.toast(issue);return false;}routeTo(b.id,false,venueId);trackVenue={id:venueId,name:b.venueNames[venueId]||places[venueId]?.name,floor:floorFor(b,{type:'venue',venueId})};host.toast('À pied vers '+trackVenue.name+' · '+(b.address?.label||b.label)+(trackVenue.floor?' · niveau '+trackVenue.floor:' · entrée sur rue')+'.');return true;}
+ // A closed storefront can acquire furniture or a barrier after the last
+ // save. Resume only on verified sidewalk, never at the ungated fallback.
+ function safeResumeApproach(door){
+  const sin=Math.sin(door.yaw),cos=Math.cos(door.yaw);
+  for(const side of [0,.9,-.9,1.55,-1.55])for(const distance of [3.15,2.5,1.8,1.2]){
+   const x=door.x-sin*distance+cos*side,z=door.z+cos*distance+sin*side;
+   if(host.groundAccess?.(x,z,.32)!==false&&host.isStreetPositionSafe?.(x,z,.32)!==false)return {x,z};
+  }
+  return null;
+ }
+ const guideWalkable=(x,z)=>host.groundAccess?.(x,z,.31)!==false&&host.isStreetPositionSafe?.(x,z,.31)!==false;
+ let walkingTurn=0,walkingWaypoint=null,walkingFixtures=null,walkingRefreshAt=-Infinity,walkingUnavailable=false,walkingProbe=null,passiveGuideKey=null;
+ function refreshMissionStreetGuide(enabled,time,view,leadVenue){
+  const passive=enabled&&!current&&!trackBuilding&&!!leadVenue&&!host.isAirborne?.();
+  const active=passive?findBuilding(catalog.venueBuilding[leadVenue]):null;
+  const destination=active?{id:leadVenue,name:active.venueNames[leadVenue]||places[leadVenue]?.name,
+   floor:floorFor(active,{type:'venue',venueId:leadVenue})}:trackVenue;
+  const shown=enabled&&!current&&!host.isAirborne?.()&&(!!active||trackVenue?.guide===true&&!!trackBuilding);
+  if(streetGuide.hidden===shown)streetGuide.hidden=!shown;
+  if(!shown)return;
+  const b=active||findBuilding(trackBuilding),door=streetDoorFor(b,destination.id),pos=host.player;
+  const distance=Math.hypot(door.x-pos.x,door.z-pos.z);
+  const near=selectStreetEntrance(exteriorEntries,pos,{frontages:host.streetFrontages===true});
+  // A hall and its storefronts share an address, not an entrance.
+  const storefront=b.storefronts?.find(s=>s.venueId===destination.id);
+  const sameFacade=near?.b.id===b.id;
+  const rightDoor=sameFacade&&(storefront?near.shop?.venueId===storefront.venueId:!near.shop);
+  const fixtures=host.streetExactObstacles?.()??null;
+  const newPassive=!!active&&passiveGuideKey!==leadVenue;
+  if(newPassive){
+   walkingWaypoint=null;walkingRefreshAt=-Infinity;walkingUnavailable=false;walkingProbe=null;
+  }
+  passiveGuideKey=active?leadVenue:null;
+  const changed=newPassive||fixtures!==walkingFixtures;
+  const reached=walkingWaypoint&&Math.hypot(walkingWaypoint.x-pos.x,walkingWaypoint.z-pos.z)<1.65;
+  // A cleared or newly blocked sidewalk should update the guide without J.
+  // Throttle visibility searches; they never steer or move the player.
+  const movedAfterBlock=walkingUnavailable&&walkingProbe&&Math.hypot(walkingProbe.x-pos.x,walkingProbe.z-pos.z)>=1.5;
+  if(!rightDoor&&(changed||reached||movedAfterBlock)&&time-walkingRefreshAt>=.5){
+   walkingRefreshAt=time;walkingFixtures=fixtures;walkingProbe={x:pos.x,z:pos.z};
+   const next=street.previewWalk(pos,streetApproach(door,true),guideWalkable);
+   walkingWaypoint=next?.length>1?(changed?next[0]:next.find(p=>Math.hypot(p.x-pos.x,p.z-pos.z)>=1.65))||null:null;
+   walkingUnavailable=!next;
+  }
+  const target=sameFacade&&!rightDoor?door:(walkingWaypoint||door);
+  const delta=Math.atan2(target.x-pos.x,pos.z-target.z)-pos.yaw;
+  const bearing=Math.atan2(Math.sin(delta),Math.cos(delta));
+  const direction=Math.abs(bearing)>2.48?'Derrière toi':bearing>.37?'Vers la droite':bearing<-.37?'Vers la gauche':'Devant toi';
+  const level=destination.floor?'Niveau '+destination.floor:'Rez-de-chaussée';
+  const detail=(b.address?.label||b.label)+' · '+level;
+  const step=rightDoor?(destination.floor?'F · Ouvrir l’entrée, puis choisir le lieu':'F · Ouvrir l’entrée'):
+   walkingUnavailable?'Pas de trajet à pied confirmé pour le moment':direction+' · '+Math.max(1,Math.round(distance))+' m jusqu’à l’entrée';
+  for(const [index,value] of [destination.name,detail,step].entries()){
+   const node=streetGuide.children[index];if(node&&node.textContent!==value)node.textContent=value;
+  }
+  const task=active?(view.destination?.pointId==='arrival_map'?'Lis le plan près de l’entrée.':'Lis les messages d’accueil.'):'';
+  if(streetGuideTask.textContent!==task)streetGuideTask.textContent=task;
+  streetGuideTask.hidden=!task;
+ }
+ function routeTo(id,fast=false,venueId,guide=false,arrivalNotice=null){walkingTurn=0;walkingWaypoint=null;walkingFixtures=host.streetExactObstacles?.()??null;walkingRefreshAt=-Infinity;walkingUnavailable=false;walkingProbe=null;passiveGuideKey=null;if(host.isAirborne?.()){host.toast('Attendez la dépose avant de changer de lieu.');return false;}trackVenue=null;const b=findBuilding(id);if(!b)return false;const door=streetDoorFor(b,venueId),resumePoint=fast&&arrivalNotice?safeResumeApproach(door):null;if(fast&&arrivalNotice&&!resumePoint)return false;if(host.rearResidence?.(b.id)&&!host.atResidenceGround?.(b.id))return host.callResidenceTaxi?.(b.id)===true;if(host.groundAccess&&!host.groundAccess(door.x,door.z,0)){host.toast('Ce secteur n’est pas accessible à pied.');return false;}host.onAirRoofExit?.();if(current)exit();if(!host.rearResidence?.(b.id))host.clearResidenceGround?.();trackBuilding=id;panel.close();document.querySelector('#map')?.close();const dx=door.x-host.player.x,dz=door.z-host.player.z;if(fast){seating.reset();wcEye=null;Object.assign(host.player,resumePoint||streetApproach(door,!!b.storefronts?.some(f=>f.venueId===venueId)));host.player.yaw=door.yaw;host.player.pitch=0;trackBuilding=null;}else{
+  let face=door;
+  if(guide&&host.isStreetPositionSafe){
+   const approach=streetApproach(door,true);
+   const path=street.previewWalk(host.player,approach,guideWalkable);
+   walkingUnavailable=!path;walkingProbe={x:host.player.x,z:host.player.z};
+   if(path?.length>1){face=walkingWaypoint=path[0];walkingTurn=Math.max(1,Math.round(Math.hypot(face.x-host.player.x,face.z-host.player.z)));}
+   else if(path?.length===1&&Math.hypot(dx,dz)>3.25&&Math.hypot(approach.x-host.player.x,approach.z-host.player.z)>.2)face=approach;
+  }
+  host.player.yaw=Math.atan2(face.x-host.player.x,host.player.z-face.z);
+ }host.toast(arrivalNotice||(fast?'Vous arrivez devant '+b.label+'. Appuyez sur F pour entrer.':'Direction '+b.label+' affichée. Vous pouvez aussi utiliser le trajet rapide.'));return true;}
+ function routeToVenue(venueId,guide=false){const b=catalog.buildings.find(b=>b.venueIds.includes(venueId));if(!b)return false;const issue=roomAccessIssue(b,{type:'venue',venueId});if(issue){host.toast(issue);return false;}if(!routeTo(b.id,false,venueId,guide))return false;trackVenue={id:venueId,guide,name:b.venueNames[venueId]||places[venueId]?.name,floor:floorFor(b,{type:'venue',venueId})};host.toast('À pied vers '+trackVenue.name+' · '+(b.address?.label||b.label)+(trackVenue.floor?' · niveau '+trackVenue.floor:' · entrée sur rue')+'.'+(walkingTurn?' Contourne par le trottoir : avance '+walkingTurn+' m dans la direction indiquée, puis rouvre Missions (J).':''));return true;}
  const directoryFilters={query:'',kind:'all'};
  function directoryJump(row){
   if(host.isAirborne?.()){host.toast('Attendez la dépose avant de changer de lieu.');return false;}
@@ -1379,14 +1670,16 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   const id=catalog.venueBuilding.seuil;
   if(current||seuilOpeningUsed||!id||saved.location||saved.campaign)return false;
   if(!enter(id,{type:'venue',venueId:'seuil'},seuilArrivalDoor))return false;
-  seuilOpeningUsed=true;return true;
+  const stand=room?.openingBed?.stand;
+  if(stand&&canMove(stand.x,stand.z))Object.assign(host.player,stand);
+  seuilOpeningUsed=true;host.save();return true;
  }
  function enter(buildingId,selection={type:'lobby'},walkedDoor=false,thresholdArrival=null){if(selection.type==='bridge'&&walkedDoor!==restoreBridge&&(current?.buildingId!==buildingId||current?.type!=='landing'||current.floor!==selection.floor))return false;if(host.isAirborne?.()){host.toast('Attendez la dépose avant d’entrer.');return false;}const comingFromStreet=!current;const building=findBuilding(buildingId),issue=roomAccessIssue(building,selection,walkedDoor===seuilArrivalDoor);if(selection.type==='apartment'&&walkedDoor!==restoreApartment&&host.rearResidence?.(buildingId)&&!host.atApartmentBalcony?.(selection.residentId)&&(current?.buildingId!==buildingId||current?.floor!==floorFor(building,selection)||current?.type!=='landing'))return host.routeToApartmentAir?.(selection.residentId)===true;if(issue){host.toast(issue);return false;}
   if(walkedDoor&&walkedDoor!==seuilArrivalDoor&&comingFromStreet&&publicEscortDoor(building,selection)&&host.holdEscortDoor?.({buildingId,venueId:selection.venueId,door:streetDoorFor(building,selection.venueId)})){
    host.toast('Attends ton guide devant la porte. Tu peux aussi arrêter la promenade pour entrer seule.');return false;
   }
   const previousScene=sceneKey();
-  host.onAirRoofExit?.();stopLift();seating.reset();wcEye=null;nearestAction=null;host.closeChat();host.clearInput();motion.reset();motionRender=[];motionFrame=-1;selection={...selection,floor:floorFor(building,selection)};current={buildingId,...selection};room=createInteriorRoom(building,selection,host.residents,{managementTerminal:host.hasManagementTerminal?.(current.venueId)===true,foodStations:host.cantinePreparedOnly===true,objectStates:objectStates(),repeatableStates:repeatableStates(),worldConsequences:worldEffects(),cityRenovationWindow:host.getCityWindow?.()===true,vestiairePaint:host.getVestiairePaint?.(),apartmentFormat:host.getApartmentFormat?.(current.residentId),barArtwork:current.venueId==='bar'?host.getBarArtwork?.():null,privateBalcony:current.type==='apartment'&&!!host.apartmentBalcony?.(current.residentId),cafeChairPose});current.floor=room.floor??selection.floor;if(previousScene!==sceneKey())sceneVisit++;
+  host.onAirRoofExit?.();stopLift();seating.reset();wcEye=null;nearestAction=null;host.closeChat();host.clearInput();motion.reset();motionRender=[];motionFrame=-1;selection={...selection,floor:floorFor(building,selection)};current={buildingId,...selection};room=createInteriorRoom(building,selection,host.residents,{managementTerminal:host.hasManagementTerminal?.(current.venueId)===true,foodStations:host.cantinePreparedOnly===true,cantineLocker:host.cantineLocker===true,objectStates:objectStates(),repeatableStates:repeatableStates(),worldConsequences:worldEffects(),cityRenovationWindow:host.getCityWindow?.()===true,vestiairePaint:host.getVestiairePaint?.(),apartmentFormat:host.getApartmentFormat?.(current.residentId),barArtwork:current.venueId==='bar'?host.getBarArtwork?.():null,privateBalcony:current.type==='apartment'&&!!host.apartmentBalcony?.(current.residentId),cafeChairPose});current.floor=room.floor??selection.floor;if(previousScene!==sceneKey())sceneVisit++;
   // Load the actual room occupants' authored meshes immediately, rather than
   // only when they enter the camera frustum. Membership still comes from the
   // canonical simulation; this neither teleports nor adds an occupant.
@@ -1399,7 +1692,7 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    const arrival=[[1.05,-.25],[-1.05,-.25],[0,-1.05],[0,1.05]].map(([x,z])=>({x:spawn.x+x,z:spawn.z+z})).find(p=>canMove(p.x,p.z));
    host.crossEscortDoor?.({from:'street',to:sceneKey(),door:streetDoorFor(building,current.venueId),location:{...current},arrival,escortObjectTarget});
   }
-  if(comingFromStreet||selection.type==='venue'||selection.type==='apartment'||selection.type==='bridge'||walkedDoor===bridgeLanding)host.onCityActionCue?.('door-open');const key=room.id+':'+JSON.stringify([objectStates(),repeatableStates(),worldEffects(),host.getCityWindow?.()===true,host.getVestiairePaint?.()?.label,current.venueId==='bar'?host.getBarArtworkId?.():null]);visualCycleKey=JSON.stringify([repeatableStates(),current.venueId==='bar'?host.getBarArtworkId?.():null]);let geometry=geometries.get(key);if(!geometry){geometry=addModels(buildRoomGeometry(room, current),selection);geometries.set(key,geometry);if(geometries.size>12)geometries.delete(geometries.keys().next().value);}host.setGeometry(geometry,true);Object.assign(host.player,walkedDoor===bridgeLanding?{x:0,z:-7.85,yaw:Math.PI}:thresholdArrival||room.spawn);host.player.pitch=thresholdArrival?.pitch||0;roomName.textContent=(selection.venueId==='seuil'?'Laboratoire du Seuil':room.title||describeRoom(selection))+(['apartment','venue'].includes(selection.type)?' · NIVEAU '+current.floor:'');roomBar.hidden=false;directory.hidden=leave.hidden=current.type==='bridge';leave.textContent=host.rearResidence?.(buildingId)?'Retour à la dépose du taxi':'Sortir dans la rue';roomActivity.hidden=selection.type!=='venue';roomObjects.hidden=!room.hotspots.some(p=>['repeatable','object'].includes(p.kind));roomActivity.textContent=selection.venueId==='cinema'&&host.openCinema?'Programme des films':getShopProducts(selection.venueId).length?'Comptoir':selection.venueId==='place'?'Accueil & refuge':'Activités';document.querySelector('#coords').textContent=roomName.textContent+' · '+(current.floor?'NIVEAU '+current.floor:'RDC');document.body.classList.add('indoors');const firstCafe=selection.venueId==='cafe'&&!visited.has(room.id);visited.add(room.id);panel.close();trackBuilding=trackVenue=null;if(selection.type==='apartment'&&building.playerHomes?.[selection.residentId])host.onCivicHomeEntered?.(selection.residentId);host.save();refreshServiceDisplays();const state=selection.type==='venue'?serviceState(selection.venueId):null,welcomer=state?.deskOpen?host.residents.find(n=>state.staffPresentIds.includes(n.id)&&!state.staffBusyIds.includes(n.id)):null;host.toast(firstCafe?'Café des Aurores · Le café rénové est dans ta partie. F pour une chaise, le comptoir ou une porte.':roomName.textContent+' · '+(welcomer?welcomer.name+' : « Bonjour, bienvenue. »':state?.label||'F pour interagir. Étages & ascenseur pour monter ou descendre.'));return true;}
+  if(comingFromStreet||selection.type==='venue'||selection.type==='apartment'||selection.type==='bridge'||walkedDoor===bridgeLanding)host.onCityActionCue?.('door-open');const key=room.id+':'+JSON.stringify([objectStates(),repeatableStates(),worldEffects(),host.getCityWindow?.()===true,host.getVestiairePaint?.()?.label,current.venueId==='bar'?host.getBarArtworkId?.():null]);visualCycleKey=JSON.stringify([repeatableStates(),current.venueId==='bar'?host.getBarArtworkId?.():null]);let geometry=geometries.get(key);if(!geometry){geometry=addModels(buildRoomGeometry(room, current),selection);geometries.set(key,geometry);if(geometries.size>12)geometries.delete(geometries.keys().next().value);}host.setGeometry(geometry,true);Object.assign(host.player,walkedDoor===bridgeLanding?{x:0,z:-7.85,yaw:Math.PI}:thresholdArrival||room.spawn);host.player.pitch=thresholdArrival?.pitch||0;roomName.textContent=(selection.type==='landing'?'Palier · '+(room.title||describeRoom(selection)):selection.venueId==='seuil'?'Laboratoire du Seuil':room.title||describeRoom(selection))+(['apartment','venue'].includes(selection.type)?' · NIVEAU '+current.floor:'');roomBar.hidden=false;directory.hidden=leave.hidden=current.type==='bridge';leave.textContent=host.rearResidence?.(buildingId)?'Retour à la dépose du taxi':'Sortir dans la rue';roomActivity.hidden=selection.type!=='venue';roomObjects.hidden=!room.hotspots.some(p=>['repeatable','object','seuil-opening-clue'].includes(p.kind));roomActivity.textContent=selection.venueId==='cinema'&&host.openCinema?'Programme des films':getShopProducts(selection.venueId).length?'Comptoir':selection.venueId==='place'?'Accueil & refuge':'Activités';document.querySelector('#coords').textContent=roomName.textContent+' · '+(current.floor?'NIVEAU '+current.floor:'RDC');document.body.classList.add('indoors');const firstCafe=selection.venueId==='cafe'&&!visited.has(room.id);visited.add(room.id);panel.close();trackBuilding=trackVenue=null;if(selection.type==='apartment'&&building.playerHomes?.[selection.residentId])host.onCivicHomeEntered?.(selection.residentId);host.save();refreshServiceDisplays();const state=selection.type==='venue'?serviceState(selection.venueId):null,welcomer=state?.deskOpen?host.residents.find(n=>state.staffPresentIds.includes(n.id)&&!state.staffBusyIds.includes(n.id)):null;host.toast(selection.venueId==='cafe'&&campaign.stage===0?'Pour ton enquête, ouvre le bouton « Piste » en haut : lis le plan, puis les messages d’accueil. « Observer » ouvre des repères facultatifs. Tu peux aussi parler à Oscar.':firstCafe?'Café des Aurores · F pour la chaise, le comptoir ou la porte.':roomName.textContent+' · '+(welcomer?welcomer.name+' : « Bonjour, bienvenue. »':state?.label||'F pour interagir. Étages & ascenseur pour monter ou descendre.'));return true;}
  function exit(walkedDoor=false,toBalcony=false,thresholdArrival=null){if(!current)return;
   const fromBuilding=findBuilding(current.buildingId),balcony=toBalcony&&current.type==='apartment'&&host.apartmentBalcony?.(current.residentId);
   if(walkedDoor===true&&hasPublicStreetDoor(fromBuilding,current)){
@@ -1408,20 +1701,45 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   }host.onCityActionCue?.('door-open');stopLift();seating.reset();wcEye=null;nearestAction=null;const b=findBuilding(current.buildingId),leavingCafe=current.venueId==='cafe',door=streetDoorFor(b,current.venueId);host.closeChat();motion.reset();motionRender=[];motionFrame=-1;current=null;room=null;sceneVisit++;host.setGeometry(null,false);const cafeExit=leavingCafe?(thresholdArrival||[.38,.58,.8,1.12].map(d=>({x:door.x-Math.sin(door.yaw)*d,z:door.z+Math.cos(door.yaw)*d})).find(p=>host.isStreetPositionSafe?.(p.x,p.z,.24)!==false)):null;Object.assign(host.player,cafeExit||streetApproach(door,door!==b.door),{yaw:cafeExit?.yaw??door.yaw+Math.PI,pitch:cafeExit?.pitch??.03});roomBar.hidden=true;document.body.classList.remove('indoors');panel.close();host.clearInput();if(balcony)host.returnApartmentBalcony?.(balcony);else if(host.rearResidence?.(b.id))host.returnResidenceGround?.(b.id);host.save();}
  let residentLayoutKey='';
  function foodRoomState(id){
-  if(host.cantinePreparedOnly!==true||!foodPlaces.has(id))return null;
-  if(foodRooms.has(id))return foodRooms.get(id);
-  const building=findBuilding(catalog.venueBuilding[id]);
+  const residentId=typeof id==='string'&&id.startsWith('home:')?id.slice(5):null;
+  if(host.cantinePreparedOnly!==true||!(residentId?catalog.homeBuilding[residentId]:foodPlaces.has(id)))return null;
+  const building=findBuilding(residentId?catalog.homeBuilding[residentId]:catalog.venueBuilding[id]);
   if(!building)return null;
-  const loc={type:'venue',venueId:id,buildingId:building.id};loc.floor=floorFor(building,loc);
-  const base=createInteriorRoom(building,loc,host.residents,{foodStations:true,managementTerminal:host.hasManagementTerminal?.(id)===true});
+  const cached=foodRooms.get(id);
+  if(cached?.loc.buildingId===building.id)return cached;
+  const loc=residentId?{type:'apartment',residentId,buildingId:building.id}:{type:'venue',venueId:id,buildingId:building.id};loc.floor=floorFor(building,loc);
+  const opts=residentId?{apartmentFormat:host.getApartmentFormat?.(residentId),privateBalcony:!!host.apartmentBalcony?.(residentId)}:
+   {foodStations:true,cantineLocker:host.cantineLocker===true,managementTerminal:host.hasManagementTerminal?.(id)===true};
+  const base=createInteriorRoom(building,loc,host.residents,opts);
   const background=base.privacyCabin?.closed?{...base,colliders:[...base.colliders,base.privacyCabin.closed]}:base;
   const state={loc,base,background,render:[],engine:createInteriorMotion({layoutResidents:layoutInteriorResidents})};
   foodRooms.set(id,state);return state;
  }
  function liveFoodLayout(state){
-  if(current?.venueId===state.loc.venueId)return {...room,colliders:currentColliders()};
+  if(sameRoom(state.loc))return {...room,colliders:currentColliders()};
   const extra=host.getRoomPropColliders?.(state.loc,state.base)||[];
   return extra.length?{...state.background,colliders:[...state.background.colliders,...extra]}:state.background;
+ }
+ const domesticTask=n=>n?.plan?.kind==='leisure'&&n.plan.place==='home'&&(['clean','tidy','project'].includes(n.plan.homeTask)||n.plan.homeTask==='personal'&&n.plan.audiobookStep==='listen');
+ function confirmedHouseholdPresence(id,key,task){
+  const live=host.residents.find(n=>n.id===id),loc=presentedLocations[id];
+  if(!domesticTask(live)||live.plan.key!==key||live.plan.homeTask!==task||live.held||live.busy||
+     loc?.type!=='apartment'||loc.residentId!==id||street.ownsStreet(id)||street.isInTransit(id)||host.isResidentAirborne?.(id))return false;
+  const local=sameRoom(loc),state=foodRooms.get('home:'+id);
+  if(!local&&!sameLocation(state?.loc,loc))return false;
+  const actor=(local?motionRender:state.render).find(a=>a.id===id);
+  if(!actor||actor.plan?.key!==key||actor.walking||actor.held||actor.motionQueued||actor.motionPhase!=='active')return false;
+  const layout=local?{...room,colliders:currentColliders()}:liveFoodLayout(state);
+  const station=layout.activityStations.find(s=>s.id===actor.activityStationId&&s.kinds.includes(task));
+  return !!station&&stationClear(layout,station)&&Math.hypot(actor.x-station.x,actor.z-station.z)<=.28;
+ }
+ function homeWaterAvailable(id){
+  const loc=presentedLocations[id];
+  if(loc?.type!=='apartment'||loc.residentId!==id||street.ownsStreet(id)||street.isInTransit(id)||host.isResidentAirborne?.(id))return false;
+  const state=foodRoomState('home:'+id);
+  if(!state||!sameLocation(state.loc,loc))return false;
+  const layout=liveFoodLayout(state);
+  return layout.activityStations.some(x=>x.id==='home:kitchen-water'&&stationClear(layout,x));
  }
  function cantineRemise(){
   const state=foodRoomState('cantine');if(!state)return null;
@@ -1430,39 +1748,99 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   const open=stations.find(s=>!s.fallbackTask&&stationClear(layout,s))||stations.find(s=>stationClear(layout,s));
   return open?(open.fallbackTask?'side':'main'):'blocked';
  }
+ function paidRetailMealSeatWitness(id,key,place){
+  if(place!=='epicerie'&&place!=='boulangerie')return false;
+  const live=host.residents.find(n=>n.id===id),loc=presentedLocations[id];
+  if(!key||live?.plan?.key!==key||live.plan.kind!=='meal'||live.plan.place!==place||live.walking||live.route?.length||
+     live.held||loc?.venueId!==place||street.ownsStreet(id)||street.isInTransit(id)||host.isResidentAirborne?.(id))return false;
+  const state=foodRooms.get(place),inView=sameRoom(loc);
+  if(!inView&&!sameLocation(state?.loc,loc))return false;
+  const actor=(inView?motionRender:state?.render)?.find(n=>n.id===id);
+  if(!actor||actor.plan?.key!==key||actor.walking||actor.held||actor.motionQueued||actor.motionPhase!=='active'||
+     actor.activityPose!=='sit-eat'||!Number.isFinite(actor.seatHeight))return false;
+  const layout=inView?{...room,colliders:currentColliders()}:liveFoodLayout(state);
+  const seat=layout.activityStations?.find(s=>s.id===actor.activityStationId&&(place==='epicerie'?s.groceryMealSeat===true:s.bakeryMealSeat===true));
+  return !!(seat&&Number.isInteger(seat.supportCollider)&&layout.colliders[seat.supportCollider]&&
+   stationClear(layout,seat)&&Math.hypot(seat.x-actor.x,seat.z-actor.z)<=.28);
+ }
+ function groceryCounterWitness(id){
+  const state=foodRooms.get('epicerie'),actor=state?.render.find(n=>n.id===id);
+  if(!actor||actor.plan?.kind!=='work'||actor.plan.place!=='epicerie'||actor.walking||actor.held||
+     actor.motionQueued||actor.motionPhase!=='active'||!sameLocation(state.loc,presentedLocations[id])||
+     street.ownsStreet(id)||street.isInTransit(id))return false;
+  const station=state.base.activityStations.find(s=>s.id===actor.activityStationId&&s.kinds.includes('work'));
+  if(!station||!stationClear(liveFoodLayout(state),station))return false;
+  return Math.hypot(actor.x-station.x,actor.z-station.z)<=.28&&Math.hypot(actor.x+3.65,actor.z-3.5)<2.6;
+ }
  function foodStationVisit(id,place,task){
   const state=foodRooms.get(place),a=state?.render.find(a=>a.id===id);
   if(!a||!sameLocation(state.loc,presentedLocations[id])||street.ownsStreet(id)||street.isInTransit(id)||
      (task==='water'?!a.plan?.waterDuty:a.plan?.foodDuty!==task)||a.motionPhase!=='active'||a.walking||a.held||a.motionQueued)return null;
-  const s=state.base.activityStations.find(s=>s.id===a.activityStationId&&s.kinds.includes('food-'+task));
+  const role=task==='water'&&place==='home:'+id?'home-water':task==='water'&&place==='cafe'&&a.plan?.kind==='work'?'food-water-staff':'food-'+task;
+  const s=state.base.activityStations.find(s=>s.id===a.activityStationId&&s.kinds.includes(role));
   if(!s||Math.hypot(a.x-s.x,a.z-s.z)>.28||!stationClear(liveFoodLayout(state),s))return null;
   return {id,place,task,stationId:s.id,x:a.x,z:a.z,...(task==='deliver'?{side:!!s.fallbackTask}:{})};
  }
  function syncPresentation(advance=false){
   const frame=host.getPresentationFrame?.(),freshStreet=frame===undefined||streetFrame!==frame,freshRoom=frame===undefined||motionFrame!==frame;
   if(!freshStreet&&(!current||!freshRoom))return;
-  const escortGoal=host.getEscortGoal?.(sceneKey()),locations=canonicalLocations(),clock=host.getLifeClock?.()||{},conversation=host.getConversationNpcId?.();
+  const closedAppointments=freshStreet?new Map():null;
+  const escortGoal=host.getEscortGoal?.(sceneKey()),locations=canonicalLocations(closedAppointments),clock=host.getLifeClock?.()||{},conversation=host.getConversationNpcId?.();
   const crossing=host.getEscortPresentation?.();
   const visualLocations=crossing&&Object.hasOwn(locations,crossing.id)?{...locations,[crossing.id]:crossing.location}:locations;
-  const options={dt:advance||frame!==undefined?host.getPresentationDelta?.()||0:0,speed:clock.speed,paused:clock.paused===true,hidden:document.hidden,heldIds:[...host.residents.filter(n=>n.held).map(n=>n.id),...(conversation?[conversation]:[])]};
+  const options={dt:advance||frame!==undefined?host.getPresentationDelta?.()||0:0,speed:clock.speed,walkPaceScale:host.getResidentWalkPaceScale?.(),paused:clock.paused===true,hidden:document.hidden,heldIds:[...host.residents.filter(n=>n.held).map(n=>n.id),...(conversation?[conversation]:[])]};
   if(freshStreet){
    // Keep the old observed room's body until it has walked all the way to its
    // interior exit. The next frame releases it at the real exterior door.
    const deferExitIds=[...new Set([...(current?motionRender.map(n=>n.id):[]),...Array.from(foodRooms.values()).flatMap(s=>s.render.filter(n=>n.plan?.foodDuty||n.plan?.waterDuty).map(n=>n.id))])];
    const approaching=streetRender.filter(n=>n.streetTransitionPhase==='entering').map(n=>n.id);
    streetRender=street.update({residents:host.residents,locations:visualLocations,...options,deferExitIds,playerSeatId:current?null:seating.state?.seat?.id,playerPosition:current||host.isAirborne?.()?null:host.player,thresholdLuggage:luggage.visible('street').map(b=>b.location.pos),publicRestHoldIds:host.getAmbientSpeakers?.()||[],escortGoal:current?null:escortGoal,escortExitId:crossing?.location===null?crossing.id:null});streetFrame=frame;presentedLocations=visualLocations;
+   streetRender=streetRender.map(a=>{
+    const target=closedAppointments.get(a.id);
+    if(!target||a.plan?.key!==target.key||a.walking||a.held||a.motionQueued||a.streetWaiting||a.physicalAccessBlocked||
+       Math.hypot(a.x-target.door.x,a.z-target.door.z)>5)return a;
+    return {...a,closedAppointment:{venueId:target.venueId,key:target.key,label:places[target.venueId]?.name||'Lieu du rendez-vous'}};
+   });
    doorArrivals=approaching.filter(id=>street.phase(id)==='inside');
   }
   const physicallyIn=(n,loc)=>sameLocation(visualLocations[n.id],loc)&&sameLocation(visualLocations[n.id],presentedLocations[n.id])&&!street.ownsStreet(n.id)&&!street.isInTransit(n.id);
+  const socialCounts=new Map();
+  if(freshStreet&&host.cantinePreparedOnly===true)for(const n of host.residents){
+   const id=visualLocations[n.id]?.venueId;
+   if(id&&n.plan?.place===id&&(n.plan?.calendarVenue===id&&!!n.plan.meetingId||backgroundSocialRooms.has(id)&&
+      (['social','leisure','meal'].includes(n.plan.kind)||['atelier','fabrique'].includes(id)&&n.plan.kind==='work')))
+    socialCounts.set(id,(socialCounts.get(id)||0)+1);
+  }
   if(freshStreet&&host.cantinePreparedOnly===true)for(const id of foodPlaces){
    if(current?.venueId===id)continue;
-   if(!foodRooms.get(id)?.render.some(n=>n.plan?.foodDuty||n.plan?.waterDuty)&&!host.residents.some(n=>(n.plan?.foodDuty||n.plan?.waterDuty)&&visualLocations[n.id]?.venueId===id))continue;
+   const cached=foodRooms.get(id);
+   if(!(socialCounts.get(id)>=2)&&!(id==='epicerie'&&(host.observeGroceryCounter?.()||host.residents.some(n=>n.plan?.kind==='social'&&n.plan.meetingId==='axel:orion'&&visualLocations[n.id]?.venueId===id)))&&
+      !host.residents.some(n=>n.plan?.kind==='social'&&n.plan?.outingId&&n.plan.place===id&&visualLocations[n.id]?.venueId===id)&&
+      !(['epicerie','boulangerie'].includes(id)&&host.residents.some(n=>n.plan?.kind==='meal'&&n.plan.place===id&&visualLocations[n.id]?.venueId===id))&&
+      !(verifiedWorkRooms.has(id)&&cached?.render.length)&&
+      !cached?.render.some(n=>n.plan?.foodDuty||n.plan?.waterDuty||cafeWorkerMovingInside(n,cached.loc))&&
+      !host.residents.some(n=>(n.plan?.foodDuty||n.plan?.waterDuty||verifiedWorkRooms.has(id)&&n.plan?.kind==='work'&&n.plan.place===id)&&
+       visualLocations[n.id]?.venueId===id))continue;
    const s=foodRoomState(id);if(!s)continue;
    const staff=host.residents.filter(n=>physicallyIn(n,s.loc));
    const extra=host.getRoomPropColliders?.(s.loc,s.base)||[];
    const geometry=extra.length?{...s.background,colliders:[...s.background.colliders,...extra]}:s.background;
    s.render=s.engine.update({room:geometry,residents:staff,allResidents:host.residents,...options,
     mobility:host.getResidentMobility,arrivingIds:[...doorArrivals,...staff.filter(n=>n.plan?.foodDuty||n.plan?.waterDuty).map(n=>n.id)]});
+   if(id==='cafe')rememberCafeRinse(s.render);
+  }
+  if(freshStreet&&host.cantinePreparedOnly===true){
+   const homeActivity=new Set();
+   for(const n of host.residents)if(domesticTask(n)||n.plan?.waterDuty&&n.plan.place==='home'){
+    homeActivity.add(n.id);
+    if(visualLocations[n.id]?.residentId!==n.id)continue;
+    const state=foodRoomState('home:'+n.id);
+    if(!state||sameRoom(state.loc)||!physicallyIn(n,state.loc))continue;
+    state.render=state.engine.update({room:liveFoodLayout(state),residents:[n],allResidents:host.residents,
+     ...options,mobility:host.getResidentMobility,arrivingIds:[...doorArrivals,n.id]});
+   }
+   for(const [key,state] of foodRooms)if(state.loc.type==='apartment'&&!sameRoom(state.loc)&&
+       !homeActivity.has(state.loc.residentId))foodRooms.delete(key);
   }
   if(current&&freshRoom){
    const residents=host.residents.filter(n=>physicallyIn(n,current));
@@ -1474,11 +1852,12 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    const sweptIds=new Set(fullGeometry.filter(c=>c.id?.endsWith('-sweep')).map(c=>c.id.slice(0,-6)));
    const colliders=sweptIds.size?fullGeometry.filter(c=>!sweptIds.has(c.id)):fullGeometry;
    const presentationRoom=playerStation||colliders!==room.colliders?{...room,colliders,activityStations:(room.activityStations||[]).filter(s=>s.id!==playerStation)}:room;
-   const shared=foodRoomState(current.venueId),engine=shared?.engine||motion;
+   const shared=foodRoomState(current.type==='apartment'?'home:'+current.residentId:current.venueId),engine=shared?.engine||motion;
    motionRender=engine.update({room:presentationRoom,residents,allResidents:host.residents,...options,mobility:host.getResidentMobility,
     escortGoal:toiletMovement()||escortGoal,arrivingIds:shared?[...doorArrivals,...residents.filter(n=>n.plan?.foodDuty||n.plan?.waterDuty).map(n=>n.id)]:doorArrivals,
     dt:freshStreet?options.dt:0});
    if(shared)shared.render=motionRender;
+   if(current.venueId==='cafe')rememberCafeRinse(motionRender);
    motionFrame=frame;
   }
  }
@@ -1494,6 +1873,7 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   if(from&&canMove(from.x,from.z))Object.assign(host.player,{x:from.x,z:from.z,yaw:direction*.33,pitch:0});
   host.save();return true;
  }
+ let locationResumeNotice=null;
  function restoreLocation(){
   if(resumed)return false;resumed=true;const p=resumeLocation;if(!p||typeof p!=='object'||![p.x,p.z,p.yaw,p.pitch].every(Number.isFinite))return false;
   if(p.type==='street'){
@@ -1509,13 +1889,39 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   }
   const building=moved||former;if(!building||!['venue','apartment','lobby','landing','elevator','bridge'].includes(p.type))return false;
   const selection=p.type==='bridge'?{type:'bridge',bridgeId:p.bridgeId,floor:p.floor}:{type:p.type,floor:p.floor,venueId:p.venueId,residentId:p.residentId};const restoreSeuil=selection.type==='venue'&&selection.venueId==='seuil'&&building.id===catalog.venueBuilding.seuil;
-  if(roomAccessIssue(building,selection,restoreSeuil)){routeTo(building.id,true);return false;}
+  const issue=roomAccessIssue(building,selection,restoreSeuil);
+  if(issue){
+   const storefront=selection.type==='venue'&&building.storefronts?.find(f=>f.venueId===selection.venueId);
+   const notice=storefront?'Tu reprends devant son entrée. '+issue:null;
+   const guided=routeTo(building.id,true,storefront?.venueId,false,notice);
+   if(notice)locationResumeNotice=guided?notice:'L’entrée est encombrée. Tu reprends à un point dégagé. '+issue;
+   return false;
+  }
   if(!enter(building.id,selection,restoreSeuil?seuilArrivalDoor:p.type==='bridge'?restoreBridge:p.type==='apartment'?restoreApartment:false))return false;
   const c=room?.privacyCabin,radius=(c&&currentCabin()?.inRoom(p)&&nearFixture(p,c.use,.75)||room?.cafeWcSeat&&nearFixture(p,room.cafeWcSeat.approach,.32))?.22:.32;
   if(seatingPathClear(seatingContext(),p,p,null,{bodies:false,radius}))Object.assign(host.player,{x:p.x,z:p.z,yaw:p.yaw,pitch:Math.max(-.65,Math.min(.65,p.pitch))});
   return true;
  }
 
+ // Use synchronized bodies only; a scheduled venue is not an eyewitness.
+ function socialWitness(id){
+  const view=residentLocator(id,{sync:false,access:false});
+  const active=a=>a.id===id&&!a.motionQueued&&!a.held&&!a.walking&&
+   (!a.motionPhase||a.motionPhase==='active')&&!['entering','exiting'].includes(a.streetTransitionPhase)&&
+   !a.toiletTrip&&!a.inWashroom;
+  if(view.kind==='street')return {view,actor:streetRender.find(active),layout:null};
+  if(view.kind!=='room'||view.loc?.type!=='venue'||view.loc.venueId==='seuil'||
+   RELATIONSHIP_VENUES.some(v=>v.id===view.loc.venueId))return null;
+  const state=foodRooms.get(view.loc.venueId),here=sameRoom(view.loc);
+  const layout=here?{...room,colliders:currentColliders()}:
+   sameLocation(state?.loc,view.loc)?liveFoodLayout(state):null;
+  const planKey=host.residents.find(n=>n.id===id)?.plan?.key;
+  const actor=(here?motionRender:layout?state.render:[])?.find(a=>active(a)&&a.plan?.key===planKey);
+  const cabin=layout?.privacyCabin;
+  if(actor&&(residentWcActive(id,view.loc.venueId)||view.loc.venueId==='cafe'&&layout&&host.cafeWcPrivate?.(layout,actor)||
+   cabin&&Math.abs(actor.x-cabin.x)<1.55&&Math.abs(actor.z-cabin.z)<1.55))return null;
+  return {view,actor,layout};
+ }
  function residentLocator(id,{sync=true,access=true}={}){
   const n=host.residents.find(n=>n.id===id);
   if(!n)return {kind:'unknown'};
@@ -1539,8 +1945,12 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   if(outside){
    const {x,z}=outside;
    const garden=streetSpaces.spaces.find(({bounds:b})=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ);
-   return {kind:'street',position:{x,z},walking:!!outside.walking,waiting:!!(outside.streetWaiting||outside.motionQueued||outside.physicalAccessBlocked),
-    waitReason:outside.physicalAccessBlocked?'blocked':outside.streetWaiting||outside.motionQueued?'queue':null,here:!current,
+   const closedAppointment=outside.closedAppointment?.key===n.plan?.key?outside.closedAppointment:null;
+   const waitReason=outside.physicalAccessBlocked?'blocked':outside.streetWaiting||outside.motionQueued?'queue':closedAppointment?'venue-closed':null;
+   const routeObstructed=!waitReason&&outside.streetTransitionPhase==='street'&&n.walking&&n.route?.length&&!n.held&&!n.heldInterior&&
+    !outside.seatId&&n.trafficWait>=.35&&Math.hypot(n.x-x,n.z-z)<.5;
+   return {kind:'street',position:{x,z},walking:!!outside.walking,waiting:!!waitReason,waitReason,here:!current,
+    ...(routeObstructed?{routeObstructed:true}:{}),...(closedAppointment?{closedAppointment}:{}),
     ...(outside.seatId&&outside.activityPose==='sit-social'?{benchSeated:true}:{}),
     ...(garden?{publicArea:{id:garden.id,label:garden.title}}:{})};
   }
@@ -1643,7 +2053,7 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    const a=actors?.find(n=>n.id===trip.id);
    const other=people?.some(n=>n!==a&&door.inRoom(n));
    const span=Math.min(dt,.12);trip.seconds+=span;
-   if(!a||(trip.seconds>27||host.isPublicWcOpen?.(trip.place)===false)&&!door.inRoom(a)){if(trip.ownsDoor)door.closeVacant();residentWc=null;}
+   if(!a||(trip.seconds>27||host.isPublicWcOpen?.(trip.place)===false)&&!door.inRoom(a)){if(trip.ownsDoor)door.closeWhenVacant();residentWc=null;}
    else if(trip.stage==='approach'&&nearFixture(a,c.outside,.18)&&!other){
     if(!door.opening&&!door.toggle(a))residentWc=null;
     else{trip.ownsDoor=true;trip.stage='enter';}
@@ -1671,7 +2081,7 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
     if(!door.opening)door.toggle(a);
     if(door.opening&&door.phase>=.92)trip.stage='leave';
    }
-   if(trip.stage==='leave'&&!door.inRoom(a)&&nearFixture(a,c.outside,.17)){door.closeVacant();residentWc=null;}
+   if(trip.stage==='leave'&&!door.inRoom(a)&&nearFixture(a,c.outside,.17)){door.closeWhenVacant();residentWc=null;}
   }
   return {door,layout:c};
  }
@@ -1725,7 +2135,15 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
  function buildRoomGeometry(target,selection){
   const authored=target.authoredScene==='cafe-aurores';
   const overlays=api=>{
-   target.drawOverlay?.(api);host.drawRoomSigns?.(api,target);
+   target.drawOverlay?.(api);target.drawLead?.(api);host.drawRoomSigns?.(api,target);
+   if(selection?.type==='lobby'&&target.buildingId===catalog.venueBuilding.seuil){
+    for(const copy of Object.values(CAMPAIGN_PUBLIC_COPIES).filter(p=>p.hall)){
+     api.box(copy.x,.58,copy.z,.11,1.16,.11,[.14,.23,.26],.55);
+     api.box(copy.x,1.38,copy.z,.66,.42,.10,[.16,.26,.3],.65);
+     api.box(copy.x,1.38,copy.z+.052,.55,.32,.014,[.24,.67,.58],.85);
+    }
+   }
+
    if(selection?.type==='venue')for(const point of NARRATIVE_POINTS.filter(p=>!p.streetHotspotId&&p.venueId===selection.venueId)){
     const a=authoredPoint(point,target).interiorAnchor;
     api.box(a.x,.6,a.z,.12,1.2,.12,[.16,.23,.25]);api.box(a.x,.08,a.z,.5,.12,.4,[.12,.19,.21]);
@@ -1759,6 +2177,8 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
   for(const [label,value] of [['Où suis-je ?',dossier.story.location+' · '+dossier.story.year],['Pourquoi suis-je ici ?',dossier.story.cause],['Puis-je revenir ?',dossier.story.returnStatus]])
    info.append(el('dt',label),el('dd',value));
   hero.append(info);
+  const arrivalStyle=host.getArrivalStyleSummary?.();
+  if(arrivalStyle)hero.append(el('p','Personnage au départ : '+arrivalStyle,'muted'));
   if(dossier.story.next){
    hero.append(el('p','Prochaine étape : '+dossier.story.next.label));
    if(dossier.story.next.venue&&catalog.venueBuilding[dossier.story.next.venue])
@@ -1844,28 +2264,60 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
  }
  function atVenue(venue){return current?.type==='venue'&&current.venueId===venue;}
  function atCampaignPoint(point){
-  return point.hall?point.id==='threshold_plate'&&current?.type==='lobby'&&current.buildingId===catalog.venueBuilding.seuil:atVenue(point.venue);
+  return point.hall?CAMPAIGN_PUBLIC_COPIES[point.id]?.hall===true&&current?.type==='lobby'&&current.buildingId===catalog.venueBuilding[point.venue]:atVenue(point.venue);
  }
- function inspectAt(point){const context=survivalContext(),pos=point.interiorAnchor||point.position||{x:0,z:-5};if(!context.authorized||!atCampaignPoint(point)||Math.hypot(host.player.x-(pos.x||0),host.player.z-(pos.z||-5))>3.5){host.toast('Approchez de la borne lumineuse dans la bonne pièce.');return;}campaignEvent({type:'inspect',pointId:point.id});if(point.id==='maintenance_scan'&&campaign.inspected?.includes(point.id)){const result=recordExperience(experiences,{type:'inspect',pointId:point.id,venueId:'atelier',campaignStage:campaign.stage,inspectedPointIds:campaign.inspected,day:experienceDay(),witnessIds:actualWitnesses()});experiences=result.state;host.save();}openMissions();}
+ function inspectAt(point){const context=survivalContext(),pos=point.interiorAnchor||point.position||{x:0,z:-5};if(!context.authorized||!atCampaignPoint(point)||Math.hypot(host.player.x-(pos.x??0),host.player.z-(pos.z??-5))>3.5){host.toast('Approchez de la borne lumineuse dans la bonne pièce.');return;}campaignEvent({type:'inspect',pointId:point.id});if(point.id==='maintenance_scan'&&campaign.inspected?.includes(point.id)){const result=recordExperience(experiences,{type:'inspect',pointId:point.id,venueId:'atelier',campaignStage:campaign.stage,inspectedPointIds:campaign.inspected,day:experienceDay(),witnessIds:actualWitnesses()});experiences=result.state;host.save();}openMissions();}
+ // Only confirmed destinations are advertised, and the documents at the
+ // Refuge are the same first clue, not a shortcut to a later revelation.
+ function firstOpenLead(){
+  return ['cafe','place'].find(id=>catalog.venueBuilding[id]&&serviceState(id)?.venueOpen===true)||null;
+ }
+ function localFirstLead(){return ['cafe','place'].some(id=>atVenue(id)&&serviceState(id)?.venueOpen===true);}
  function arrivalCityHint({hasBag=false}={}){
   const bag=hasBag?'Un papier dépasse de ton bagage. ':'Tu peux ouvrir ton inventaire à gauche. ';
-  if(catalog.venueBuilding.cafe&&serviceState('cafe')?.venueOpen===true)
-   return bag+'Le café est ouvert. Ouvre Missions (J) pour trouver ta première piste.';
-  if(catalog.venueBuilding.place&&serviceState('place')?.venueOpen===true)
+  const lead=firstOpenLead();
+  if(lead==='cafe')
+   return bag+'Le café est ouvert. Lis le plan et les messages près de l’entrée. Missions (J) indique le chemin.';
+  if(lead==='place')
    return bag+'Les premiers documents t’attendent à l’entrée de la Maison des possibles. Ouvre Missions (J) pour trouver le chemin.';
   return bag+'Tu peux explorer le quartier. Ouvre Missions (J) pour vérifier quelles pistes sont accessibles.';
  }
- function openMissions(){const view=getCampaignView(campaign),b=show(view.mission?.title||view.title||'Le seuil de continuité','MISSIONS DE CINDY','mission');const missionVersion=interactionVersion;const missionCurrent=()=>panel.open&&interactionVersion===missionVersion;b.append(el('p',view.mission?.summary||view.mission?.description||view.description||'Découvrez pourquoi vous avez traversé le temps et cherchez un chemin de retour.'));if(view.result)b.append(el('p',typeof view.result==='string'?view.result:view.result.body||view.result.text||view.result.description||'Votre choix a ouvert une nouvelle vie.','mission-result'));if(view.mission)b.append(el('p',`Mission ${view.mission.index} / ${view.mission.total} · ${view.progress.sideCompleted} détour(s) accompli(s)`,'muted'));if(view.notice)b.append(el('p',view.notice,'mission-notice'));if(view.result){b.append(el('h3',view.result.title));for(const line of view.result.epilogue||[])b.append(el('p',line));b.append(button(view.result.freeplayLabel||'Continuer à explorer',()=>panel.close()));}b.append(button('Voir mon dossier d’enquête',openDossier));const goals=el('ul',null,'mission-objectives');for(const objective of view.objectives||[]){const li=el('li',(objective.done?'✓ ':'○ ')+(objective.label||objective.text||objective.description||objective.id));goals.append(li);}b.append(goals);const pending=(view.objectives||[]).filter(o=>!o.done&&o.pointId&&catalog.venueBuilding[o.venue]);
+ function missionHudLabel(view,lead){
+  const next=view.objectives.find(o=>!o.done);
+  if(view.completed)return 'Épilogue · Mon carnet ↗';
+  if(!next)return 'Enquête · Faire ton choix ↗';
+  if(view.mission?.index===1){
+   const map=next.pointId==='arrival_map';
+   if(localFirstLead())return map?'Piste · Lis le plan près de l’entrée ↗':'Piste · Lis les messages d’accueil ↗';
+   if(lead==='cafe')return 'Piste · Va au Café des Aurores ↗';
+   if(lead==='place')return 'Piste · Va à la Maison des possibles ↗';
+   return 'Piste · Vérifie les lieux accessibles ↗';
+  }
+  return 'Piste · '+next.label+' ↗';
+ }
+ function guideMissionExit(){
+  if(!current)return false;
+  const e=room?.exit;
+  if(e)host.player.yaw=Math.atan2(e.x-host.player.x,host.player.z-e.z);
+  panel.close();
+  host.toast('Sors d’abord par la porte de cette pièce. Ouvre ensuite Missions (J) pour continuer à pied.');
+  return true;
+ }
+ function openMissions(){const view=getCampaignView(campaign),b=show(view.mission?.title||view.title||'Le seuil de continuité','MISSIONS DE CINDY','mission');const missionVersion=interactionVersion;const missionCurrent=()=>panel.open&&interactionVersion===missionVersion;b.append(el('p',view.mission?.summary||view.mission?.description||view.description||'Découvrez pourquoi vous avez traversé le temps et cherchez un chemin de retour.'));if(view.result)b.append(el('p',typeof view.result==='string'?view.result:view.result.body||view.result.text||view.result.description||'Votre choix a ouvert une nouvelle vie.','mission-result'));if(view.mission)b.append(el('p',`Mission ${view.mission.index} / ${view.mission.total} · ${view.progress.sideCompleted} détour(s) accompli(s)`,'muted'));if(view.notice)b.append(el('p',view.notice,'mission-notice'));if(view.result){b.append(el('h3',view.result.title));for(const line of view.result.epilogue||[])b.append(el('p',line));b.append(button(view.result.freeplayLabel||'Continuer à explorer',()=>panel.close()));}b.append(button('Voir mon dossier d’enquête',openDossier));const goals=el('ul',null,'mission-objectives');for(const objective of view.objectives||[]){const li=el('li',(objective.done?'✓ ':'○ ')+(objective.label||objective.text||objective.description||objective.id));goals.append(li);}b.append(goals);if(view.mission?.index===1&&atVenue('cafe'))b.append(el('p','Les actions « Examiner » ci-dessous servent à l’enquête. Les actions « Observer » dans la salle sont facultatives.','muted'));const pending=(view.objectives||[]).filter(o=>!o.done&&o.pointId&&catalog.venueBuilding[o.venue]);
  const lead=pending[0];
  if(lead){
   const labelFor=id=>findBuilding(catalog.venueBuilding[id])?.venueNames?.[id]||places[id]?.name||id;
   const stateFor=id=>serviceState(id);
   const primary=stateFor(lead.venue);
   const copy=Object.hasOwn(CAMPAIGN_PUBLIC_COPIES,lead.pointId)?CAMPAIGN_PUBLIC_COPIES[lead.pointId]:null;
-  const hall=copy?.hall?catalog.venueBuilding.seuil:null;
+  const hall=copy?.hall?catalog.venueBuilding[copy.venue]:null;
+  const diagnostic=!!hall&&['origin_viewer','return_check'].includes(lead.pointId);
   const alternate=copy&&!copy.hall&&catalog.venueBuilding[copy.venue]?copy.venue:null;
   const closed=primary?.venueOpen===false;
-  const coolingCopy=lead.pointId==='thermal_balance';
+  // An open public copy already in this room is the next clue. Do not
+  // send the player back outside solely because the original venue is open.
+  const hereCopy=!!alternate&&!closed&&atVenue(alternate)&&stateFor(alternate)?.venueOpen===true;
+  const coolingCopy=lead.pointId==='thermal_balance',reserveCopy=lead.pointId==='garden_cells';
   const addRoute=(venue,label,details,{anchor=null,confirmedOnly=false,pointId=null}={})=>b.append(button(label,()=>{
    if(!missionCurrent())return;
    const access=stateFor(venue)?.venueOpen;
@@ -1876,7 +2328,19 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
     if(target){const dx=target.x-host.player.x,dz=host.player.z-target.z;if(Math.hypot(dx,dz)>.03)host.player.yaw=Math.atan2(dx,dz);}
     panel.close();host.toast('La piste est dans cette pièce. Approche-toi de la borne et appuie sur F.');return;
    }
-   if(routeToVenue(venue))panel.close();
+   const building=findBuilding(catalog.venueBuilding[venue]),selection={type:'venue',venueId:venue};
+   if(current?.type==='landing'&&building?.id===current.buildingId&&current.floor===floorFor(building,selection)){
+    const issue=roomAccessIssue(building,selection);
+    if(issue){host.toast(issue);return;}
+    const door=room?.hotspots.find(p=>p.kind==='room'&&p.selection?.type==='venue'&&p.selection.venueId===venue&&p.floor===current.floor);
+    if(door){
+     const dx=door.x-host.player.x,dz=host.player.z-door.z;
+     if(Math.hypot(dx,dz)>.03)host.player.yaw=Math.atan2(dx,dz);
+     panel.close();host.toast('Tu es au bon étage. Avance vers la porte de « '+labelFor(venue)+' », puis appuie sur F.');return;
+    }
+   }
+   if(guideMissionExit())return;
+   if(routeToVenue(venue,true))panel.close();
   },details));
   if(closed){
    const at=primary.nextOpeningMinute,now=host.getLifeClock?.().minute;
@@ -1885,18 +2349,21 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    const timing=primary.scheduledOpen?'Permanence prévue, présence à confirmer.':
     h?'Prochaine ouverture prévue : '+(day===1?'demain à ':day>1?'jour '+(Math.floor(at/1440)+1)+' à ':'')+h+'.':'Aucune heure de réouverture confirmée.';
    b.append(el('p',labelFor(lead.venue)+' · Fermé. '+timing,'mission-notice'));
-   if(alternate&&stateFor(alternate)?.venueOpen!==false)b.append(el('p',coolingCopy?'Le Jardin a déposé le même bilan au refuge. Les collecteurs extérieurs ne remplacent pas ce document.':alternate==='place'?'Les mêmes documents sont consultables à l’entrée du refuge.':'L’Observatoire a publié son relevé. Une copie officielle est consultable aux Archives.','muted'));
-  }else addRoute(lead.venue,'Rejoindre la prochaine piste',labelFor(lead.venue)+' · '+lead.label,{pointId:lead.pointId});
+   if(diagnostic)b.append(el('p','Les deux bornes du hall affichent les relevés indépendants en lecture seule. La Chambre reste fermée.','muted'));
+   if(alternate&&stateFor(alternate)?.venueOpen!==false)b.append(el('p',coolingCopy?'Le Jardin a déposé le même bilan au refuge. Les collecteurs extérieurs ne remplacent pas ce document.':reserveCopy?'L’inventaire signé du Jardin se lit au refuge. Aucune cellule n’est déplacée.':alternate==='place'?'Les mêmes documents sont consultables à l’entrée du refuge.':'L’Observatoire a publié son relevé. Une copie officielle est consultable aux Archives.','muted'));
+  }else if(hereCopy)addRoute(alternate,'Rejoindre la prochaine piste',labelFor(alternate)+' · copie dans cette pièce',{anchor:copy,confirmedOnly:true,pointId:lead.pointId});
+  else addRoute(lead.venue,'Rejoindre la prochaine piste',labelFor(lead.venue)+' · '+lead.label,{pointId:lead.pointId});
   if(hall)b.append(button('Rejoindre le hall public',()=>{
    if(!missionCurrent())return;
    if(current?.type==='lobby'&&current.buildingId===hall){
     host.player.yaw=Math.atan2(copy.x-host.player.x,host.player.z-copy.z);panel.close();
-    host.toast('La reproduction est près de l’entrée du hall. Approche-toi puis appuie sur F.');return;
+    host.toast('La borne de consultation est dans le hall. Approche-toi puis appuie sur F.');return;
    }
-   routeTo(hall,false);
-   host.toast('Entre par la porte du hall public, pas par l’accès à la Chambre. La reproduction de la plaque est près de l’entrée.');
-  },'Reproduction publique · aucune ouverture de la Chambre'));
-  if(alternate&&stateFor(alternate)?.venueOpen!==false)addRoute(alternate,coolingCopy?'Voir le bilan au refuge':alternate==='place'?'Voir les copies au refuge':'Voir la copie aux Archives',labelFor(alternate)+' · document public',{anchor:copy,pointId:lead.pointId});
+   if(guideMissionExit())return;
+   if(!routeTo(hall,false,undefined,true))return;
+   host.toast((walkingTurn?'Contourne par le trottoir, puis rouvre Missions (J) après le coin. ':'')+'Entre par la porte du hall public, pas par l’accès à la Chambre. La borne de consultation est près de l’entrée.');
+  },diagnostic?'Hall du 114 · '+lead.label+' · lecture seule':'Consultation au hall · aucune ouverture de la Chambre'));
+  if(alternate&&!hereCopy&&stateFor(alternate)?.venueOpen!==false)addRoute(alternate,coolingCopy?'Voir le bilan au refuge':reserveCopy?'Lire l’inventaire au refuge':alternate==='place'?'Voir les copies au refuge':'Voir la copie aux Archives',labelFor(alternate)+' · document public',{anchor:copy,pointId:lead.pointId});
   const offered=new Set([lead.venue,...(alternate?[alternate]:[])]);
   for(const objective of pending.slice(1)){
    const id=objective.venue;if(offered.has(id)||stateFor(id)?.venueOpen===false)continue;
@@ -1928,22 +2395,23 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    if(!action.requiresConfirmation){campaignEvent({type:'choose',choiceId:id});openMissions();return;}
    const confirm=show('Confirmer ce dénouement ?','VOTRE CHOIX'),confirmVersion=interactionVersion;
    const confirmationCurrent=()=>panel.open&&interactionVersion===confirmVersion;
-   confirm.append(el('p',action.consequence||action.description),
-    button('Confirmer · '+action.label,()=>{
+   confirm.append(el('p',action.consequence||action.description));
+   if(id==='return_home'&&view.progress.sideCompleted<view.progress.sideTotal)confirm.append(el('p','Les détours encore ouverts ne pourront plus être terminés après ce choix. Tu peux prendre plus de temps et les faire avant de partir.','muted'));
+   confirm.append(button('Confirmer · '+action.label,()=>{
      if(!confirmationCurrent())return;
      campaignEvent({type:'choose',choiceId:id});openMissions();
     }),button('Continuer à réfléchir',()=>{if(confirmationCurrent())openMissions();}));
   },action.description));
  }
- if(current){const points=locations().filter(atCampaignPoint);for(const point of points){const pos=point.interiorAnchor||point.position||{x:0,z:-5},d=Math.hypot(host.player.x-(pos.x||0),host.player.z-(pos.z||-5));b.append(button('Examiner · '+point.label,()=>{if(!missionCurrent())return;if(d>3.5){panel.close();host.player.yaw=Math.atan2((pos.x||0)-host.player.x,-((pos.z||-5)-host.player.z));host.toast('Approchez de la borne lumineuse au fond de la pièce.');}else inspectAt(point);},d>3.5?'Approchez de la borne dans cette pièce':'À portée'));}}
+ if(current){const points=locations().filter(atCampaignPoint);for(const point of points){const pos=point.interiorAnchor||point.position||{x:0,z:-5},d=Math.hypot(host.player.x-(pos.x??0),host.player.z-(pos.z??-5));b.append(button('Examiner · '+point.label,()=>{if(!missionCurrent())return;if(d>3.5){panel.close();host.player.yaw=Math.atan2((pos.x||0)-host.player.x,-((pos.z||-5)-host.player.z));host.toast('Avance vers « '+point.label+' », puis rouvre Missions (J) ou appuie sur F quand « Examiner » s’affiche.');}else inspectAt(point);},d>3.5?'Approchez de la borne dans cette pièce':'À portée'));}}
  const effects=worldEffects();if(effects.notices.length){b.append(el('h3','Ce que vos choix ont changé'));for(const notice of effects.notices){b.append(el('p',notice.text,'survival-note'));if(notice.venue&&catalog.venueBuilding[notice.venue])b.append(button('Voir sur place · '+(places[notice.venue]?.name||notice.venue),()=>routeToService(notice.venue)));}}const shared=getExperienceView(experiences);if(shared.objective)b.append(el('p',shared.objective.label,'survival-note'));if(shared.memories.length){b.append(el('h3','Actions vécues'));for(const memory of shared.memories.slice(-6))b.append(el('p','Jour '+memory.day+' · '+memory.text));}if(view.journal?.length){b.append(el('h3','Ce que vous avez établi'));for(const item of view.journal){b.append(el('p',typeof item==='string'?item:(item.title?item.title+' · ':'')+(item.text||item.description||'')));}}b.append(el('p',`${visited.size} pièce${visited.size>1?'s':''} visitée${visited.size>1?'s':''} · progression sauvegardée dans ce navigateur.`,'muted'));}
  function interact(){if(liftTrip||panel.open)return;if(seating.seated){standUp();return;}if(nearestAction?.streetDoor&&(current||selectStreetEntrance(exteriorEntries,host.player)?.door!==nearestAction.streetDoor)){nearestAction=null;actionButton.hidden=true;return;}if(nearestAction?.sceneKey!==undefined&&(nearestAction.sceneKey!==sceneKey()||!isSceneActionAvailable(nearestAction,{player:host.player,colliders:currentColliders(),maxDistance:3.1}))){nearestAction=null;actionButton.hidden=true;host.toast('Approchez et regardez l’objet pour l’utiliser.');return;}if(nearestAction)nearestAction.run();}
- function tick(time,enabled){survival.tick(time,{enabled:enabled&&!liftTrip&&!panel.open,hidden:document.hidden,clock:host.getLifeClock?.()||{}});if(current?.type==='apartment'&&roomAccessIssue(findBuilding(current.buildingId),current)){returnToFloor();host.toast('L’invitation n’est plus active. Vous êtes revenu au palier.');}if(current?.type==='venue'&&RELATIONSHIP_VENUES.some(v=>v.id===current.venueId)&&!host.canVisitVenue(current.venueId)){returnToFloor();host.toast('L’accès privé a été retiré.');}if(liftTrip){const trip=liftTrip,ratio=Math.min(1,(performance.now()-trip.start)/trip.duration),level=Math.round(trip.from+(trip.floor-trip.from)*ratio);liftStatus.textContent='ASCENSEUR · '+(level?'NIVEAU '+level:'REZ-DE-CHAUSSÉE')+' → '+(trip.floor?'NIVEAU '+trip.floor:'RDC');if(ratio>=1){stopLift();enter(trip.buildingId,{type:trip.floor?'landing':'lobby',floor:trip.floor});if(trip.destination&&trip.destination.type!=='landing')enter(trip.buildingId,trip.destination);if(trip.doorResidentId)faceResidentDoor(trip.doorResidentId);else if(!trip.destination)host.toast('Les portes s’ouvrent '+(trip.floor?'au niveau '+trip.floor:'au rez-de-chaussée')+'.');}else enabled=false;}if(current)document.querySelector('#coords').textContent=roomName.textContent;else if(trackBuilding){const b=findBuilding(trackBuilding);document.querySelector('#coords').textContent=(trackVenue?trackVenue.name+' · NIVEAU '+trackVenue.floor:b.label)+' · '+Math.round(Math.hypot(streetDoorFor(b,trackVenue?.id).x-host.player.x,streetDoorFor(b,trackVenue?.id).z-host.player.z))+' M';}dropButton.hidden=!enabled||!heldObject.canDrop||panel.open||!!liftTrip||!!seating.seated;if(time-lastUI<.12)return;lastUI=time;if(current){const key=JSON.stringify([repeatableStates(),current.venueId==='bar'?host.getBarArtworkId?.():null]);if(key!==visualCycleKey){visualCycleKey=key;refreshObjectGeometry();}}updateSurvivalHUD();refreshServiceDisplays();nearestAction=null;if(enabled){if(seating.seated){nearestAction=standAction();}else if(!current){const nearby=selectStreetEntrance(exteriorEntries,host.player,{frontages:host.streetFrontages===true});const bin=STREET_BINS.find(bin=>Math.hypot(bin.approach.x-host.player.x,bin.approach.z-host.player.z)<2.05&&binAvailable(bin));const collectible=recoveryPoints().map(p=>({...p,d:Math.hypot(p.x-host.player.x,p.z-host.player.z)})).filter(p=>p.d<=2.8).sort((a,b)=>a.d-b.d)[0];const groundBags=luggage.visible('street').filter(b=>b.location.mode==='ground'&&luggage.access(b.id)).map(b=>({x:b.location.pos.x,z:b.location.pos.z,bag:b}));const groundBag=groundBags.length?selectSceneAction(groundBags,{player:host.player,colliders:host.streetRoutingObstacles?.()||[],maxDistance:2.25}):null;const park=streetSpaces.hotspots.filter(p=>p.kind!=='seat').map(p=>({...p,d:Math.hypot(p.x-host.player.x,p.z-host.player.z)})).filter(p=>p.d<=2.8).sort((a,b)=>a.d-b.d)[0],seat=nearbySeatAction(),wc=!host.isAirborne?.()&&host.parkToiletDoor;if(wc?.inPrivateRoom(host.player))nearestAction={sanitary:true,label:'Utiliser · Toilettes du jardin',run:()=>{if(parkSeat())useCabin(undefined,true);}};else if(wc?.canToggle(host.player)&&!wc.moving)nearestAction={sanitary:true,label:wc.opening?'Fermer · Porte des toilettes':'Ouvrir · Toilettes du jardin',run:()=>{if(!current&&!host.isAirborne?.()&&wc.toggle(host.player))host.onCityActionCue?.('door-open');}};else if(nearby?.shop){const venueId=nearby.shop.venueId,state=serviceState(venueId);nearestAction={label:(state?.venueOpen===false?'Fermé · ':'Ouvrir · ')+nearby.shop.label,streetDoor:nearby.door,run:()=>venueId==='cafe'?enterCafeByDoor(nearby.b.id,{x:0,z:6.42,yaw:0}):enter(nearby.b.id,{type:'venue',venueId},true)};}else if(bin)nearestAction={label:'Ouvrir · '+bin.label,run:()=>openStreetBin(bin)};else if(groundBag)nearestAction={label:'Ouvrir · '+LUGGAGE_MODELS[groundBag.bag.model].label,run:()=>{if(luggage.access(groundBag.bag.id))openLuggage(groundBag.bag.id);}};else if(seat&&(!park||seat.d<park.d))nearestAction={label:seat.label,run:()=>useSceneSeat(seat.seat.id)};else if(park)nearestAction=park.kind==='management-terminal'?{label:park.label,run:()=>host.openManagementTerminal?.(park.venueId)}:{label:'Examiner · '+park.label,run:()=>openStreetObject(park.id)};else if(collectible)nearestAction={label:'Ramasser · '+collectible.label,run:()=>collectStreet(collectible)};else if(nearby?.d<3.3&&host.streetFrontages&&!nearby.shop)nearestAction={label:'Hall · '+nearby.b.address.label,run:()=>enter(nearby.b.id,{type:'lobby'})};else if(nearby?.d<3.3&&!host.streetFrontages)nearestAction={label:'Entrée · '+(nearby.b.venueIds.map(id=>places[id]?.name||nearby.b.venueNames[id]).filter(Boolean).join(' / ')||nearby.b.label),run:()=>openEntrance(nearby.b.id,trackVenue?.id)};const extra=host.getStreetAction?.();if(!nearestAction?.streetDoor&&!nearestAction?.sanitary&&extra&&Number.isFinite(extra.distance)&&extra.distance<=2.8&&typeof extra.run==='function'&&(!nearestAction||extra.distance<Math.min(seat?.d??Infinity,park?.d??Infinity,collectible?.d??Infinity,nearby?.d??Infinity)))nearestAction=extra;}else{const choices=[{x:room.exit?.x||0,z:room.exit?.z||8,label:current.type==='lobby'||room.streetEntry?'Sortir dans la rue':current.type==='landing'?'Prendre l’ascenseur':'Revenir au palier',run:current.type==='lobby'||room.streetEntry?()=>leaveRoom(true):current.type==='landing'?enterLift:returnToFloor}];if(current.type==='bridge')choices.length=0;if(current.type==='venue'&&current.venueId==='gare'&&host.openAirDesk)choices.push({x:0,z:4.4,kind:'transport',label:'Comptoir · Terminus aérien',run:host.openAirDesk});for(const p of room.hotspots||[])choices.push({...p,label:p.selection?.type==='apartment'?(findBuilding(current.buildingId)?.playerHomes?.[p.selection.residentId]?'Ouvrir · ':'Cogner ou sonner · ')+'Porte '+(p.selection.doorNumber||'')+' · '+p.label:p.label,run:()=>{if(p.kind==='cafe-door'){host.toggleCafeDoor?.();}else if(p.kind==='private-balcony'&&current.type==='apartment'){exit(false,true);}else if(p.kind==='bridge-entry'&&current.type==='landing'){enter(current.buildingId,{type:'bridge',floor:current.floor,bridgeId:p.bridgeId});}else if(p.kind==='bridge-exit'&&current.type==='bridge'&&(p.to===current.buildingId||p.to===room.bridge.otherBuildingId)){enter(p.to,{type:'landing',floor:current.floor},bridgeLanding);}else if(p.kind==='civic-office'){host.openCivicOffice?.(p.office);}else if(p.kind==='television'){host.openAuroraTv?.();}else if(p.kind==='checkout'){if(current.venueId==='vetements')openLuggage();else host.openRetail?.(current.venueId);}else if(p.kind==='storage'){openPlayerStorage(p.storageId);}else if(p.kind==='cinema'){host.openCinema?.();}else if(p.kind==='image-terminal'){openLibraryTerminal();}else if(p.kind==='management-terminal'&&current.type==='venue'){host.openManagementTerminal?.(current.venueId);}else if(p.kind==='bar-artwork'){
+ function tick(time,enabled){survival.tick(time,{enabled:enabled&&!liftTrip&&!panel.open,hidden:document.hidden,clock:host.getLifeClock?.()||{}});if(current?.type==='apartment'&&roomAccessIssue(findBuilding(current.buildingId),current)){returnToFloor();host.toast('L’invitation n’est plus active. Vous êtes revenu au palier.');}if(current?.type==='venue'&&RELATIONSHIP_VENUES.some(v=>v.id===current.venueId)&&!host.canVisitVenue(current.venueId)){returnToFloor();host.toast('L’accès privé a été retiré.');}if(liftTrip){const trip=liftTrip,ratio=liftTravelRatio(trip),level=Math.round(trip.from+(trip.floor-trip.from)*ratio);liftStatus.textContent='ASCENSEUR · '+(level?'NIVEAU '+level:'REZ-DE-CHAUSSÉE')+' → '+(trip.floor?'NIVEAU '+trip.floor:'RDC');if(ratio>=1){stopLift();enter(trip.buildingId,{type:trip.floor?'landing':'lobby',floor:trip.floor});if(trip.destination&&trip.destination.type!=='landing')enter(trip.buildingId,trip.destination);if(trip.doorResidentId)faceResidentDoor(trip.doorResidentId);else if(!trip.destination)host.toast('Les portes s’ouvrent '+(trip.floor?'au niveau '+trip.floor:'au rez-de-chaussée')+'.');}else enabled=false;}if(current)document.querySelector('#coords').textContent=roomName.textContent;else if(trackBuilding){const b=findBuilding(trackBuilding);document.querySelector('#coords').textContent=(trackVenue?trackVenue.name+' · NIVEAU '+trackVenue.floor:b.label)+' · '+Math.round(Math.hypot(streetDoorFor(b,trackVenue?.id).x-host.player.x,streetDoorFor(b,trackVenue?.id).z-host.player.z))+' M';}dropButton.hidden=!enabled||!heldObject.canDrop||panel.open||!!liftTrip||!!seating.seated;if(time-lastUI<.12)return;lastUI=time;const view=getCampaignView(campaign),lead=view.mission?.index===1?firstOpenLead():null;refreshMissionStreetGuide(enabled,time,view,lead);if(current){const key=JSON.stringify([repeatableStates(),current.venueId==='bar'?host.getBarArtworkId?.():null]);if(key!==visualCycleKey){visualCycleKey=key;refreshObjectGeometry();}}updateSurvivalHUD();refreshServiceDisplays();nearestAction=null;if(enabled){if(seating.seated){nearestAction=standAction();}else if(!current){const nearby=selectStreetEntrance(exteriorEntries,host.player,{frontages:host.streetFrontages===true});const bin=STREET_BINS.find(bin=>Math.hypot(bin.approach.x-host.player.x,bin.approach.z-host.player.z)<2.05&&binAvailable(bin));const collectible=recoveryPoints().map(p=>({...p,d:Math.hypot(p.x-host.player.x,p.z-host.player.z)})).filter(p=>p.d<=2.8).sort((a,b)=>a.d-b.d)[0];const groundBags=luggage.visible('street').filter(b=>b.location.mode==='ground'&&luggage.access(b.id)).map(b=>({x:b.location.pos.x,z:b.location.pos.z,bag:b}));const groundBag=groundBags.length?selectSceneAction(groundBags,{player:host.player,colliders:host.streetRoutingObstacles?.()||[],maxDistance:2.25}):null;const park=streetSpaces.hotspots.filter(p=>p.kind!=='seat').map(p=>({...p,d:Math.hypot(p.x-host.player.x,p.z-host.player.z)})).filter(p=>p.d<=2.8).sort((a,b)=>a.d-b.d)[0],seat=nearbySeatAction(),wc=!host.isAirborne?.()&&host.parkToiletDoor;if(wc?.inPrivateRoom(host.player))nearestAction={sanitary:true,label:'Utiliser · Toilettes du jardin',run:()=>{if(parkSeat())useCabin(undefined,true);}};else if(wc?.canToggle(host.player)&&!wc.moving)nearestAction={sanitary:true,label:wc.opening?'Fermer · Porte des toilettes':'Ouvrir · Toilettes du jardin',run:()=>{if(!current&&!host.isAirborne?.()&&wc.toggle(host.player))host.onCityActionCue?.('door-open');}};else if(nearby?.shop){const venueId=nearby.shop.venueId,state=serviceState(venueId);nearestAction={label:(state?.venueOpen===false?'Fermé · ':'Ouvrir · ')+nearby.shop.label,streetDoor:nearby.door,run:()=>venueId==='cafe'?enterCafeByDoor(nearby.b.id,{x:0,z:6.42,yaw:0}):enter(nearby.b.id,{type:'venue',venueId},true)};}else if(bin)nearestAction={label:'Ouvrir · '+bin.label,run:()=>openStreetBin(bin)};else if(groundBag)nearestAction={label:'Ouvrir · '+LUGGAGE_MODELS[groundBag.bag.model].label,run:()=>{if(luggage.access(groundBag.bag.id))openLuggage(groundBag.bag.id);}};else if(seat&&(!park||seat.d<park.d))nearestAction={label:seat.label,run:()=>useSceneSeat(seat.seat.id)};else if(park)nearestAction=park.kind==='management-terminal'?{label:park.label,run:()=>host.openManagementTerminal?.(park.venueId)}:{label:'Examiner · '+park.label,run:()=>openStreetObject(park.id)};else if(collectible)nearestAction={label:'Ramasser · '+collectible.label,run:()=>collectStreet(collectible)};else if(nearby?.d<3.3&&host.streetFrontages&&!nearby.shop)nearestAction={label:'Hall · '+nearby.b.address.label,run:()=>enter(nearby.b.id,{type:'lobby'})};else if(nearby?.d<3.3&&!host.streetFrontages)nearestAction={label:'Entrée · '+(nearby.b.venueIds.map(id=>places[id]?.name||nearby.b.venueNames[id]).filter(Boolean).join(' / ')||nearby.b.label),run:()=>openEntrance(nearby.b.id,trackVenue?.id)};const extra=host.getStreetAction?.();if(!nearestAction?.streetDoor&&!nearestAction?.sanitary&&extra&&Number.isFinite(extra.distance)&&extra.distance<=2.8&&typeof extra.run==='function'&&(!nearestAction||extra.distance<Math.min(seat?.d??Infinity,park?.d??Infinity,collectible?.d??Infinity,nearby?.d??Infinity)))nearestAction=extra;}else{const choices=[{x:room.exit?.x||0,z:room.exit?.z||8,label:current.type==='lobby'||room.streetEntry?'Sortir dans la rue':current.type==='landing'?'Prendre l’ascenseur':'Revenir au palier',run:current.type==='lobby'||room.streetEntry?()=>leaveRoom(true):current.type==='landing'?enterLift:returnToFloor}];if(current.type==='bridge')choices.length=0;if(current.type==='venue'&&current.venueId==='gare'&&host.openAirDesk)choices.push({x:0,z:4.4,kind:'transport',label:'Comptoir · Terminus aérien',run:host.openAirDesk});for(const p of room.hotspots||[])choices.push({...p,label:p.selection?.type==='apartment'?(findBuilding(current.buildingId)?.playerHomes?.[p.selection.residentId]?'Ouvrir · ':'Cogner ou sonner · ')+'Porte '+(p.selection.doorNumber||'')+' · '+p.label:p.label,run:()=>{if(p.kind==='cafe-door'){host.toggleCafeDoor?.();}else if(p.kind==='seuil-opening-clue'){openSeuilClue(p);}else if(p.kind==='private-balcony'&&current.type==='apartment'){exit(false,true);}else if(p.kind==='bridge-entry'&&current.type==='landing'){enter(current.buildingId,{type:'bridge',floor:current.floor,bridgeId:p.bridgeId});}else if(p.kind==='bridge-exit'&&current.type==='bridge'&&(p.to===current.buildingId||p.to===room.bridge.otherBuildingId)){enter(p.to,{type:'landing',floor:current.floor},bridgeLanding);}else if(p.kind==='civic-office'){host.openCivicOffice?.(p.office);}else if(p.kind==='television'){host.openAuroraTv?.();}else if(p.kind==='checkout'){if(current.venueId==='vetements')openLuggage();else host.openRetail?.(current.venueId);}else if(p.kind==='storage'){openPlayerStorage(p.storageId);}else if(p.kind==='cinema'){host.openCinema?.();}else if(p.kind==='image-terminal'){openLibraryTerminal();}else if(p.kind==='management-terminal'&&current.type==='venue'){host.openManagementTerminal?.(current.venueId);}else if(p.kind==='bar-artwork'){
  if(current?.venueId==='bar'&&survivalContext().authorized&&Math.hypot(host.player.x-p.x,host.player.z-p.z)<=2.4)
   host.renderBarArtwork?.(show('Illustration exposée','LE VIRAGE'));
 }else if(p.kind==='consequence'){const details=show(p.label,'CHOIX DE L’ENQUÊTE');details.append(el('p',p.description),el('p','Ce détail reflète votre choix local, sans modifier les paroles ni les souvenirs privés des habitants.','muted'));}else if(p.kind==='repeatable'){openRepeatable(p.activityId);}else if(p.kind==='object'){openObject(p.objectId);}else if(p.id==='refuge-meal'){serveEchoMeal();}else if(p.kind==='echo-wholesale'){
   if(!echoFixtureInReach('echo-gare-depot','gare')){host.toast('Approche de l’ordinateur de retrait.');return;}
-  const b=show('Écho · Commandes du grossiste','DÉPÔT DE LA GARE'),version=interactionVersion;
+  const b=show('Écho · Commandes du grossiste','CENTRE D’APPROVISIONNEMENT'),version=interactionVersion;
   const still=()=>panel.open&&version===interactionVersion&&echoFixtureInReach('echo-gare-depot','gare');
   const response=el('p','','survival-note');response.setAttribute('role','status');
   const read=()=>{if(still())response.textContent=host.echoWholesaleRead?.()||'Écho : « Je ne peux pas confirmer l’état du dépôt. »';};
@@ -1952,14 +2420,30 @@ let provisions=carried.some(b=>Object.keys(b.items).some(id=>SURVIVAL_PRODUCTS.s
    response.textContent=host.echoWholesalePropose?.()||'La proposition n’a pas été envoyée.';
   },'Écho prépare la demande. La responsable décide en service; aucun achat ici.'));
   read();host.onCityActionCue?.('echo-signature');
- }else if(p.kind==='meal'){if(getSurvivalServices(survivalContext()).shop)openShop();else openNeeds('Choisissez un repas dans votre sac.');}else if(p.kind==='toilet'){actSurvival({type:'toilet'},false,survivalContext(),true);}else if(p.kind==='water'){if(p.networkTap&&(host.networkTap||host.cafeTap))openNeeds(p.label+' · branché au réseau.');else actSurvival({type:'refill'},false,survivalContext(),true);}else if(p.kind==='wash'){actSurvival({type:'wash'},false,survivalContext(),true);}else if(p.kind==='rest'){openNeeds('Choisissez une pause ou du sommeil dans les services du lieu.');}else if(p.kind==='leisure'){if(current.type==='venue')openLocalActivity();else openNeeds('Un moment pour consulter vos réserves et vous reposer.');}else if(p.kind==='exit'){if(current.type==='lobby'||room.streetEntry)leaveRoom(true);else returnToFloor();}else if(p.kind==='room'&&p.selection){if(p.selection.type==='apartment')openHomeDoor(p.selection.residentId);else enter(current.buildingId,p.selection);}else if(p.kind==='floor')returnToFloor();else if(p.kind==='avenue-stairs')takeAvenueStairs(p);else if(p.kind==='elevator'){if(current.type==='elevator')openDirectory();else enterLift();}else if(p.id==='consigne-return')openDeposit();else if(p.kind==='activity')openLocalActivity();else if(p.kind==='directory')openDirectory();else if(current.type==='venue'){if(getSurvivalServices(survivalContext()).shop||['place','laverie','atelier','fabrique','consigne','pawnshop'].includes(current.venueId))openLocalActivity();else if(locations().some(point=>point.venue===current.venueId))openMissions();else openActivity();}else{const b=show(p.label,'DÉTAIL DU LIEU');b.append(el('p',p.description||'Des objets du quotidien portent les traces d’une vie. Pour connaître cette personne, vous pouvez lui poser vos questions.'));}}});for(const p of locations().filter(atCampaignPoint)){const a=p.interiorAnchor||p.position||{x:0,z:-5};choices.unshift({x:a.x||0,z:a.z||-5,label:'Examiner · '+p.label,run:()=>inspectAt(p)});}for(const p of narrativeView().inspectables.filter(p=>!p.streetHotspotId&&atVenue(p.venueId))){const a=p.interiorAnchor;choices.push({x:a.x,z:a.z,label:'Observer · '+p.label,run:()=>observe(p)});}for(const p of host.getNeighbourObjects?.(room,current)||[])choices.push({...p,label:'Examiner · '+p.label,kind:'neighbour-detail'});const seat=nearbySeatAction();if(seat)choices.push({x:seat.seat.approach.x,z:seat.seat.approach.z,kind:'seat',interactionAnchor:{x:seat.seat.x,y:seat.seat.seatHeight+.17,z:seat.seat.z},label:seat.label,run:()=>useSceneSeat(seat.seat.id)});for(const bag of luggage.visible(sceneKey()))if(bag.location.mode==='ground'){const {x,z}=bag.location.pos;choices.push({x,z,kind:'luggage',interactionAnchor:{x,y:.25,z},label:'Ouvrir · '+LUGGAGE_MODELS[bag.model].label,run:()=>{if(luggage.access(bag.id))openLuggage(bag.id);}});}for(const c of choices){c.maxDistance=['object','repeatable'].includes(c.kind)?2.8:c.kind==='seat'?1.35:c.kind==='luggage'?2.25:(c.id==='refuge-meal'||c.kind==='echo-wholesale')?1.85:3.1;c.sceneKey=sceneKey();}nearestAction=cabinAction()||selectSceneAction(room.privacyCabin?choices.filter(c=>c.id!==room.privacyCabin.hotspotId):room.cafeWcSeat?choices.filter(c=>c.id!=='cafe-toilet'&&c.kind!=='cafe-door'):choices,{player:host.player,colliders:currentColliders(),maxDistance:3.1});}}if(enabled&&!panel.open&&!liftTrip&&!seating.seated){const props=floorObjectActions(),target=props.length?selectSceneAction(props,{player:host.player,colliders:objectWalls(),maxDistance:1.85}):null;if(target&&!nearestAction?.streetDoor&&!nearestAction?.sanitary)nearestAction=target;}actionButton.hidden=!nearestAction;actionButton.textContent=nearestAction?'F · '+nearestAction.label:'';if(trackBuilding){const b=findBuilding(trackBuilding);document.querySelector('#coords').textContent=(trackVenue?trackVenue.name+' · NIVEAU '+trackVenue.floor:b.label)+' · '+Math.round(Math.hypot(streetDoorFor(b,trackVenue?.id).x-host.player.x,streetDoorFor(b,trackVenue?.id).z-host.player.z))+' M';}if(current)document.querySelector('#coords').textContent=roomName.textContent;const view=getCampaignView(campaign);missionButton.textContent=(view.completed?'Épilogue':'Mission')+' · '+(view.mission?.shortTitle||view.mission?.title||'Le seuil')+' ↗';}
- function talk(id){campaignEvent({type:'talk',npcId:id});const line=getCampaignDialogue(id,campaign);return typeof line==='string'?line:line?.text||line?.reply||null;}
- return {catalog,foodStationVisit,privacyCabinFrame,presentResidentWc,requestResidentWc,residentWcActive,proofResidentWc,
+ }else if(p.kind==='meal'){if(getSurvivalServices(survivalContext()).shop)openShop();else openNeeds('Choisissez un repas dans votre sac.');}else if(p.kind==='toilet'){actSurvival({type:'toilet'},false,survivalContext(),true);}else if(p.kind==='water'){if(p.networkTap&&(host.networkTap||host.cafeTap))openNeeds(p.label+' · branché au réseau.');else actSurvival({type:'refill'},false,survivalContext(),true);}else if(p.kind==='wash'){actSurvival({type:'wash'},false,survivalContext(),true);}else if(p.kind==='rest'){openNeeds('Choisissez une pause ou du sommeil dans les services du lieu.');}else if(p.kind==='leisure'){if(current.type==='venue')openLocalActivity();else openNeeds('Un moment pour consulter vos réserves et vous reposer.');}else if(p.kind==='exit'){if(current.type==='lobby'||room.streetEntry)leaveRoom(true);else returnToFloor();}else if(p.kind==='room'&&p.selection){if(p.selection.type==='apartment')openHomeDoor(p.selection.residentId);else enter(current.buildingId,p.selection);}else if(p.kind==='floor')returnToFloor();else if(p.kind==='avenue-stairs')takeAvenueStairs(p);else if(p.kind==='elevator'){if(current.type==='elevator')openDirectory();else enterLift();}else if(p.id==='consigne-return')openDeposit();else if(p.kind==='activity')openLocalActivity();else if(p.kind==='directory')openDirectory();else if(current.type==='venue'){if(getSurvivalServices(survivalContext()).shop||['place','laverie','atelier','fabrique','consigne','pawnshop'].includes(current.venueId))openLocalActivity();else if(locations().some(point=>point.venue===current.venueId))openMissions();else openActivity();}else{const b=show(p.label,'DÉTAIL DU LIEU');b.append(el('p',p.description||'Des objets du quotidien portent les traces d’une vie. Pour connaître cette personne, vous pouvez lui poser vos questions.'));}}});for(const p of locations().filter(atCampaignPoint)){const a=p.interiorAnchor||p.position||{x:0,z:-5};choices.unshift({x:a.x??0,z:a.z??-5,...(a.interactionAnchor?{interactionAnchor:a.interactionAnchor}:{}),label:'Examiner · '+p.label,run:()=>inspectAt(p)});}for(const p of narrativeView().inspectables.filter(p=>!p.streetHotspotId&&atVenue(p.venueId))){const a=p.interiorAnchor;choices.push({x:a.x,z:a.z,label:'Observer · '+p.label,run:()=>observe(p)});}for(const p of host.getNeighbourObjects?.(room,current)||[])choices.push({...p,label:'Examiner · '+p.label,kind:'neighbour-detail'});const seat=nearbySeatAction();if(seat)choices.push({x:seat.seat.approach.x,z:seat.seat.approach.z,kind:'seat',interactionAnchor:{x:seat.seat.x,y:seat.seat.seatHeight+.17,z:seat.seat.z},label:seat.label,run:()=>useSceneSeat(seat.seat.id)});for(const bag of luggage.visible(sceneKey()))if(bag.location.mode==='ground'){const {x,z}=bag.location.pos;choices.push({x,z,kind:'luggage',interactionAnchor:{x,y:.25,z},label:'Ouvrir · '+LUGGAGE_MODELS[bag.model].label,run:()=>{if(luggage.access(bag.id))openLuggage(bag.id);}});}for(const c of choices){c.maxDistance=['object','repeatable'].includes(c.kind)?2.8:c.kind==='seat'?1.35:c.kind==='luggage'?2.25:(c.id==='refuge-meal'||c.kind==='echo-wholesale')?1.85:3.1;c.sceneKey=sceneKey();}nearestAction=cabinAction()||selectSceneAction(room.privacyCabin?choices.filter(c=>c.id!==room.privacyCabin.hotspotId):room.cafeWcSeat?choices.filter(c=>c.id!=='cafe-toilet'&&c.kind!=='cafe-door'):choices,{player:host.player,colliders:currentColliders(),maxDistance:3.1});}}if(enabled&&!panel.open&&!liftTrip&&!seating.seated){const props=floorObjectActions(),target=props.length?selectSceneAction(props,{player:host.player,colliders:objectWalls(),maxDistance:1.85}):null;if(target&&!nearestAction?.streetDoor&&!nearestAction?.sanitary)nearestAction=target;}actionButton.hidden=!nearestAction;actionButton.textContent=nearestAction?'F · '+nearestAction.label:'';if(trackBuilding){const b=findBuilding(trackBuilding);document.querySelector('#coords').textContent=(trackVenue?trackVenue.name+' · NIVEAU '+trackVenue.floor:b.label)+' · '+Math.round(Math.hypot(streetDoorFor(b,trackVenue?.id).x-host.player.x,streetDoorFor(b,trackVenue?.id).z-host.player.z))+' M';}if(current)document.querySelector('#coords').textContent=roomName.textContent;const label=missionHudLabel(view,lead);if(missionButton.textContent!==label)missionButton.textContent=label;
+ let roomLabel='Missions';
+ if(view.mission?.index===1&&['cafe','place'].includes(current?.venueId)){
+  if(localFirstLead())roomLabel=view.destination?.pointId==='arrival_map'?'Piste : lire le plan':'Piste : lire les messages';
+  else if(lead)roomLabel=lead==='cafe'?'Piste : aller au Café':'Piste : aller à la Maison des possibles';
+ }
+ if(view.mission?.index===2){
+  const archive=catalog.venueBuilding.archives,entry=findBuilding(archive);
+  if(current?.type==='landing'&&entry?.id===current.buildingId&&
+     current.floor===floorFor(entry,{type:'venue',venueId:'archives'}))roomLabel='Piste : entrer aux Archives';
+  else if(atVenue('archives'))roomLabel=view.objectives.some(o=>o.pointId==='civic_clock'&&!o.done)?
+   'Piste : lire le calendrier civil':'Piste : lire le relevé du ciel';
+ }
+ if(roomMission.textContent!==roomLabel)roomMission.textContent=roomLabel;}
+ function talk(id){const line=getCampaignDialogue(id,campaign);campaignEvent({type:'talk',npcId:id});return typeof line==='string'?line:line?.text||line?.reply||null;}
+ return {readOpeningClue(id){
+   const clue=room?.hotspots.find(p=>p.kind==='seuil-opening-clue'&&p.id===id);
+   return !!clue&&openSeuilClue(clue);
+  },catalog,foodStationVisit,groceryCounterWitness,cafeCoffeeScene,paidRetailMealSeatWitness,homeWaterAvailable,privacyCabinFrame,presentResidentWc,requestResidentWc,residentWcActive,proofResidentWc,
   crossCafeThreshold(direction,arrival){
    if(direction==='exit')return current?.venueId==='cafe'&&room?.streetEntry&&leaveRoom(true,arrival)!==false;
    return !current&&!!catalog.venueBuilding.cafe&&enterCafeByDoor(catalog.venueBuilding.cafe,arrival);
   },
  exchangeContainer(id,npcId,way){return luggage.exchangeContainer(id,npcId,way,{authorized:host.getConversationNpcId?.()===npcId});},
  getResidentContainers:npcId=>luggage.list().filter(b=>b.owner==='pnj:'+npcId),
- settleCreditBalance:survival.settleCreditBalance,assessSeatHelp:id=>seating.assess(id),actOnSeatHelp,reopenSeatAction,resetAirResident:id=>street.resetResident(id),payAirFare:price=>survival.payFictionalOrder(price,()=>true),refundAirFare:price=>survival.receiveCivicWage(price,()=>true),receiveCivicWage:survival.receiveCivicWage,vacantHomeFloor,reassignHomeFloor,orderBarFerment,buyRetailItem:survival.buyRetailItem,get heldObject(){return heldObject.current;},get droppedObjects(){return heldObject.visible(sceneKey());},dropHeld,openLuggage,get luggage(){return luggage.list();},get visibleLuggage(){return luggage.visible(sceneKey());},checkLuggageLoad:luggage.checkLoad,loadLuggage:luggage.load,unloadLuggage:luggage.unload,get bagItems(){return getInventoryItems(survival.snapshot());},moveBagItem:survival.moveBagItem,settleTailorPayment:(price,settle)=>survival.payFictionalOrder(price,settle),refreshRenovation(){if(['fabrique','vetements'].includes(current?.venueId))refreshObjectGeometry();},jumpToResident,restoreLocation,enterAtSeuilForOpening,equipArrivalBag,arrivalCityHint,buyFromGrowth,get focus(){return current&&nearestAction&&!panel.open&&!liftTrip?{label:nearestAction.label,anchor:nearestAction.interactionAnchor||{x:nearestAction.x,y:1.1,z:nearestAction.z}}:null;},get seated(){return seating.seated;},get eyeHeight(){return wcEyeHeight();},get seatState(){return seating.state;},get seats(){return JSON.parse(JSON.stringify(availableSeats()));},standUp,openSeat,openStreetObject,openBalconyDoor:openHomeDoor,get current(){return current;},get room(){return room;},get lampRepairRecorded(){return room?.venueId==='atelier'&&lampRepairRecorded;},get indoors(){return !!current;},get moveMultiplier(){return survival.view.moveMultiplier*Math.max(.76,1-luggage.burden()*.014);},get survivalView(){return survival.view;},recoveryPoints,get campaignView(){return getCampaignView(campaign);},get worldConsequences(){return worldEffects();},workApproach:venueId=>venueWorkApproach(findBuilding(catalog.venueBuilding[venueId]),venueId,host.isStreetPositionSafe),escortScene:sceneKey,sceneVisitRevision:()=>sceneVisit,escortStorefronts,escortVenueRoute,escortDestinationOpen(target){return publicEscortDoor(findBuilding(target?.buildingId),{type:'venue',venueId:target?.venueId});},escortCheckpointAllowed:()=>!current||!liftTrip&&current.type==='venue'&&!RELATIONSHIP_VENUES.some(v=>v.id===current.venueId)&&!roomAccessIssue(findBuilding(current.buildingId),current),escortAuthorized:()=>!current||!liftTrip&&!roomAccessIssue(findBuilding(current.buildingId),current),visibleResidents,residentLocations,confirmedWorkPresence,canMove,tick,interact,enter,exit,routeToHome(id){if(!host.getRelationship(id)?.apartmentInvited){host.toast('Une invitation est nécessaire.');return;}const bid=catalog.homeBuilding[id],building=findBuilding(bid);if(!building)return;routeTo(bid,true);host.toast('Appartement au niveau '+building.roomFloors.apartments[id]+'. Entrez puis prenez l’ascenseur.');},openBuildings,jumpToPlace,mapPlaces,openDirectory,openEntrance,visitBuildingRoom,visitRentalApartment,routeToVenue,openMissions,openNotebook,observe,openInventory,openNeeds,openShop,openObject,openRepeatable,experienceView:id=>getExperienceView(experiences,id),narrativePayload:id=>narrative.choices.guide===id?{version:1,inspected:['nw_pause','nw_shade'],comparisons:[],corroborated:[],choices:{...narrative.choices},lastEvent:{accepted:false,changed:false,notice:''}}:undefined,experiencePayload:id=>({version:1,npcs:experiences.npcs[id]?{[id]:experiences.npcs[id]}:{}}),giftOffer,claimGift,giveFromBag,ownedGiftStatus,receiveOwnedGift,ownedPurchaseStatus,purchaseOwnedItem,barterOwnedItems,talk,campaignEvent,snapshot:()=>{const pending=street.pendingEntrySnapshot(canonicalLocations());return {version:1,location:locationSnapshot(),...(cafeChairPose?{cafeChairPose}:{}),campaign,...(pending.length?{pendingStreetArrivals:pending}:{}),...(Object.keys(durableWorld).length>1?{durableWorld}:{}),visited:[...visited],daily,survival:survival.snapshot(),luggage:luggage.snapshot(),playerObjects:heldObject.snapshot(),activities:activities.snapshot(),experiences,narrative};},routeToResident,residentLocator,knockAtResidence};
+ settleCreditBalance:survival.settleCreditBalance,assessSeatHelp:id=>seating.assess(id),actOnSeatHelp,reopenSeatAction,resetAirResident:id=>street.resetResident(id),payAirFare:price=>survival.payFictionalOrder(price,()=>true),refundAirFare:price=>survival.receiveCivicWage(price,()=>true),receiveCivicWage:survival.receiveCivicWage,vacantHomeFloor,reassignHomeFloor,orderBarFerment,buyRetailItem:survival.buyRetailItem,consumeRoofKit:survival.consumeRoofKit,get heldObject(){return heldObject.current;},get droppedObjects(){return heldObject.visible(sceneKey());},dropHeld,openLuggage,get luggage(){return luggage.list();},get visibleLuggage(){return luggage.visible(sceneKey());},checkLuggageLoad:luggage.checkLoad,loadLuggage:luggage.load,unloadLuggage:luggage.unload,get bagItems(){return getInventoryItems(survival.snapshot());},moveBagItem:survival.moveBagItem,settleTailorPayment:(price,settle)=>survival.payFictionalOrder(price,settle),refreshRenovation(){if(['fabrique','vetements'].includes(current?.venueId))refreshObjectGeometry();},jumpToResident,restoreLocation,get locationResumeNotice(){return locationResumeNotice;},enterAtSeuilForOpening,equipArrivalBag,claimArrivalCredits,carryArrivalTrace,arrivalCityHint,buyFromGrowth,get focus(){return current&&nearestAction&&!panel.open&&!liftTrip?{label:nearestAction.label,anchor:nearestAction.interactionAnchor||{x:nearestAction.x,y:1.1,z:nearestAction.z}}:null;},get seated(){return seating.seated;},get eyeHeight(){return wcEyeHeight();},get seatState(){return seating.state;},get seats(){return JSON.parse(JSON.stringify(availableSeats()));},standUp,openSeat,openStreetObject,openBalconyDoor:openHomeDoor,get current(){return current;},get room(){return room;},get lampRepairRecorded(){return room?.venueId==='atelier'&&lampRepairRecorded;},get indoors(){return !!current;},get moveMultiplier(){return survival.view.moveMultiplier*Math.max(.76,1-luggage.burden()*.014);},get survivalView(){return survival.view;},recoveryPoints,get campaignView(){return getCampaignView(campaign);},get worldConsequences(){return worldEffects();},workApproach:venueId=>venueWorkApproach(findBuilding(catalog.venueBuilding[venueId]),venueId,host.isStreetPositionSafe),escortScene:sceneKey,sceneVisitRevision:()=>sceneVisit,escortStorefronts,escortVenueRoute,escortDestinationOpen(target){return publicEscortDoor(findBuilding(target?.buildingId),{type:'venue',venueId:target?.venueId});},escortCheckpointAllowed:()=>!current||!liftTrip&&current.type==='venue'&&!RELATIONSHIP_VENUES.some(v=>v.id===current.venueId)&&!roomAccessIssue(findBuilding(current.buildingId),current),escortAuthorized:()=>!current||!liftTrip&&!roomAccessIssue(findBuilding(current.buildingId),current),visibleResidents,residentLocations,confirmedWorkPresence,confirmedHouseholdPresence,confirmedCantineCounter,canMove,tick,interact,enter,exit,routeToHome(id){if(!host.getRelationship(id)?.apartmentInvited){host.toast('Une invitation est nécessaire.');return;}const bid=catalog.homeBuilding[id],building=findBuilding(bid);if(!building)return;routeTo(bid,true);host.toast('Appartement au niveau '+building.roomFloors.apartments[id]+'. Entrez puis prenez l’ascenseur.');},openBuildings,jumpToPlace,mapPlaces,openDirectory,openEntrance,visitBuildingRoom,visitRentalApartment,routeToVenue,openMissions,openNotebook,observe,openInventory,openNeeds,openShop,openObject,openRepeatable,experienceView:id=>getExperienceView(experiences,id),narrativePayload:id=>narrative.choices.guide===id?{version:1,inspected:['nw_pause','nw_shade'],comparisons:[],corroborated:[],choices:{...narrative.choices},lastEvent:{accepted:false,changed:false,notice:''}}:undefined,experiencePayload:id=>({version:1,npcs:experiences.npcs[id]?{[id]:experiences.npcs[id]}:{}}),giftOffer,claimGift,giveFromBag,ownedGiftStatus,receiveOwnedGift,ownedPurchaseStatus,purchaseOwnedItem,barterOwnedItems,talk,campaignEvent,snapshot:()=>{const locations=canonicalLocations(),pending=street.pendingEntrySnapshot(locations),departures=street.pendingDepartureSnapshot(locations);return {version:1,location:locationSnapshot(),...(arrivalTrace?{arrivalTrace:true}:{}),...(cafeChairPose?{cafeChairPose}:{}),campaign,...(pending.length?{pendingStreetArrivals:pending}:{}),...(departures.length?{pendingStreetDepartures:departures}:{}),...(Object.keys(durableWorld).length>1?{durableWorld}:{}),visited:[...visited],daily,survival:survival.snapshot(),luggage:luggage.snapshot(),playerObjects:heldObject.snapshot(),activities:activities.snapshot(),experiences,narrative};},routeToResident,residentLocator,socialWitness,sceneColliders:currentColliders,knockAtResidence};
 }

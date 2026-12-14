@@ -212,8 +212,9 @@ test('a loose object stays in its own room and cannot be claimed from the street
 
 // Exercise the chat bag controls from game.js with real exploration and a DOM
 // fixture; only renderer, audio, and resident reachability are substituted.
-test('chat bag gift: cancel, confirm once, leave inventory, export/reload and recover exact nested contents',async()=>{
+test('chat bag gift: closed partition prevents transfer; confirm once, export/reload and recover exact nested contents',async()=>{
  const {runInNewContext}=await import('node:vm');
+ const {isPlayerGreetingSightClear}=await import('../public/player-greetings.js');
  const {LUGGAGE_MODELS,isContainerGiftText}=await import('../public/player-luggage.js');
  const {OWNED_GIFT_ITEMS}=await import('../public/survival.js');
  const {parseSaveImport,prepareSaveExport}=await import('../public/save-transfer.js');
@@ -229,12 +230,13 @@ test('chat bag gift: cancel, confirm once, leave inventory, export/reload and re
  ]};
  const occupied=(owner)=>({version:1,bags:initial.bags.map((b,i)=>({...b,owner,...(i===0?{location:{mode:owner==='cindy'?'hand':'resident'}}:{})}))});
  function bind(f){
-  const history=[],events=[],cues=[];const dialogue=new NodeStub('dialog');let mode='give',atReach=true,activeNpc=npc,saved=null;
+  const history=[],events=[],cues=[];const dialogue=new NodeStub('dialog');let mode='give',atReach=true,activeNpc=npc,saved=null,partitionClosed=false;
   const badge=(tag,t)=>{const node=new NodeStub(tag);node.textContent=t;return node;};
   const saveLife=()=>{saved=JSON.parse(JSON.stringify({...f.sim.snapshot(1000),exploration:f.explore.snapshot()}));};
-  const env={LUGGAGE_MODELS,isContainerGiftText,SURVIVAL_PRODUCTS,RECOVERY_ITEMS,OWNED_GIFT_ITEMS,explore:f.explore,objectExchange:dialogue,containerOffer:null,transferNotice:'',objectExchangeGeneration:0,
+  const env={LUGGAGE_MODELS,isContainerGiftText,SURVIVAL_PRODUCTS,RECOVERY_ITEMS,OWNED_GIFT_ITEMS,explore:{...f.explore,current:{type:'venue'},sceneColliders:()=>partitionClosed?[{x:0,z:1,w:2,d:.2,h:2}]:[],get luggage(){return f.explore.luggage;}},objectExchange:dialogue,containerOffer:null,transferNotice:'',objectExchangeGeneration:0,
    life:f.sim,bagSignals:new Map(),cityDirector:{recordPlayerRequest:(...args)=>events.push(args)},soundscape:{cue:s=>cues.push(s)},
    textEl:badge,actionButton(t,fn){const b=badge('button',t);b.onclick=fn;return b;},
+   player:{x:0,z:0},renderNpcs:[{id:npc.id,x:0,z:2}],isPlayerGreetingSightClear,
    get chatNpc(){return activeNpc;},dialogueRequests:{get:()=>null},residentWithinReach:()=>atReach,getRelationship:()=>({repairNeeded:0,trust:65}),relationships:{},
    saveLife,clearCreditOffer(){},$:()=>({hidden:false,focus(){}}),
    recordResidentLine(_n,question,reply){history.push([question,reply]);saveLife();},
@@ -245,7 +247,7 @@ test('chat bag gift: cancel, confirm once, leave inventory, export/reload and re
   f.host.closeChat=()=>{activeNpc=null;};
   runInNewContext(production,env);
   const button=(label)=>{const found=buttons(dialogue).find(b=>b.textContent.includes(label));assert.ok(found,label);return found;};
-  return {env,dialogue,history,events,cues,button,click:label=>button(label).onclick(),setReach:value=>{atReach=value;},rejoin:()=>{activeNpc=npc;},get saved(){return saved;}};
+  return {env,dialogue,history,events,cues,button,click:label=>button(label).onclick(),setReach:value=>{atReach=value;},setPartition:value=>{partitionClosed=value;},rejoin:()=>{activeNpc=npc;},get saved(){return saved;}};
  }
  const f=setup({survival:{version:2,credits:43,inventory:{pain:4,fruits:1}},luggage:initial});
  let imported,before;
@@ -267,7 +269,9 @@ test('chat bag gift: cancel, confirm once, leave inventory, export/reload and re
   a.setReach(false);a.click('Confirmer le transfert');a.setReach(true);
   assert.deepEqual(f.explore.snapshot(),before);
   const confirm=a.button('Confirmer le transfert');
-  confirm.onclick();confirm.onclick();
+  a.setPartition(true);confirm.onclick();
+  assert.deepEqual(f.explore.snapshot(),before);assert.equal(a.history.length,0);assert.equal(a.events.length,0);
+  a.setPartition(false);confirm.onclick();confirm.onclick();
   assert.equal(a.history.length,1);
   assert.match(a.history[0][1],/reçu avec ce qu’il y a dedans/);
   assert.equal(a.events.length,1);
@@ -411,7 +415,7 @@ test('the opening equips the actual starter bag at the city entry once and keeps
  const f=setup();try{
   Object.assign(f.host.player,{x:0,z:27});
   assert.equal(f.explore.equipArrivalBag(),true);
-  assert.equal(f.explore.snapshot().survival.credits,18);
+  assert.equal(f.explore.snapshot().survival.credits,40);
   assert.ok(f.explore.luggage.some(r=>r.id==='valise_depart'&&r.location.mode==='hand'));
   const state=f.explore.snapshot();
   assert.equal(f.explore.equipArrivalBag(),true);
@@ -421,12 +425,12 @@ test('the opening equips the actual starter bag at the city entry once and keeps
   f.explore.openLuggage('valise_depart');click(panel(f),'Relire la lettre de la valise');
   assert.match(panel(f).textContent,/trois traits/);
  }finally{f.finish();}
- const resumed=setup({version:1,arrivalPending:true,survival:createSurvivalState({version:2,credits:0,collectedRecovery:{valise_depart:0}}),
+ const resumed=setup({version:1,arrivalPending:true,survival:createSurvivalState({version:2,credits:0,collectedRecovery:{valise_depart:0},starterCredit40:true}),
   luggage:{version:1,bags:[]}});
  try{
   Object.assign(resumed.host.player,{x:0,z:27});
   assert.equal(resumed.explore.equipArrivalBag(),true);
-  assert.equal(resumed.explore.snapshot().survival.credits,0);
+  assert.equal(resumed.explore.snapshot().survival.credits,40);
   assert.ok(resumed.explore.luggage.some(r=>r.id==='sac_reprise'&&r.location.mode==='worn'));
   resumed.explore.openLuggage('sac_reprise');click(panel(resumed),'Lire le papier dans le sac');
   assert.match(panel(resumed).textContent,/trois traits/);
@@ -541,4 +545,35 @@ test('INV03: a stale consume action from the suitcase cannot spend a second port
   assert.equal(pack(),1);
   assert.equal(f.explore.snapshot().daily.meal,meals+1);
  }finally{f.finish();}
+});
+
+test('Café purchase is visible from its receipt and the main inventory even with an equipped suitcase',()=>{
+ const saved={survival:{...createSurvivalState(),credits:40,inventory:{},needs:{...createSurvivalState().needs,food:40}},
+  luggage:{version:1,bags:[{id:'valise_depart',model:'suitcase',owner:'cindy',items:{pain:1},location:{mode:'hand'}}]}};
+ const f=setup(saved,true);let after;
+ try{
+  openService(f,'cafe','oscar');enter(f,'cafe');
+  const till=f.explore.room.hotspots.find(h=>h.id==='food-register');
+  Object.assign(f.host.player,{x:till.x,z:till.z});f.explore.openShop();
+  const buy=buttons(panel(f)).find(b=>b.attrs['aria-label']?.includes('Acheter · Croissant des Aurores'));
+  assert.ok(buy&&!buy.disabled);buy.onclick();
+  assert.equal(f.explore.snapshot().survival.credits,37);
+  assert.equal(f.explore.snapshot().survival.inventory.croissant_aurores,1);
+  buy.onclick();assert.equal(f.explore.snapshot().survival.credits,37,'stale menu cannot charge twice');
+  click(panel(f),'Voir dans mon inventaire');
+  assert.match(panel(f).textContent,/Provisions dans tes poches.*Croissant des Aurores/);
+  click(panel(f),'Prendre en main · Croissant des Aurores');assert.equal(f.explore.heldObject.id,'croissant_aurores');
+  f.document.querySelector('#inventoryQuick').onclick();assert.match(panel(f).textContent,/Ton inventaire/);
+  assert.match(panel(f).textContent,/Manger · Croissant des Aurores ×1/);
+  assert.deepEqual(f.explore.snapshot().luggage.bags[0].items,{pain:1});
+  after=JSON.parse(JSON.stringify(f.explore.snapshot()));
+ }finally{f.finish();}
+ const resumed=setup(after);
+ try{
+  resumed.explore.openInventory();
+  click(panel(resumed),'Manger · Croissant des Aurores ×1');
+  assert.equal(resumed.explore.snapshot().survival.inventory.croissant_aurores,0);
+  assert.equal(resumed.explore.snapshot().survival.needs.food,70);
+  assert.equal(resumed.explore.snapshot().survival.credits,37);
+ }finally{resumed.finish();}
 });

@@ -2,17 +2,24 @@ const LIMIT=9999;
 export const CAFE_WASH_SECONDS=3;
 export const CAFE_WASH_BATCH=2, CAFE_COUNTER_MINUTES=5;
 const count=n=>Number.isInteger(n)&&n>=0&&n<=LIMIT;
+const dishFields=new Set(['carried','dirty','version','washed','batch','counterUntil']);
 export function validCafeDishes(s){
- return !!s&&Object.keys(s).sort().join(',')==='carried,dirty,version,washed'&&s.version===1&&[s.carried,s.dirty,s.washed].every(count);
+ return !!s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>dishFields.has(k))&&
+ s.version===1&&[s.carried,s.dirty,s.washed].every(count)&&
+ (!Object.hasOwn(s,'batch')||Number.isInteger(s.batch)&&s.batch>=0&&s.batch<CAFE_WASH_BATCH)&&
+ (!Object.hasOwn(s,'counterUntil')||Number.isFinite(s.counterUntil)&&s.counterUntil>=0&&s.counterUntil<=1e8+CAFE_COUNTER_MINUTES);
 }
 export function createCafeDishes(saved){
- const s=validCafeDishes(saved)?{...saved}:{version:1,carried:0,dirty:0,washed:0};
- let elapsed=0,working=false,batch=0,counterUntil=0;
+ const value=validCafeDishes(saved)?saved:{version:1,carried:0,dirty:0,washed:0};
+ const {batch:priorBatch=0,counterUntil:priorTurn=0,...s}=value;
+ // Only completed washes and the shift priority persist, never partial sink time.
+ let elapsed=0,working=false,batch=priorBatch,counterUntil=priorTurn;
  function counterTurn(minute){return Number.isFinite(minute)&&minute<counterUntil;}
  function resumeAfterSale(minute){
   if(counterTurn(minute)){counterUntil=0;return true;}
   return false;
  }
+ function canAddDirty(){return s.dirty<LIMIT;}
  function used(onsite){
   const key=onsite?'dirty':'carried';
   if(s[key]>=LIMIT)return false;
@@ -46,5 +53,23 @@ export function createCafeDishes(saved){
   }
   return done;
  }
- return {used,giveBack,shouldWash,advance,counterTurn,resumeAfterSale,view:()=>({...s,working}),snapshot:()=>({...s})};
+ return {used,canAddDirty,giveBack,shouldWash,advance,counterTurn,resumeAfterSale,view:()=>({...s,working}),snapshot:()=>({...s,...(batch?{batch}:{}),...(counterUntil?{counterUntil}:{})})};
+}
+
+// Call only after the machine and guest seat have both been witnessed.
+// A rejected checkout leaves the shared water and dish queue untouched.
+export function commitSeatedCafeCoffee({water,dishes,beans,settle}){
+ if(beans<1||!dishes.canAddDirty()||!water.draw('cafe',settle))return false;
+ dishes.used(true);
+ return true;
+}
+
+export function cafeDishWait(dishes,{paused,open,staffOnShift,potable}={}){
+ if(!dishes?.dirty)return '';
+ if(paused)return 'Vaisselle en pause';
+ if(open!==true||staffOnShift!==true)return 'En attente du prochain quart d’Oscar';
+ if(!potable)return 'Rinçage en attente d’eau';
+ if(dishes.working)return 'Oscar lave une tasse à l’évier';
+ if(dishes.counterTurn)return 'Priorité au comptoir, vaisselle en attente';
+ return 'En attente à l’évier';
 }

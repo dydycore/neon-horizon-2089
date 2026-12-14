@@ -430,24 +430,24 @@ function gestureTemperament(n,p){
 // shifting weight, adjusting a sleeve and scanning the room do not count as
 // gameplay actions, conversations, movement, seat use, or proof of work.
 function neutralPresence(phase,p,manner,{queued=false,seated=false,mode}={}){
- const scanScale=(queued||mode==='wait')?.12:(seated||mode==='rest')?.16:mode==='survey'?.28:.20;
+ const scanScale=(queued||mode==='wait')?.18:(seated||mode==='rest')?.16:mode==='survey'?.28:mode==='prepare'?.23:.20;
  const prep=!queued&&mode==='prepare';
  const slow=phase*manner.tempo*(prep?1.15:mode==='rest'?.77:1);
  const lean=Math.sin(slow*.34+p.id*.91)*(.021+.004*(p.id%4));
  // One small one-handed adjustment per resident-specific cycle, not a wave.
- const beat=Math.sin(slow*(.33+(p.id%5)*.022)+p.id*1.39);
+ const waiting=queued||mode==='wait', beat=Math.sin(slow*((waiting?.63:prep?.49:.33)+(p.id%5)*.022)+p.id*1.39);
  const rise=clamp((beat-.76)/.24,0,1),settle=rise*rise*(3-2*rise);
  const scan=Math.sin(slow*(.29+(p.id%7)*.021)+p.id*.88);
- return {lean:lean*(queued?.72:1),settle:settle*manner.scope,side:p.id%2?1:-1,
+ return {lean:lean*(queued?.72:1),settle:settle*manner.scope*(waiting?1.22:1),side:p.id%2?1:-1,
   gaze:scan*scanScale*manner.scope};
 }
 /** Pure, time-driven pose contract for WebGL and software rendering alike. */
 export function residentActivityPose(n={},time=0){
- if(!n.walking&&Number.isFinite(n.wcSit)&&n.wcSit>0){
-  const base={...n,wcSit:undefined,reduceMotion:true,held:false,conversationGesture:null,foundPickup:null};
-  const down=residentActivityPose({...base,activityPose:'sit-social'},time),b=clamp(n.wcSit,0,1);
+ if(!n.walking&&Number.isFinite(n.wcSit)&&n.wcSit>0||Number.isFinite(n.taxiSit)&&n.taxiSit>0){
+  const base={...n,wcSit:undefined,taxiSit:undefined,walking:false,reduceMotion:true,held:false,conversationGesture:null,foundPickup:null};
+  const taxi=Number.isFinite(n.taxiSit),down=residentActivityPose({...base,activityPose:taxi?'sit-passenger':'sit-social'},time),b=clamp(taxi?n.taxiSit:n.wcSit,0,1);
   if(b===1)return down;
-  const up=residentActivityPose({...base,activityPose:'idle'},time),mixN=(x,y)=>x+(y-x)*b;
+  const up=residentActivityPose({...base,walking:taxi&&n.walking,activityPose:'idle'},time),mixN=(x,y)=>x+(y-x)*b;
   const point=(a,c)=>a.map((v,i)=>mixN(v,c[i]));
   const bones=(a,c)=>a.map((o,i)=>Object.fromEntries(Object.entries(o).map(([k,v])=>
    [k,Array.isArray(v)?point(v,c[i][k]):v])));
@@ -544,7 +544,7 @@ export function residentActivityPose(n={},time=0){
   }
   if(rope)footLift=hop;
   if(dance){const step=Math.max(0,side*rhythm);footLift=.08*step*step;swing=.15*step;}
-  const foot=seated?[side*.14,kind==='sit-passenger'?.265:.095,.51]:skate?[side*.064,.177,side*.232]:[side*(.108+(dance?.10*Math.max(0,side*rhythm):0)),.095+footLift,swing];
+  const foot=seated?[side*.14,kind==='sit-passenger'?(Number.isFinite(n.passengerFootY)?clamp(n.passengerFootY,.10,.36):.265):.095,.51]:skate?[side*.064,.177,side*.232]:[side*(.108+(dance?.10*Math.max(0,side*rhythm):0)),.095+footLift,swing];
   const knee=reaching?[side*.124,.52-.26*pickupBend,.04+.22*pickupBend]:seated?[side*.14,seat+.055,.43]:skate?[side*.10+lean*.55,.56+bob,side*.16+.08+lead]:[side*.112,.52+bob+footLift*.28,swing*.52+.025+footLift*.12];
   legs.push({side,hip:[side*.102+lean*.68+weight,seated?seat+.11:.94+bob,lead-(reaching?.10*pickupBend:0)],knee,ankle:[foot[0],foot[1]+.05,foot[2]],foot});
   const rootX=p.shoulder*.78;
@@ -682,7 +682,7 @@ export function residentMesh(n,time,detail=2) {
  const p=appearance(n),m=meshBuilder(),pose=residentActivityPose(n,time),{bob}=pose;
  // Restrict the new rig to the poses where it has passed deformation checks.
  const fullCostume=n.costumeRig;
- const fullBergs=false; // The public snapshot uses the procedural resident fallback.
+ const fullBergs=n.id==='kael'&&n.fullBergs===true;
  const segments=detail===2?7:5,pants=tint(p.coat,p.style===2?.47:.61),boot=p.style===1?[.14,.11,.081]:p.style===4?[.12,.145,.153]:[.095,.106,.109];
  if(!fullBergs&&!fullCostume)for(let j=0;j<2;j++){
   const {side,hip,knee,ankle,foot}=pose.legs[j],{shoulder,elbow,hand}=pose.arms[j];

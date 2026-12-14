@@ -29,9 +29,9 @@ const topics={
   ['Tu entends la corde contre la membrane?','Oui. Remonte l’attache d’un cran, pas plus.','Si je la laisse, elle va demander à jouer au studio. Remonte l’attache.','Une marche plus haut, ça devrait arrêter le frottement.','Je la remonte d’un cran.'],
  ],
  gare:[
-  ['La flèche du quai reste allumée quand la rame est partie.','Lis le numéro fixe au-dessus. La flèche accuse un retard.','La flèche est toujours la dernière à arriver, ici. Regarde le numéro.','Je me fie au numéro du quai. Ce voyant prend son temps.','Je regarde le numéro, merci.'],
+  ['Le voyant reste allumé après le retrait d’une caisse.','Vérifie le numéro de lot au registre : le voyant peut avoir du retard.','Le voyant est toujours le dernier au courant. Regarde le numéro de lot.','Je me fie au numéro du lot. Ce voyant prend son temps.','Je regarde le numéro, merci.'],
   ['Tu passes la housse par la rampe ou par l’escalier?','Rampe. La housse est trop large pour le virage en haut.','Par l’escalier, si tu veux la plier en accordéon. Donc la rampe.','Rampe. Je te tiens un coin si tu veux.','On prend la rampe.'],
-  ['Le rail vibre deux fois juste avant le départ.','La première annonce l’alimentation. Attends la deuxième.','Le premier bruit, c’est pas ton train qui tousse. Attends le second.','Attends encore un bruit; après, ça se calme.','Oui, il vient de passer.'],
+  ['J’ai entendu la roue du chariot cogner deux fois.','On regarde l’attache et la roue avant de le charger.','J’aimerais mieux vérifier que de l’entendre tousser dans une pente.','Je vais le pousser à vide pour isoler le bruit.','D’accord, je tiens la caisse.'],
  ],
  atelier:[
   ['La vis reprend de travers quand je serre d’un seul côté.','Dévisse-la d’un tour. Ensuite, serre les deux en alternant.','Elle essaie de s’évader. Desserre et reprends des deux côtés.','Desserre-la un peu. Je tiens la plaque pendant que tu reprends.','Je reprends doucement, alors.'],
@@ -105,7 +105,7 @@ const alias={boulangerie:'cantine',epicerie:'marche',fabrique:'atelier',electron
  bibliotheque:'archives',serre_semences:'jardin',observatoire:'avenue',belvedere:'avenue',galerie:'arts',cinema:'arts',musique:'arts',
  laverie:'maison',vetements:'maison',atelier_reversible:'atelier',ecole:'place',jeux:'place',sport:'place',police:'place',hopital:'place'};
 const names={bar:'au Virage',cafe:'au Café des aurores',cantine:'à la Cantine des voisins',boulangerie:'à la boulangerie',marche:'au Marché circulaire',epicerie:'à l’épicerie',
- jardin:'au Jardin des racines',atelier:'aux Ateliers des Lucioles',fabrique:'à la Fabrique partagée',gare:'à la Halte du métro aérien',
+ jardin:'au Jardin des racines',atelier:'aux Ateliers des Lucioles',fabrique:'à la Fabrique partagée',gare:'au centre d’approvisionnement',
  archives:'aux Archives des voix',bibliotheque:'à la Mnémothèque',place:'à la Place des possibles',galerie:'à la Galerie des reflets',
  musique:'au Studio des résonances',cinema:'au cinéma des Lucarnes',observatoire:'au parvis de l’observatoire',electronique:'au comptoir électronique',home:'chez moi'};
 const catalog=place=>topics[alias[place]||place]||null;
@@ -205,8 +205,8 @@ export function shortNeighbourDeferral(n,{place,persona}={}){
  if(n.hunger>80&&next&&n.walking)return ['Tu sais où on peut manger dans le coin?','Je passe '+next+'. Pour manger sans payer, c’est au refuge sur la place.'];
  if(n.hunger>80)return ['Je peux te demander pour le panneau du coin?','Après mon repas? En attendant, regarde la petite ligne fixe, sous la flèche.'];
  if(n.energy<24)return ['Tu as vu si la rampe sous la passerelle est ouverte?','J’ai pas vérifié. La borne à l’entrée montre le trajet au sol.'];
- const local=place==='cafe'||place==='cantine'?'Le comptoir prend encore les demandes?':place==='gare'?'Le quai a reçu la prochaine heure?':'Tu as pu regarder le relevé?';
- const content=place==='cafe'||place==='cantine'?'Je termine une commande. Regarde l’ardoise au comptoir, elle est à jour.':place==='gare'?'Je finis la vérification du quai. Regarde la borne des départs.':persona==='exact'?'Pas encore. Je termine la mesure avant de te dire n’importe quoi.':'Je finis mon quart. Laisse le relevé sur la table.';
+ const local=place==='cafe'||place==='cantine'?'Le comptoir prend encore les demandes?':place==='gare'?'La prochaine collecte est confirmée ?':'Tu as pu regarder le relevé?';
+ const content=place==='cafe'||place==='cantine'?'Je termine une commande. Regarde l’ardoise au comptoir, elle est à jour.':place==='gare'?'Je vérifie l’inventaire. S’il y a une collecte confirmée, elle sera au tableau des commandes.':persona==='exact'?'Pas encore. Je termine la mesure avant de te dire n’importe quoi.':'Je finis mon quart. Laisse le relevé sur la table.';
  return [local,content];
 }
 
@@ -251,8 +251,8 @@ const workAt={
   ['Pour comparer deux projections, on garde le même fond ou on essaie les deux sur des surfaces différentes ?','Le même fond au départ. Sinon impossible de séparer le projecteur et la surface.','Le même fond. Pas besoin d’inviter une troisième variable à la fête.','Je commencerais avec le même fond. Ensuite, on pourra voir si l’autre surface rend le travail plus agréable à regarder.','Alors qu’est-ce qu’on note pour ne pas mélanger les deux essais ?','La surface et la distance à chaque essai. On ne conclut rien sur la machine si on a changé les deux ensemble.']
  ],
  gare:[
-  ['Pour un relevé du quai, tu inscrirais l’heure où tu l’as pris ou celle affichée sur la borne ?','Les deux, dans deux colonnes. La mesure ne devient pas un horaire de départ.','Les deux. Sinon c’est la borne qui va nous faire dire qu’on est en retard.','Les deux, avec une note pour la personne qui prendra la suite.','Et si les heures ne concordent pas, qu’est-ce qu’on transmet au prochain quart ?','Je laisserais les deux valeurs en indiquant laquelle vient de la borne. Personne ne doit prendre une mesure pour un départ confirmé.'],
-  ['Si on compare les vibrations du rail, on écoute depuis le quai ou juste à côté du passage ?','Depuis le même endroit aux deux essais, sinon la comparaison ne vaut rien.','Du même banc. J’aimerais comparer le bruit, pas nos talents d’acrobates.','Je resterais au même endroit, loin du passage, pour que le prochain quart puisse refaire l’essai.','Et on note quoi à part l’endroit ?','L’heure et si une rame passait. Sans ça, on garde l’observation sans poser de diagnostic.']
+  ['Pour un relevé du dépôt, tu inscrirais l’heure où tu l’as pris ou celle affichée sur la borne ?','Les deux, dans deux colonnes. La mesure ne devient pas un horaire de départ.','Les deux. Sinon c’est la borne qui va nous faire dire qu’on est en retard.','Les deux, avec une note pour la personne qui prendra la suite.','Et si les heures ne concordent pas, qu’est-ce qu’on transmet au prochain quart ?','Je laisserais les deux valeurs en indiquant laquelle vient de la borne. Personne ne doit prendre une mesure pour un départ confirmé.'],
+  ['Si on compare les vibrations du chariot, on écoute à vide ou avec une caisse ? ?','Depuis le même endroit aux deux essais, sinon la comparaison ne vaut rien.','Du même banc. J’aimerais comparer le bruit, pas nos talents d’acrobates.','Je resterais au même endroit, loin du passage, pour que le prochain quart puisse refaire l’essai.','Et on note quoi à part l’endroit ?','L’heure et le poids de la charge. Sans ça, on garde l’observation sans poser de diagnostic.']
  ],
  archives:[
   ['Si deux cartouches racontent la même histoire, par quoi tu commencerais pour savoir si ce sont deux témoignages ?','Par la source de chaque cartouche. Même titre, ça ne veut pas dire même témoin.','Je lirais la signature avant de leur déclarer qu’elles sont jumelles.','J’écouterais les deux, mais j’écrirais le nom de la source à côté de chacune.','Et si l’une des versions n’est pas datée ?','On garde les deux et on marque celle qui n’est pas datée. On ne remplace pas une version sur une supposition.'],
@@ -267,7 +267,7 @@ const sharedKitchenTopics=[
 export function neighbourSubject(text,place){
  const t=String(text||'');
  if(/projecteur|projection|ombres/.test(t))return 'Lumière et réglages à la galerie';
- if(/relevé du quai|vibrations du rail/.test(t))return 'Relevés du quai';
+ if(/relevé du dépôt|vibrations du chariot/.test(t))return 'Relevés du dépôt';
  if(/cartouches|corriger une notice/.test(t))return 'Vérifier les sources aux archives';
  if(/recette|épaissir une soupe/.test(t)&&place==='cantine')return 'Essais et recettes à la cuisine partagée';
  if(/sportive|rythme.*niveau/.test(t))return 'Choisir comment pratiquer ensemble';

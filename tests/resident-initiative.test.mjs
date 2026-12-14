@@ -143,3 +143,60 @@ test('ARCH-T38: a completed social transmission names the cause, advisor and lat
  assert.deepEqual(restored.causalView(),[record]);
  assert.equal(restored.complete(exchange.consultation,60),false);
 });
+
+test('Nova keeps her job but only begins her own project after a voluntary reflection',async()=>{
+ const {createResidentBeliefs}=await import('../public/resident-beliefs.js');
+ const nova={id:'nova',energy:72,hunger:32,toilet:20,credits:30,x:2,z:1,route:[],
+  plan:{kind:'work',place:LIFE_PROFILES.nova.work,key:'ordinary-shift'}};
+ const place={type:'venue',venueId:nova.plan.place,buildingId:'nova-work'};
+ const residents=[nova],options={residents,profiles:LIFE_PROFILES,venueOpen:()=>true};
+ let beliefs=createResidentBeliefs({residents}),world=createResidentInitiatives({...options,
+  canExploreProject:(n,m,witnessAt)=>witnessAt()?.venueId===n.plan.place&&beliefs.mayExploreProject(n.id,m)});
+ const advance=(from,to,witnessed=true)=>{for(let minute=from;minute<=to;minute++)world.advance({minute,locate:()=>place,locateWitness:()=>witnessed?place:null});};
+ const project={kind:'project',target:'nova'},startCredits=nova.credits;
+ advance(720,737);
+ assert.equal(world.report('nova').status,null);
+ assert.equal(nova.plan.key,'ordinary-shift');
+ assert.equal(beliefs.consider({residentId:'nova',minute:738,goal:project,quiet:false}),null);
+ const considered=beliefs.consider({residentId:'nova',minute:741,goal:project,quiet:true});
+ assert.ok(considered);assert.equal(considered.interpretation,null);
+ assert.equal(beliefs.mayExploreProject('nova',741),false);
+ beliefs=createResidentBeliefs({residents,saved:beliefs.snapshot()});
+ assert.equal(beliefs.mayExploreProject('nova',742),true);
+ advance(741,742);
+ assert.equal(world.report('nova').status,null,'work done before the decision cannot count retroactively');
+ advance(743,750,false);
+ assert.equal(world.report('nova').status,null,'a plan for work is not physical project evidence');
+ advance(751,757);
+ assert.equal(world.report('nova').status.stage,'goal');
+ assert.equal(beliefs.snapshot().learning.project,0);
+ assert.equal(nova.credits,startCredits);
+ const blocked=createResidentBeliefs({residents});
+ assert.ok(blocked.consider({residentId:'nova',minute:741,goal:project,quiet:true,facts:{materialsReady:false}}));
+ assert.equal(blocked.mayExploreProject('nova',742),false);
+});
+
+test('a resident reconsiders where to seek advice as soon as the chosen workshop closes',()=>{
+ const closed=new Set();
+ const {a,b,c,d,world,tick,locate}=setup({venueOpen:id=>!closed.has(id)});
+ c.busy=d.busy=true;
+ tick(0,30);
+ assert.equal(world.report(a.id).status.stage,'blocked');
+ a.plan={kind:'leisure',place:'cafe',key:'free'};
+ b.plan={kind:'work',place:'atelier',key:'atelier-shift'};
+ tick(31,31);
+ assert.equal(world.report(a.id).target,b.name);
+ assert.equal(world.route(a,a.plan,31).place,'atelier');
+ closed.add('atelier');
+ d.busy=false;
+ tick(32,32);
+ assert.equal(world.report(a.id).target,d.name);
+ assert.equal(world.route(a,a.plan,32).place,'fabrique');
+ assert.equal(world.scene(a,b,{place:'atelier',minute:32,locate}),null);
+ closed.add('fabrique');
+ tick(33,33);
+ assert.equal(world.report(a.id).target,null);
+ assert.equal(world.route(a,a.plan,33),null);
+ assert.deepEqual(world.causalView(),[],'choosing an advisor is not receiving advice');
+ assert.equal(world.report(a.id).status.stage,'blocked');
+});

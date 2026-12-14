@@ -21,6 +21,16 @@ function communityApproach(host,guest,place='street'){
   Math.hypot(host.x-guest.x,host.z-guest.z)<=2.65;
 }
 const outside={jardin:[5.8,-17],place:[5.8,-43]};
+export function outingMeetingWitness(a,b,place,witness,clear){
+ const x=witness(a.id),y=witness(b.id);
+ if(!x?.actor||!y?.actor||!x.layout||!y.layout||x.view.loc?.type!=='venue'||y.view.loc?.type!=='venue'||
+    x.view.loc.venueId!==place||y.view.loc.venueId!==place||x.view.loc.buildingId!==y.view.loc.buildingId||x.view.floor!==y.view.floor)return false;
+ if(![x,y].every(({actor})=>[actor.x,actor.z].every(Number.isFinite)&&
+    !actor.held&&!actor.walking&&!actor.motionQueued&&actor.motionPhase==='active'&&!actor.inWashroom&&!actor.toiletTrip))return false;
+ if(x.actor.plan?.key!==a.plan?.key||y.actor.plan?.key!==b.plan?.key)return false;
+ const gap=Math.hypot(x.actor.x-y.actor.x,x.actor.z-y.actor.z);
+ return gap>=.55&&gap<=2.55&&clear(x.actor,y.actor,x.layout.colliders)===true;
+}
 
 const gauge=n=>Math.round(Math.max(0,Math.min(100,n)));
 export function residentDrives(n,link={}){
@@ -65,7 +75,7 @@ export function validateCityOutings(saved,known){
   return r.status==='met'?integer(r.metAt,r.start,r.start+WINDOW-1):r.metAt===null;
  });
 }
-export function createCityOutings({residents=[],saved,relation=()=>null,planAt,places=venues,isOpen,memory,onAction,motivated=false,minimumLead=12}={}){
+export function createCityOutings({residents=[],saved,relation=()=>null,planAt,places=venues,isOpen,isOpenNow,memory,onAction,canMeet,motivated=false,minimumLead=12}={}){
  const cast=new Map(residents.map(n=>[n.id,n]));
  const rows=validateCityOutings(saved,id=>cast.has(id))?saved.rows.map(r=>({...r})):[];
  let revision=0;
@@ -126,7 +136,10 @@ export function createCityOutings({residents=[],saved,relation=()=>null,planAt,p
   };
   const scoreA=rank(a),scoreB=rank(b);
   const [host,guest]=community?(community===a?[a,b]:[b,a]):scoreA>scoreB||scoreA===scoreB&&hash(a.id+b.id+Math.floor(at/70))%2?[a,b]:[b,a];
-  if(rank(host)<(motivated?45:12)||!ready(host))return null;
+  // A verified outreach leg is already a chosen civic task, not an
+  // impulsive social proposal. The personal-drive threshold should not
+  // mute Inès mid-task; physical access, needs and mutual choice still apply.
+  if((!community&&rank(host)<(motivated?45:12))||!ready(host))return null;
   if(rows.some(r=>((r.from===a.id&&r.to===b.id)||(r.from===b.id&&r.to===a.id))&&at-r.created<PAIR_COOLDOWN))return null;
   const candidate=community?['place','cafe','jardin','marche']:shy.has(guest.id)||shy.has(host.id)?['jardin','cafe','place','marche']:['bar','cafe','jardin','place','marche'];
   if(!(host.age>=18&&guest.age>=18)&&candidate[0]==='bar')candidate.shift();
@@ -138,9 +151,11 @@ export function createCityOutings({residents=[],saved,relation=()=>null,planAt,p
   const wantQuiet=shy.has(guest.id)&&!close&&!intimate&&(!motivated||residentDrives(guest,link).companionship<58);
   const reason=!ready(guest)?'Je suis trop fatigué pour prévoir autre chose aujourd’hui.':
    wantQuiet?'Je préfère garder un moment tranquille. Ce n’est pas contre toi.':!selected?'On n’a pas de moment libre en commun aujourd’hui.':'';
-  const history=memory?.(host.id,guest.id);
-  const recent=typeof history==='string'?history.replace(/[\r\n]/g,' ').trim().slice(0,72):'';
-  const setup=community?'Je prépare une rencontre entre voisins. Tu as une minute ?':recent?'Je repensais à ce que tu m’as dit : « '+recent+' ».':
+  const subjectMemory=memory?.(host.id,guest.id,at);
+  const recent=typeof subjectMemory==='string'?subjectMemory.replace(/[\r\n]/g,' ').trim().slice(0,72):'';
+  const asTopic=s=>s.startsWith('le ')?'du '+s.slice(3):s.startsWith('les ')?'des '+s.slice(4):/^(?:un |une )/.test(s)?'d’'+s:'de '+s;
+  const about=recent.replace(/ (et|ou) (?=(?:le |les |la |l[’']|un |une ))/g,'\n$1\n').split('\n').map((part,i)=>i%2?part:asTopic(part)).join(' ');
+  const setup=community?'Je prépare une rencontre entre voisins. Tu as une minute ?':recent?'On avait parlé '+about+'.':
    intimate?'J’aimerais qu’on se voie sans courir vers le prochain truc.':coworkers?
     'On se parle surtout quand il y a un quart à finir. Ça me ferait du bien de te voir en dehors de ça.':
     shy.has(host.id)?'J’hésitais à te le proposer, mais j’aimerais bien qu’on passe un moment ensemble.':
@@ -159,17 +174,23 @@ export function createCityOutings({residents=[],saved,relation=()=>null,planAt,p
   if(community)outreachOffers.set(row,host.plan.outreachId);
   return {lines,reward:'outing',delta:reason?0:1,outing:row,...(community?{outreach:host.plan.outreachId}:{}),moment:'outing:'+idFor(row)};
  }
- function complete(offer,{minute}={}){
+ function canComplete(offer,{minute}={}){
   const at=timing(minute);
   const route=offer&&outreachOffers.get(offer),host=cast.get(offer?.from),guest=cast.get(offer?.to);
   if(at===null||!offer||!offered.has(offer)||!validateCityOutings({version:1,rows:[offer]},id=>cast.has(id))||!['declined','planned'].includes(offer.status)||
    at<offer.created||at-offer.created>Math.max(8,minimumLead)||blocked(offer.from,at,!!route)||blocked(offer.to,at)||
    route&&(host?.plan?.outreachId!==route||!communityApproach(host,guest)))return false;
   if(offer.status==='planned'){
-   if(!ready(host)||!ready(guest)||!route&&!free(host.plan)||!free(guest.plan)||at>=offer.start)return false;
+   if(stop(host)||stop(guest)||!ready(host)||!ready(guest)||!route&&!free(host.plan)||!free(guest.plan)||at>=offer.start)return false;
    // A player appointment or shift change may have landed during the exchange.
-   for(let m=offer.start;m<offer.start+WINDOW;m++)if(!open(offer.venue,m)||!free(planAt?.(host.id,m))||!free(planAt?.(guest.id,m)))return false;
+   for(let m=offer.start;m<offer.start+WINDOW;m++)if(!open(offer.venue,m)||!free(planAt?.(host.id,m))||!free(planAt?.(guest.id,m))){
+    slotMemo.clear();return false;
+   }
   }
+  return rows.length<MAX_ROWS||rows.some(r=>r.status!=='planned');
+ }
+ function complete(offer,clock){
+  if(!canComplete(offer,clock))return false;
   if(rows.length>=MAX_ROWS){
    const drop=rows.findIndex(r=>r.status!=='planned');if(drop<0)return false;
    rows.splice(drop,1);
@@ -202,7 +223,10 @@ export function createCityOutings({residents=[],saved,relation=()=>null,planAt,p
   for(const r of rows){
    if(r.status!=='planned'||at<r.start)continue;
    if(at>=r.start+WINDOW){r.status='missed';r.reason='Les deux personnes ne se sont pas retrouvées sur place pendant le créneau.';}
-   else if(!open(r.venue,at)||!arrived(cast.get(r.from),r,locate)||!arrived(cast.get(r.to),r,locate))continue;
+   else if(!open(r.venue,at)||!arrived(cast.get(r.from),r,locate)||!arrived(cast.get(r.to),r,locate)||
+    canMeet&&canMeet(cast.get(r.from),cast.get(r.to),r.venue)!==true||
+    // Forecasts use the roster; attendance also needs a presently open venue.
+    isOpenNow&&isOpenNow(r.venue,at)!==true)continue;
    else{r.status='met';r.metAt=at;}
    revision++;onAction?.(view(r));
   }
@@ -211,7 +235,7 @@ export function createCityOutings({residents=[],saved,relation=()=>null,planAt,p
   return {...r,id:idFor(r),fromName:subject(cast.get(r.from)),toName:subject(cast.get(r.to)),where:venues[r.venue],
    label:r.status==='planned'?'Ont prévu de se retrouver':r.status==='declined'?'Invitation déclinée':r.status==='met'?'Se sont effectivement retrouvés':'Sortie manquée'};
  }
- return Object.freeze({scene,complete,bookedSlot,plan,advance,get revision(){return revision;},
+ return Object.freeze({scene,complete,canComplete,bookedSlot,plan,advance,get revision(){return revision;},
   report:id=>rows.filter(r=>r.from===id||r.to===id).slice().reverse().map(view),
   snapshot:()=>({version:1,rows:rows.map(r=>({...r}))})});
 }

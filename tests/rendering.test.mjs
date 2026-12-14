@@ -1,6 +1,6 @@
 import {drawIntroDecorFacade} from '../public/intro-decor.js';
 import {drawStorefrontClosure} from '../public/storefront-closures.js';
-import {CAFE_SILL,cafeStreetLink,carveCafeStreetVolume} from '../public/cafe-street-link.js';
+import {CAFE_SILL,cafeStreetLink,carveCafeStreetVolume,carveStreetInteriorVolume,clipCafeMesh} from '../public/cafe-street-link.js';
 import {createCafeAuroresRoom} from '../cafe-aurores-room.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ const matrices=source.slice(source.indexOf('function multiply(')).split('\n').sl
 const facadeCode=source.slice(source.indexOf('const facadeStyles='),source.indexOf('for(const [i,space] of streetSpaces.spaces'));
 const testFacade=`
 function renderFacades(V,catalog,drawIntroDecorFacade){
- const savedVertices=vertices,explore={catalog};
+ const savedVertices=vertices,explore={catalog},npcs=characters;
  const facadeLettering=[],facadeEmitters=[],storefrontClosureBoards=[],cafeStreetFallback=[];
  let cafeStreetEntrance=null;
  vertices=V;
@@ -32,9 +32,9 @@ function renderFacades(V,catalog,drawIntroDecorFacade){
  }finally{vertices=savedVertices;}
 }`;
 const api=new Function('surfaceMaterialModulation','streetWetGlow','AURORA_BRIDGES','auroraBridgeSpan','auroraTextureGain',
- 'drawPremiumFacadeCrown','drawAuroraResidentialBalconies','poolUnderDoor','cafeStreetLink','CAFE_SILL','createCafeAuroresRoom','carveCafeStreetVolume',
+ 'drawPremiumFacadeCrown','drawAuroraResidentialBalconies','poolUnderDoor','cafeStreetLink','CAFE_SILL','createCafeAuroresRoom','carveCafeStreetVolume','carveStreetInteriorVolume','clipCafeMesh','createInteriorRoom','premiumRoomPrimitives','drawPremiumCityRoom','characters',
  geometry+software+matrices+testFacade+'; return {V,colliders,clipNear,rasterSoftwareTriangle,prepareSoftwareMesh,softwareColor,box,tri,cylinder,sphere,drawSoftwareMesh,matrix,fillSoftwareSky,drawEnclosedCityBackdrop,exposedWallArtBay,drawAvenueSkybridge,drawAuroraBridgeView,renderFacades,useVertices(arr){vertices=arr;},setDaylight(v){softwareDaylight=v;},setMist(v){softwareMorningMist=v;}};')
- (surfaceMaterialModulation,streetWetGlow,AURORA_BRIDGES,auroraBridgeSpan,auroraTextureGain,drawPremiumFacadeCrown,drawAuroraResidentialBalconies,poolUnderDoor,cafeStreetLink,CAFE_SILL,createCafeAuroresRoom,carveCafeStreetVolume);
+ (surfaceMaterialModulation,streetWetGlow,AURORA_BRIDGES,auroraBridgeSpan,auroraTextureGain,drawPremiumFacadeCrown,drawAuroraResidentialBalconies,poolUnderDoor,cafeStreetLink,CAFE_SILL,createCafeAuroresRoom,carveCafeStreetVolume,carveStreetInteriorVolume,clipCafeMesh,createInteriorRoom,premiumRoomPrimitives,drawPremiumCityRoom,characters);
 const point=(x,y,w)=>({x,y,w,cx:x*w,cy:y*w});
 const raster=(triangles,width=32,height=32)=>{const pixels=new Uint32Array(width*height),depth=new Float32Array(width*height);for(const {v,c} of triangles)api.rasterSoftwareTriangle(...v,c,pixels,depth,width,height);return {pixels,depth};};
 

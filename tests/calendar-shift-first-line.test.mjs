@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createNeighbourLife,validSocialLog} from '../public/neighbour-life.js';
+import {spokenObservation,standaloneThoughtObservation} from '../public/city-observer.js';
+import {prepareSaveExport,parseSaveImport} from '../public/save-transfer.js';
+import {createLifeSimulation} from '../simulation.mjs';
+import {characters} from '../characters.mjs';
+
+test('an actually spoken calendar opener survives a sudden shift and two reloads without being recited',()=>{
+ const venue={type:'venue',buildingId:'shop',venueId:'epicerie'};
+ const cast=['axel','orion'].map((id,x)=>({id,x,z:0,personality:'calme',energy:75,hunger:32,toilet:25,
+  plan:{kind:'social',place:'epicerie',key:'1:friend-axel:orion|visit',meetingId:'axel:orion',companionId:x?'axel':'orion'}}));
+ const [,orion]=cast,appointment=orion.plan,known=id=>cast.some(n=>n.id===id);
+ const speech=[],twoWayReceipts=[];let time=0,available=true;
+ const restore=saved=>createNeighbourLife({residents:cast,saved,allowDistantSpeech:true,purposefulSpeech:true,groundedOnly:true,realTime:true,
+  onHeardLine:line=>speech.push(line),onConversation:r=>twoWayReceipts.push(r.lines.map(x=>[...x])),scheduledFriendWitness:(_a,_b,place)=>available&&place==='epicerie'});
+ let world=restore();
+ const step=minute=>world.advance({time:time+=.25,minute,locate:n=>n===orion&&!available?{type:'venue',buildingId:'workshop',venueId:'atelier'}:venue,visibleRoom:'street',visibleActors:[]});
+ for(let i=0;i<400&&speech.length===0;i++)step(2140);
+ assert.equal(speech.length,1,'the first line was physically witnessed by the other friend');
+ const opener=[speech[0].speakerId,speech[0].text];
+ available=false;
+ orion.plan={kind:'work',key:'1:emergency-shift',place:'atelier',serviceInterior:true};
+ for(let i=0;i<30;i++)step(2141);
+ assert.equal(speech.length,1,'no new line is spoken during the replacement shift');
+ let save=JSON.parse(JSON.stringify(world.snapshot()));
+ assert.equal(save.pending?.[0]?.calendarKey,appointment.key);
+ assert.deepEqual(twoWayReceipts,[],'one opener does not create a two-way receipt');
+ const first=save.log.find(r=>r.lines.some(l=>l[1]===opener[1]));
+ assert.ok(first,'the witnessed opening must be saved as dialogue rather than disappear or become a thought');
+ assert.equal(first.outcome,'interrupted');
+ assert.deepEqual(first.lines,[opener]);
+ assert.equal(validSocialLog(first,known),true);
+ assert.deepEqual(spokenObservation(first)?.lines,[opener]);
+ assert.equal(standaloneThoughtObservation(first),null);
+ const life=createLifeSimulation(characters,null,1000,{offlineCatchUp:false});
+ const {save:decoded}=parseSaveImport(prepareSaveExport({...life.snapshot(1000),neighbourLife:save},{exportedAt:1000}).text);
+ assert.deepEqual(decoded.neighbourLife,save);
+ world=restore(decoded.neighbourLife);
+ assert.deepEqual(world.archive().rows.find(r=>r.eventId===first.eventId)?.lines,[opener]);
+ for(let i=0;i<40;i++)step(2145);
+ assert.equal(speech.length,1);
+ orion.plan=appointment;
+ for(let i=0;i<40;i++)step(2147);
+ assert.equal(speech.length,1,'calendar alone does not prove the return');
+ available=true;
+ for(let i=0;i<400&&!world.archive().rows.some(r=>r.outcome==='complete'&&r.resume);i++)step(2148);
+ assert.equal(world.archive().rows.filter(r=>r.outcome==='complete'&&r.resume?.minute===2140).length,1);
+ assert.equal(speech.filter(l=>l.text===opener[1]).length,1);
+ assert.equal(world.snapshot().pending,undefined);
+ world=restore(JSON.parse(JSON.stringify(world.snapshot())));
+ assert.deepEqual(world.archive().rows.find(r=>r.eventId===first.eventId)?.lines,[opener]);
+ assert.equal(world.archive().rows.filter(r=>r.outcome==='thought').some(r=>r.thoughts?.some(l=>l[1]===opener[1])),false);
+});

@@ -344,7 +344,7 @@ export function createCafeAuroresRoom(building,{floor=0,streetEntry=false,option
  // back corner without grazing it. Oscar can return directly to the
  // machine without treating his previous washing position as equivalent.
  for(const [i,p] of [{x:-.5,z:-3.4,heading:-Math.PI/2},{x:.55,z:-2.65,heading:0}].entries())
-  activityStations.push({id:`cafe:${10+i}`,...p,pose:'serve',...(i===0?{kinds:['work','food-wash'],poses:{'food-wash':'cafe-wash'}}:{kinds:['work','cafe-counter']}),workHeight:1.15,
+  activityStations.push({id:`cafe:${10+i}`,...p,pose:'serve',...(i===0?{kinds:['work','food-wash','food-water-staff'],poses:{'food-wash':'cafe-wash','food-water-staff':'drink-water'}}:{kinds:['work','cafe-counter']}),workHeight:1.15,
    approach:[{x:p.x,z:p.z}]});
  activityStations.push({id:'cafe:water',x:3.8,z:-5.82,heading:Math.PI,pose:'drink-water',kinds:['food-water'],approach:[{x:3.8,z:-5.82}]});
  const publicCounter=(id,kind,label,x)=>({id,kind,label,x,z:-.4,interactionAnchor:{x,y:1.15,z:-1.06}});
@@ -389,6 +389,18 @@ export function createCafeAuroresRoom(building,{floor=0,streetEntry=false,option
   shared_table:{x:-2.85,z:3.72,interactionAnchor:{x:-4.2,y:1.1,z:3.72}},
   nw_chime:{x:2.1,z:4.3},nw_pause:{x:-2.1,z:4.3},
  };
+ const leadTerminals=['arrival_map','welcome_record'].map(key=>narrativeAnchors[key].interactionAnchor);
+ function drawLead({box}){
+  // Public mission terminals are part of the room, not invisible triggers.
+  for(const [i,{x,z}] of leadTerminals.entries()){
+   box(x,3.51,z,.31,.25,.20,METAL,9);
+   box(x,3.35,z,.16,.065,.10,[.29,.83,.55],9,.7);
+   for(const side of [-1,1]){
+    box(x,1.4,z+side*.054,.64,.35,.018,[.13,.39,.29],.75);
+    for(let j=0;j<3;j++)box(x+(i?.06:-.04),1.51-j*.095,z+side*.065,.4-j*.05,.025,.008,[.55,.97,.7],.9);
+   }
+  }
+ }
  function drawOverlay({box,cylinder}){
   if(options?.managementTerminal===true){box(-.85,1.22,-5.67,.12,.38,.13,METAL,9);
    box(-.85,1.47,-5.67,.58,.34,.10,METAL,9);
@@ -456,5 +468,5 @@ export function createCafeAuroresRoom(building,{floor=0,streetEntry=false,option
    {id:'alcove',label:'Table de l’alcôve',x:-4.04,z:-4.42,width:2.8,depth:4},
    {id:'wc',label:'Sanitaires',x:4.36,z:-5.245,width:3.28,depth:3.51},
   ]},colliders,hotspots,activityStations,fixtures,signs,modelProps:[],narrativeAnchors,
-  circulationPositions:circulation(colliders,exit),cafeChairPolicy:'fixed-authored',draw,drawOverlay,drawFrontage};
+  circulationPositions:circulation(colliders,exit),cafeChairPolicy:'fixed-authored',draw,drawLead,drawOverlay,drawFrontage};
 }

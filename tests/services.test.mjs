@@ -66,7 +66,9 @@ test('a counter opens only with scheduled, arrived, unoccupied staff in its actu
  n.route=[{x:0,z:0}];status=getVenueServiceStatus('musique',f.context());assert.equal(status.deskOpen,false);assert.equal(status.status,'delayed');assert.deepEqual(status.staffArrivingIds,['yuna']);
  n.route=[];n.held=true;n.heldInterior={buildingId:f.interiors.venueBuilding.musique,type:'venue',venueId:'musique'};
  status=getVenueServiceStatus('musique',f.context());assert.equal(status.deskOpen,false);assert.equal(status.status,'busy');assert.deepEqual(status.staffBusyIds,['yuna']);
- n.held=false;const wrongRoom={...f.context(),residentLocations:{yuna:{type:'venue',venueId:'cafe'}}};assert.equal(getVenueServiceStatus('musique',wrongRoom).deskOpen,false);
+ n.held=false;n.plan={...n.plan,waterDuty:true};
+ status=getVenueServiceStatus('musique',f.context());assert.equal(status.venueOpen,true);assert.equal(status.deskOpen,false);assert.deepEqual(status.staffBusyIds,['yuna']);
+ n.plan={...n.plan,waterDuty:false};const wrongRoom={...f.context(),residentLocations:{yuna:{type:'venue',venueId:'cafe'}}};assert.equal(getVenueServiceStatus('musique',wrongRoom).deskOpen,false);
  n.plan={kind:'leisure',place:'musique'};assert.equal(getVenueServiceStatus('musique',f.context()).deskOpen,false,'visitor is not staff');
  n.plan=lifePlan('yuna',minute);f.sim.minute=LIFE_PROFILES.yuna.shift+480;assert.equal(getVenueServiceStatus('musique',f.context()).deskOpen,false,'the old room and open menu cannot extend the shift');
 });

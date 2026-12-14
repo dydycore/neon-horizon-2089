@@ -97,3 +97,16 @@ test('the same pair can discuss a verified completed action despite rephrased co
   {...row,decision:{...decision,at:170}},{...row,decision:undefined}])
   assert.equal(buildRelationContinuity([altered],125)(a,b,atCafe),null);
 });
+
+test('an explicitly private aside never supplies or consumes a public follow-up after reload',()=>{
+ const privateDecision={...agreed,privateAside:true};
+ const choose=log=>buildRelationContinuity(JSON.parse(JSON.stringify(log)),140)(a,b,atCafe);
+ assert.equal(choose([privateDecision]),null);
+ const publicFollowUp=choose([agreed]);
+ assert.ok(publicFollowUp);
+ const privateOpening={...agreed,privateAside:true,minute:125,lines:[
+  [publicFollowUp.lines[0].speakerId,publicFollowUp.lines[0].text],
+  [publicFollowUp.lines[1].speakerId,'Je te répondrai plus tard.']
+ ]};
+ assert.deepEqual(choose([agreed,privateOpening]),publicFollowUp);
+});

@@ -159,9 +159,9 @@ test('the arrival suitcase opens into the real left inventory and keeps its chec
   const slots=descendants(panel).filter(x=>x.className?.startsWith('inventory-slot '));
   assert.equal(slots.length,12);assert.equal(slots.filter(x=>x.className.includes('--full')).length,3);
   const opened=f.explore.snapshot();
-  assert.equal(opened.survival.credits,18);assert.equal(opened.survival.inventory.pain,0);
+  assert.equal(opened.survival.credits,40);assert.equal(opened.survival.inventory.pain,0);
   assert.deepEqual(opened.luggage.bags[0],{id:'valise_depart',model:'suitcase',owner:'cindy',items:{pain:1,fruits:1,eau:1},location:{mode:'hand'}});
-  assert.equal(f.document.querySelector('#inventoryWallet').textContent,'18');
+  assert.equal(f.document.querySelector('#inventoryWallet').textContent,'40');
   assert.equal(f.document.querySelector('#inventoryCase').hidden,false);assert.deepEqual(f.explore.visibleLuggage,[]);
   click(panel,'Retour à l’inventaire');assert.match(panel.textContent,/Pain aux céréales ×1/);
   click(inventory,'Ouvrir · Valise de départ');click(panel,'Relire la lettre de la valise');
@@ -169,11 +169,11 @@ test('the arrival suitcase opens into the real left inventory and keeps its chec
   click(panel,'Manger · Pain aux céréales ×1');
   saved=f.explore.snapshot();
   assert.equal(saved.survival.inventory.pain,0);assert.equal(saved.luggage.bags[0].items.pain,undefined);
-  assert.equal(saved.survival.credits,18);
+  assert.equal(saved.survival.credits,40);
  }finally{f.finish();}
  const after=setup(saved);try{
   after.explore.enter(after.explore.catalog.venueBuilding.place,{type:'venue',venueId:'place'});after.explore.tick(3,true);
-  assert.equal(after.document.querySelector('#inventoryWallet').textContent,'18');
+  assert.equal(after.document.querySelector('#inventoryWallet').textContent,'40');
   click(after.document.querySelector('#inventoryRail'),'Ouvrir · Valise de départ');
   const panel=after.document.querySelector('#exploration');
   assert.match(panel.textContent,/Équipée · sur toi/);click(panel,'Eau filtrée');assert.match(panel.textContent,/Boire · Eau/);assert.doesNotMatch(panel.textContent,/Manger · Pain/);
@@ -185,10 +185,10 @@ test('the left shortcut uses the actual recruitment route and an older valise is
  const old={survival:{...createSurvivalState(),credits:47,collectedRecovery:{valise_depart:0}},luggage:{version:1,bags:[{id:'valise_depart',model:'suitcase',owner:'cindy',items:{composant:2},location:{mode:'hand'}}]}};
  const opens=[];const f=setup(old,{openCivicOffice:id=>opens.push(id)});try{
   f.explore.tick(1,true);
-  assert.equal(f.document.querySelector('#inventoryWallet').textContent,'47');
+  assert.equal(f.document.querySelector('#inventoryWallet').textContent,'69');
   click(f.document.querySelector('#inventoryRail'),'Ouvrir · Valise de départ');
   const panel=f.document.querySelector('#exploration');assert.match(panel.textContent,/Composant récupérable ×2/);assert.doesNotMatch(panel.textContent,/Manger · Pain/);
-  assert.deepEqual(f.explore.snapshot().luggage,old.luggage);assert.equal(f.explore.snapshot().survival.credits,47);
+  assert.deepEqual(f.explore.snapshot().luggage,old.luggage);assert.equal(f.explore.snapshot().survival.credits,69);
   click(f.document.querySelector('#inventoryRail'),'Trouver du travail');assert.deepEqual(opens,['jobs']);assert.equal(panel.open,false);
  }finally{f.finish();}
 });
@@ -934,8 +934,14 @@ for(const order of ['resident-first','coffee-first'])test('one treated unit is s
   if(!won)assert.match(notes.at(-1),/Rien n’a été débité/);
   doc.querySelector('#exploration').close();ex.exit();
   assert.ok(ex.enter(ex.catalog.venueBuilding.place,{type:'venue',venueId:'place'}));
-  ex.openNeeds();click(doc.querySelector('#exploration'),'Boire & remplir la gourde');
-  assert.equal(ex.survivalView.needs.water,100);
+  const fountain=ex.room.hotspots.find(h=>h.id==='refuge-water');
+  Object.assign(player,{x:fountain.x,z:fountain.z+.4,yaw:0});
+  const before=ex.survivalView.needs.water;
+  ex.openNeeds();click(doc.querySelector('#exploration'),'Boire à l’abreuvoir');
+  assert.equal(ex.survivalView.needs.water,before,'the same empty network also supplies the Refuge');
+  click(doc.querySelector('#exploration'),'Demander l’accueil solidaire');
+  assert.equal(ex.survivalView.needs.food,55,'the ration does not depend on the water network');
+  assert.equal(ex.survivalView.needs.water,before);
   assert.equal(ex.survivalView.credits,won?6:10);
   assert.deepEqual(water.view(),{raw:0,potable:0});
  }finally{f.finish();}
@@ -1127,8 +1133,9 @@ for(const cooking of [false,true])test(cooking?
   const ex=f.explore,charges=[],journey=[],actions=[];let shop,regional,proofLost=false;
   const water=createCantineWater({version:1,raw:1,potable:0,drinks:[]});
   let cereal=cooking?1:0;
-  const budgets=createVenueBudgets({venues:()=>[{id:'epicerie',kind:'commerce',operatorId:'finn',staff:[{npcId:'aisha'}]},{id:'cantine',kind:'commerce',operatorId:'alba'}]});
-  const city=createCityDirector({residents:world.residents,resolveVenue:id=>({ownerId:id==='epicerie'?'finn':'alba'})});
+  const budgets=createVenueBudgets({venues:()=>[{id:'epicerie',kind:'commerce',operatorId:'finn',staff:[{npcId:'aisha'}]},{id:'cantine',kind:'commerce',operatorId:'alba'}],administrator:'echo'});
+  const city=createCityDirector({residents:world.residents,resolveVenue:id=>({ownerId:id==='epicerie'?'finn':'alba'}),venueOpenAt:open,
+   retailTerminalOpen:(v,m)=>open(v,m)&&ex.residentLocations().alba?.venueId===v});
   city.installVenueBudgets(budgets);
   const sat=id=>world.get(id);
   const staff=(id,v,m)=>open(v,m)&&sat(id)?.plan?.kind==='work'&&sat(id).plan.place===v&&!sat(id).plan.foodDuty&&!sat(id).walking&&!sat(id).route?.length&&ex.confirmedWorkPresence(id,v);
@@ -1139,6 +1146,7 @@ for(const cooking of [false,true])test(cooking?
   }};
   shop=createPlayerShopOrders(shopOptions);
   const chain=createCityFoodChain({known,harvests:()=>[],findClerk:()=>cashier('cantine',world.minute),onEvent:e=>actions.push(e),
+   ...(cooking?{terminalOpen:m=>open('cantine',m)&&ex.residentLocations().alba?.venueId==='cantine'}:{}),
    operations:{
     pickCourier:(m,cook,source,assigned)=>open('cantine',m)&&open(source,m)?pickKitchenCourier({assigned,relays:['hana'],eligible:id=>id!==cook&&['errand','leisure'].includes(lifePlan(id,m).kind),busy:()=>false}):null,
     market:m=>!actions.some(e=>e.kind==='receive')&&cashier('epicerie',m)?shop.kitchenOffer():null,
@@ -1153,6 +1161,7 @@ for(const cooking of [false,true])test(cooking?
     },
     moved:id=>{const r=ex.residentLocator(id,{sync:false,access:false});return r.kind==='street'&&r.walking;},
     pickCook:m=>cooking&&open('cantine',m)&&lifePlan('alba',m).place==='cantine'?'alba':null,
+    pickStocker:(_m,id)=>id,
     canLeaveCounter:()=>false,
     hasStaple:()=>cereal>0,takeStaple:()=>cereal>0&&(cereal--)>0,
     hasWater:()=>water.view().potable>0,withWater:fn=>water.draw('cantine',fn)
@@ -1186,9 +1195,9 @@ for(const cooking of [false,true])test(cooking?
   if(!cooking)return;
   const product=SURVIVAL_PRODUCTS.find(p=>p.id==='repas_marche');
   const wallet=createSurvival({...createSurvivalState(),credits:12,needs:{...createSurvivalState().needs,food:10}});
-  const sale=()=>chain.purchase({id:regional.id,minute:world.minute,clerkId:'alba',
+  const sale=()=>chain.purchase({id:regional.id,minute:world.minute,clerkId:'echo',
    settle:()=>wallet.buyRetailItem(product.id,1,product.price,
-    ()=>city.settleRetailSale({venue:'cantine',clerk:'alba',minute:world.minute,quantity:1,total:product.price,name:product.name}))});
+    ()=>city.settleRetailSale({venue:'cantine',clerk:'echo',minute:world.minute,quantity:1,total:product.price,name:product.name}))});
   const tick=()=>{world.advance(.20);frame++;ex.visibleResidents();chain.advance({minute:world.minute});};
   for(let i=0;i<45;i++)tick();
   assert.equal(chain.menu(world.minute).shortage,'water');
@@ -1197,9 +1206,10 @@ for(const cooking of [false,true])test(cooking?
   const panel=f.document.querySelector('#exploration');
   f.host.gardenMenu=()=>chain.menu(world.minute);
   assert.ok(ex.enter(ex.catalog.venueBuilding.cantine,{type:'venue',venueId:'cantine'}));
-  let queued=false,working=false;
+  let queued=false,working=false,awaiting=false;
   for(let i=0;i<430&&!chain.menu(world.minute).ready;i++){
-   tick();const p=chain.menu(world.minute).cooking;
+   tick();const menu=chain.menu(world.minute),p=menu.cooking;
+   if(!awaiting&&menu.awaitingDeposit){awaiting=true;assert.equal(sale(),null);assert.equal(wallet.view.credits,12);}
    if(!queued&&p?.actor==='alba'&&!p.atPlate){
     ex.openShop();assert.match(panel.textContent,/Alba n’est pas au poste de cuisson/);panel.close();queued=true;
    }
@@ -1213,33 +1223,180 @@ for(const cooking of [false,true])test(cooking?
     panel.close();working=true;
    }
   }
+  assert.ok(awaiting,'a completed bowl is not offered during the real walk to the terminal');
+  assert.ok(journey.some(j=>j.task==='stock-bowl'));
   assert.ok(queued&&working,'show waiting and real progress separately at the actual plate');
   const done=actions.find(e=>e.kind==='prepare');
   assert.ok(done?.preparedBy==='alba');
   assert.equal(cereal,0);assert.equal(water.view().potable,0);assert.equal(chain.menu(world.minute).ready,1);
   assert.ok(journey.some(j=>j.task==='cook'&&j.station.startsWith('cantine:')));
-  for(let i=0;i<200&&!cashier('cantine',world.minute);i++)tick();
   const till=ex.room.hotspots.find(h=>h.id==='food-register');
   Object.assign(f.host.player,{x:till.x,z:till.z+.82,yaw:0,pitch:0});
   assert.ok(ex.canMove(f.host.player.x,f.host.player.z));
-  const {createCantineBowlService}=await import('../public/player-service-animation.js'),bowlService=createCantineBowlService();
   const {cantineMealId}=await import('../public/city-food-chain.js');
   const source=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
   const implementation=source.slice(source.indexOf('function purchaseGardenMeal('),source.indexOf('function atRetailCounter('));
   const live=Object.create(ex);Object.defineProperty(live,'buyRetailItem',{value:wallet.buyRetailItem});
   let cues=0,saves=0;
-  const purchase=new Function('explore','life','document','worldSession','player','cantineMealId','SURVIVAL_PRODUCTS','foodChain','cityDirector','soundscape','saveLife','cantineBowlService',implementation+';return purchaseGardenMeal;')(
-   live,world,f.document,{owned:true},f.host.player,cantineMealId,SURVIVAL_PRODUCTS,chain,city,{cue(){cues++;}},()=>saves++,bowlService);
+  const purchase=new Function('explore','life','document','worldSession','player','cantineMealId','SURVIVAL_PRODUCTS','foodChain','cityDirector','soundscape','saveLife',implementation+';return purchaseGardenMeal;')(
+   live,world,f.document,{owned:true},f.host.player,cantineMealId,SURVIVAL_PRODUCTS,chain,city,{cue(){cues++;}},()=>saves++);
   const handoff=purchase(regional.id,'alba');
   assert.ok(handoff);assert.equal(purchase(regional.id,'alba'),null);assert.equal(wallet.view.credits,6);
   assert.equal(cues,1);assert.equal(saves,1);
-  assert.equal(bowlService.active?.id,regional.id,'a paid purchase at the real staffed counter begins the bowl service');
-  const actor=ex.visibleResidents().find(n=>n.id==='alba');
-  const served=bowlService.frame({now:bowlService.active.startedAt+.9,clerk:actor,station:ex.room.activityStations.find(s=>s.id===actor.activityStationId),player:f.host.player,counter:till});
-  assert.equal(served?.pose,'serve-bowl');
+  assert.equal(handoff.clerkId,'echo');
   assert.equal(wallet.inventoryCount(product.id),1);
   const meal=applySurvivalAction(wallet.snapshot(),{type:'consume',itemId:product.id});
   assert.ok(meal.ok);assert.equal(meal.state.inventory[product.id],0);assert.equal(meal.state.needs.food,70);
   console.info('Plaque → bol',JSON.stringify({received:received.minute,cooked:done.minute,served:actions.find(e=>e.kind==='serve')?.minute,journey,credits:wallet.view.credits,meal:meal.state.needs.food}));
+ }finally{f.finish();}
+});
+
+test('when two real portions are ready the Cantine lets Cindy choose the second lot directly',()=>{
+ const base={left:0,moved:true,carrier:'miko',grower:'iris',dispatchedAt:601,receivedAt:603,receivedBy:'alba',preparedAt:612,preparedBy:'tao',servedAt:null,buyerId:null,clerkId:null};
+ const garden={...base,id:'banane:600:0'}, market={...base,id:'banane-region:580:600:1'};
+ const known=id=>['miko','iris','alba','tao','player'].includes(id);
+ const chain=createCityFoodChain({saved:{version:3,lots:[garden,market]},known,findClerk:()=> 'alba'});
+ const seed=withNeeds({food:20});seed.credits=14;
+ const wallet=createSurvival(seed);
+ const sale=(id)=>chain.purchase({id,minute:620,clerkId:'alba',settle:()=>wallet.buyRetailItem(id===market.id?'repas_marche':'repas_jardin',1,6,()=>true)});
+ const f=setup({survival:seed},{cantinePreparedOnly:true,gardenMenu:()=>chain.menu(620),purchaseGardenMeal:sale,getServiceState:venueId=>({venueId,venueOpen:true,deskOpen:true,staffPresentIds:['alba'],staffBusyIds:[],alwaysAvailable:[]})});
+ try{
+  const ex=f.explore, panel=f.document.querySelector('#exploration');
+  assert.ok(ex.enter(ex.catalog.venueBuilding.cantine,{type:'venue',venueId:'cantine'}));
+  Object.assign(f.host.player,ex.room.hotspots.find(x=>x.id==='food-register'));
+  ex.openShop();assert.match(panel.textContent,/2 bols prêts/);
+  assert.ok(buttons(panel).some(b=>b.textContent.includes('Acheter · Bol du Jardin')&&!b.disabled));
+  assert.ok(buttons(panel).some(b=>b.textContent.includes('Acheter · Bol du marché')&&!b.disabled));
+  click(panel,'Acheter · Bol du marché · 6 cr.');
+  assert.equal(wallet.view.credits,8);assert.equal(wallet.inventoryCount('repas_marche'),1);
+  assert.deepEqual(chain.menu(620).portions.map(p=>p.id),[garden.id]);
+  assert.match(panel.textContent,/1 bol prêt/);
+  assert.ok(!buttons(panel).some(b=>b.textContent.includes('Acheter · Bol du marché')));
+ }finally{f.finish();}
+});
+
+test('Cantine menu distinguishes the kitchen cereal stock from the shared potable reserve',()=>{
+ const pantry={staple:2,potable:0};
+ const f=setup({}, {cantinePreparedOnly:true,gardenMenu:()=>({id:null,ready:0,shortage:pantry.potable?null:'water',preparing:true,pantry:{...pantry}})});
+ try{
+  const ex=f.explore,panel=f.document.querySelector('#exploration');
+  assert.ok(ex.enter(ex.catalog.venueBuilding.cantine,{type:'venue',venueId:'cantine'}));
+  Object.assign(f.host.player,ex.room.hotspots.find(x=>x.id==='food-register'));
+  ex.openShop();assert.match(panel.textContent,/Réserve de céréales de la Cantine : 2 portions · Eau potable du réseau : 0 portions/);
+  assert.match(panel.textContent,/L’eau potable manque/);
+  pantry.potable=1;ex.openShop();
+  assert.match(panel.textContent,/Eau potable du réseau : 1 portion\./);
+  assert.match(panel.textContent,/Aucun bol ne sort avant la préparation/);
+  assert.doesNotMatch(panel.textContent,/Acheter · Bol/);
+ }finally{f.finish();}
+});
+
+test('a ready Cantine meal stays available when the next meal is blocked by water',()=>{
+ const menu={id:'banane:600:0',grower:'iris',source:'jardin',ready:1,preparing:true,shortage:'water',pantry:{staple:2,potable:0}};
+ const seed=withNeeds({food:20});seed.credits=14;
+ const f=setup({survival:seed},{cantinePreparedOnly:true,gardenMenu:()=>menu,
+  getServiceState:venueId=>({venueId,venueOpen:true,deskOpen:true,staffPresentIds:['alba'],staffBusyIds:[],alwaysAvailable:[]})});
+ try{
+  const ex=f.explore,panel=f.document.querySelector('#exploration');
+  assert.ok(ex.enter(ex.catalog.venueBuilding.cantine,{type:'venue',venueId:'cantine'}));
+  Object.assign(f.host.player,ex.room.hotspots.find(x=>x.id==='food-register'));
+  ex.openShop();
+  assert.match(panel.textContent,/1 bol prêt/);
+  assert.match(panel.textContent,/Prochain bol · L’eau potable manque/);
+  const bowl=buttons(panel).find(b=>b.textContent.includes('Acheter · Bol du Jardin'));
+  assert.ok(bowl&&!bowl.disabled);
+  menu.shortage=null;menu.pantry.potable=1;ex.openShop();
+  assert.doesNotMatch(panel.textContent,/Prochain bol · L’eau potable manque/);
+  assert.match(panel.textContent,/1 bol prêt/);
+ }finally{f.finish();}
+});
+
+test('the grocery ignores an old buy button after the first receipt, and the actual purchase remains usable in inventory',()=>{
+ const seed=withNeeds({food:35});seed.credits=30;
+ const f=setup({survival:seed});
+ try{
+  const {explore}=f,panel=f.document.querySelector('#exploration');
+  assert.ok(explore.enter(explore.catalog.venueBuilding.epicerie,{type:'venue',venueId:'epicerie'}));
+  explore.openShop();
+  const price=2,initial=explore.survivalView.inventory.pain;
+  const first=buttons(panel).find(b=>b.textContent.startsWith('Acheter · Pain aux céréales'));
+  assert.ok(first&&!first.disabled);
+  first.onclick();
+  assert.match(panel.textContent,/Pain aux céréales ajouté à ton inventaire/);
+  assert.equal(explore.survivalView.credits,30-price);
+  assert.equal(explore.survivalView.inventory.pain,initial+1);
+  const saves=f.saves;first.onclick();
+  assert.equal(explore.survivalView.credits,30-price,'an already replaced receipt must not pay again');
+  assert.equal(explore.survivalView.inventory.pain,initial+1);
+  assert.equal(f.saves,saves);
+  click(panel,'Voir dans mon inventaire');
+  click(panel,'Manger · Pain aux céréales');
+  assert.equal(explore.survivalView.inventory.pain,initial);
+  explore.openShop();
+  click(panel,'Acheter · Pain aux céréales');
+  assert.equal(explore.survivalView.credits,30-price*2,'a new deliberate purchase still works');
+ }finally{f.finish();}
+});
+
+test('the Cantine terminal offers deposited bowls without a free cashier and does not sell a cooked bowl before deposit',()=>{
+ const seed=withNeeds({food:30});seed.credits=14;
+ const lot={id:'banane:600:0',grower:'iris',source:'jardin',mealId:'repas_jardin'};
+ let deposited=false,open=true,charges=0;
+ const f=setup({survival:seed},{cantinePreparedOnly:true,cantineTerminalOpen:()=>open,
+  getServiceState:venueId=>({venueId,venueOpen:open,deskOpen:false,staffPresentIds:[],staffBusyIds:['tao'],alwaysAvailable:[]}),
+  gardenMenu:()=>deposited?{...lot,ready:1,portions:[lot]}:{id:null,ready:0,awaitingDeposit:true,portions:[]},
+  purchaseGardenMeal:(id,seller)=>{
+   if(!deposited||!open||id!==lot.id||seller!=='echo')return null;
+   if(!f.explore.buyRetailItem(lot.mealId,1,6,()=>{charges++;return true;}))return null;
+   deposited=false;return lot;
+  }});
+ try{
+  const ex=f.explore,panel=f.document.querySelector('#exploration');
+  assert.ok(ex.enter(ex.catalog.venueBuilding.cantine,{type:'venue',venueId:'cantine'}));
+  const till=ex.room.hotspots.find(h=>h.id==='food-register');
+  assert.match(till.label,/Écho/);
+  const station=ex.room.activityStations.find(s=>s.kinds.includes('food-stock-bowl'));
+  assert.ok(station&&ex.canMove(station.x,station.z));
+  Object.assign(f.host.player,till);ex.openShop();
+  const bowl=()=>buttons(panel).find(b=>b.textContent.includes('Acheter · Bol du Jardin'));
+  assert.match(panel.textContent,/Cuisson terminée.*dépose au terminal/);
+  assert.equal(bowl(),undefined);
+  deposited=true;open=false;ex.openShop();assert.equal(bowl()?.disabled,true);
+  open=true;ex.openShop();const stale=bowl();assert.equal(stale?.disabled,false);
+  stale.onclick();stale.onclick();
+  assert.equal(ex.survivalView.credits,8);assert.equal(ex.survivalView.inventory.repas_jardin,1);
+  assert.equal(charges,1);
+ }finally{f.finish();}
+});
+
+test('an interrupted public cabin closes after the doorway clears and can serve the next resident',()=>{
+ const place='bar',sim=createLifeSimulation(characters,null,1000,{autonomousLife:true,offlineCatchUp:false,startMinute:1010,minutesPerSecond:1/60});
+ const n=sim.get('iris'),m=sim.get('oscar');
+ const visits=(who,level)=>Object.assign(who,{plan:{...who.plan,place,kind:'leisure',key:'test:reopen-wc:'+who.id,serviceInterior:true},route:[],walking:false,toilet:level});
+ visits(n,96);visits(m,95);
+ let frame=0,open=true;const receipts=[];
+ const f=setup({}, {residents:sim.residents,getPresentationFrame:()=>frame,getPresentationDelta:()=>.08,
+  isPublicWcOpen:id=>id===place&&open,confirmResidentWc:id=>{const ok=sim.confirmPublicToilet(id);if(ok)receipts.push(id);return ok;},
+  getLifeClock:()=>({minute:sim.minute,speed:1,paused:sim.paused})});
+ try{
+  const ex=f.explore;assert.ok(ex.enter(ex.catalog.venueBuilding[place],{type:'venue',venueId:place}));
+  const step=()=>{frame++;const list=ex.visibleResidents();return {list,door:ex.privacyCabinFrame(list,.08).door};};
+  const until=(pred,max=450)=>{for(let i=0;i<max;i++){const state=step();if(pred(state))return state;}assert.fail('expected state after physical frames');};
+  until(({list})=>[n,m].every(who=>list.some(a=>a.id===who.id&&!a.walking&&a.motionPhase==='active')));
+  sim.installPublicToilet({request:ex.requestResidentWc,active:ex.residentWcActive,proof:ex.proofResidentWc});
+  assert.ok(sim.replanResident(n.id));assert.ok(ex.residentWcActive(n.id));
+  const occupying=until(({list})=>{const a=list.find(x=>x.id===n.id);const p=a&&ex.presentResidentWc(a);return p?.wcSit>0&&p.wcSit<1;});
+  assert.equal(occupying.door.opaque,true);assert.equal(ex.requestResidentWc(m),false);
+  open=false;
+  for(let i=0;i<8;i++){const s=step();if(s.list.some(a=>a.id===n.id&&s.door.inRoom(a)))assert.equal(s.door.opaque,true);}
+  assert.equal(n.toilet,96);assert.equal(m.toilet,95);assert.deepEqual(receipts,[]);
+  until(({door})=>!ex.residentWcActive(n.id)&&!door.opaque);
+  assert.equal(ex.requestResidentWc(m),false,'closed room does not grant a new use');
+  open=true;
+  {let s;for(let j=0;j<30;j++)s=step();assert.equal(s.door.opening,false,"the empty doorway must eventually finish closing");}
+  assert.ok(sim.replanResident(m.id));assert.ok(ex.residentWcActive(m.id));
+  until(({door})=>receipts.length===1&&!ex.residentWcActive(m.id)&&!door.opaque);
+  assert.deepEqual(receipts,[m.id]);assert.equal(m.toilet,60);assert.equal(n.toilet,96);
+  assert.equal(sim.confirmPublicToilet(m.id),false);
  }finally{f.finish();}
 });

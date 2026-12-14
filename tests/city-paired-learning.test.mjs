@@ -64,3 +64,29 @@ test('terminal requires an actual seated workstation, preserves elapsed work, le
  assert.equal(validateTrainingSave(snapshot,id=>id==='rio'),true);
  assert.equal(validateTrainingSave({...snapshot,events:[{...snapshot.events[0],workbook:2}]},id=>id==='rio'),false);
 });
+
+test('an available terminal cannot replace verified work on an interrupted teacher-led lesson',()=>{
+ const jade=make('jade','work'),amir=make('amir'),rio=make('rio','errand','repair');
+ const residents=[jade,amir,rio],opts={residents,terminalAt:()=>true};
+ // Amir elects to work with Jade, while Rio's new lesson can use the terminal.
+ const t=createCityTraining(opts);
+ sample(t,400,409);
+ assert.equal(t.report('amir').session.mode,'pair');
+ const saved=t.snapshot().progress.find(e=>e.npc==='amir');
+ assert.equal(saved.elapsed,9);
+ assert.equal(t.report('rio').session.mode,'terminal');
+ jade.busy=true;
+ // Free the terminal as well, so the regression cannot be masked by capacity.
+ rio.busy=true;
+ sample(t,410.5,418);
+ assert.equal(t.report('amir').session,null);
+ assert.deepEqual(t.snapshot().progress.find(e=>e.npc==='amir'),saved);
+ assert.equal(amir.xp,0);
+ const restored=createCityTraining({...opts,saved:t.snapshot()});
+ jade.busy=false;rio.busy=false;
+ sample(restored,430,439);
+ const result=restored.events().find(e=>e.npc==='amir');
+ assert.equal(result.mode,'pair');assert.equal(result.mentorId,'jade');assert.equal(result.started,saved.started);
+ assert.equal(amir.xp,1);
+ assert.equal(restored.events().filter(e=>e.npc==='amir').length,1);
+});

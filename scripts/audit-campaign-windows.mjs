@@ -35,7 +35,7 @@ export function auditCampaignWindows({start=SESSION_START_MINUTE,spacing=2,route
   const index=view.mission.index;
   const stage=stages.find(r=>r.mission===index)||{mission:index,actions:0,wait:0,longestWait:0,source:null};
   if(!stages.includes(stage))stages.push(stage);
-  const pending=view.objectives.filter(o=>!o.done&&o.pointId);
+  const pending=view.objectives.filter(o=>!o.done&&o.pointId&&view.inspectables.some(p=>p.id===o.pointId));
   let event;
   if(pending.length){
    let possible=null,at=minute;

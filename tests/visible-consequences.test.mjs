@@ -7,10 +7,10 @@ const building = {id: 'building-0', label: 'Test', floorCount: 9, venueIds: ['ja
 const cases = [
   {venue: 'jardin', field: 'gardenPlot', modes: ['wild', 'mosaic'], id: 'consequence-garden', inside: ([,x,y,z]) => x < -3.8 && z > -2.7 && z < -.2 && y > 1 && y < 2.5},
   {venue: 'galerie', field: 'galleryWall', modes: ['blank', 'versions'], id: 'consequence-gallery', inside: ([,x,y,z]) => x < -4.2 && z < -9.3 && y > 1.3 && y < 4.2},
-  {venue: 'cafe', field: 'tableMode', modes: ['quiet', 'optional_story'], id: 'consequence-table', inside: ([,x,y,z]) => x > -4.55 && x < -3.05 && z > 1.9 && z < 3 && y > .91 && y < 1.4}
+  {venue: 'cafe', field: 'tableMode', modes: ['quiet', 'optional_story'], id: 'consequence-table', inside: ([,x,y,z]) => x > -4.60 && x < -3.65 && z > 3.34 && z < 3.68 && y > .91 && y < 1.13}
 ];
 const room = (c, mode, options = {}, b = building) => createInteriorRoom(b, {type: 'venue', venueId: c.venue}, [], {...options, worldConsequences: {[c.field]: mode}});
-const draw = r => {const calls = []; r.draw(Object.fromEntries(['box','cylinder','sphere'].map(kind => [kind, (...a) => calls.push([kind, ...a])]))); return calls;};
+const draw = r => {const calls = []; const api=Object.fromEntries(['box','cylinder','sphere'].map(kind => [kind, (...a) => calls.push([kind, ...a])]));r.draw(api);r.drawOverlay?.(api);return calls;};
 const geometry = calls => calls.map(([kind, ...a]) => [kind, ...a.slice(0, kind === 'box' ? 6 : kind === 'cylinder' ? 5 : 4)]);
 const overlap = (p, c, radius = .32) => Math.abs(p.x-c.x) < c.w/2+radius-1e-6 && Math.abs(p.z-c.z) < c.d/2+radius-1e-6;
 const blocked = (r, p, support = -1) => r.colliders.some((c, i) => i !== support && overlap(p, c));
@@ -77,11 +77,11 @@ test('every choice changes real geometry only within its small existing display 
   assert.deepEqual(labels,['HYPOTHÈSE A · RECONSTRUCTION','HYPOTHÈSE B · RECONSTRUCTION']);
   assert.match(consequences(versions)[0].description,/provenance détaillée n’est pas affichée/);
   const cafe = cases[2], story = draw(room(cafe,'optional_story'));
-  const slate=story.filter(([kind,x,y,z,w,h,d]) => kind==='box' && x<-3.55 && x>-4.35 && close(y,.978) && close(z,2.29) && w===.045 && h===.11 && d===.4);
-  assert.equal(slate.length,2,'the photon slate has two raised physical rails');
-  assert.equal(story.filter(([kind,x,y,z,w,h,d,c,m]) => kind==='box' && x<-3.55 && x>-4.35 && close(y,.987) && h===.014 && m===.46).length,3,'three light traces rise above a single dark display');
-  assert.equal(story.filter(([kind,x,y,z,r,h,c,m,n]) => kind==='cylinder' && close(x,-3.42) && close(z,2.36) && n===6).length,3,'a hexagonal memory capsule sits beside the slate');
-  assert.equal(story.some(([kind,x,y,z,w,h,d]) => kind==='box' && x<0 && close(y,.967) && close(z,2.2) && w===.34 && h===.018 && d===.35),false,'the former pair of paper pages is absent');
+  const slate=story.filter(([kind,x,y,z])=>kind==='box'&&close(x,-4.33)&&close(z,3.51)&&y>.93&&y<1.02);
+  assert.equal(slate.length,2,'physical slate and luminous display sit on the authored entry table');
+  assert.ok(slate.some(([,,,,w,h,d])=>w===.72&&h===.08&&d===.4),'slate body has volume');
+  assert.ok(slate.some(([,,,,w,h,d,,m])=>w===.64&&h===.012&&d===.32&&m===.46),'screen is on the slate');
+  assert.ok(story.some(([kind,x,y,z,w,h,d])=>kind==='box'&&close(x,-3.82)&&close(y,.968)&&close(z,3.48)&&w===.25&&h===.1&&d===.15),'separate memory cartridge');
   assert.match(consequences(room(cafe,'optional_story'))[0].description,/ardoise photonique/);
   assert.match(consequences(room(cafe,'quiet'))[0].description,/sans se présenter/);
   assert.match(consequences(room(cafe,'optional_story'))[0].description,/droit de passer/);
@@ -118,6 +118,9 @@ test('café residents can still arrive at and leave every assigned chair and ser
   let checked = 0;
   for (const mode of cases[2].modes) {
     const full = room(cases[2],mode);
+    const expected=[...Array.from({length:12},(_,i)=>`cafe:${i}`),'cafe:water'];
+    assert.deepEqual(full.activityStations.map(s=>s.id),expected);
+    assert.equal(full.activityStations.filter(s=>s.seatHeight).length,10);
     for (const station of full.activityStations) {
       const r = {...full,activityStations:[station]}, n = {id:`person-${station.id}`,profile:{index:0},height:1,plan:{kind:station.kinds[0],place:'cafe'}};
       assert.equal(layoutInteriorResidents([n],r)[0].activityStationId,station.id);
@@ -141,7 +144,7 @@ test('café residents can still arrive at and leave every assigned chair and ser
       assert.equal(scene.length,0,`${mode}/${station.id}: departure`); assert.ok(Math.hypot(previous.x-r.exit.x,previous.z-r.exit.z)<.05); checked++;
     }
   }
-  assert.equal(checked,20);
+  assert.equal(checked,26);
 });
 
 test('the new meshes stay finite, within the room and below the existing mobile budgets', () => {

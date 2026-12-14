@@ -106,7 +106,22 @@ export function createCityTraining({residents=[],saved,onGraduate,canTeach,choos
    next=-Infinity;
   }
   last=minute;
-  if(minute<next)return;
+  if(minute<next){
+   // Accrual stays on the slower cadence, but a departure observed between
+   // samples invalidates that interval. Keep the last earned checkpoint.
+   for(const [id,slot] of active){
+    const n=cast.get(id),mentor=slot.mentorId===null?null:cast.get(slot.mentorId);
+    const at=visibleAtSchool(n,locate);
+    const validLearner=at===slot.buildingId&&sameSlot(n,slot.key)&&['errand','leisure'].includes(n.plan.kind)&&
+     (!n.plan.trainingModule||n.plan.trainingModule===slot.module);
+    const validSource=validLearner&&(slot.mentorId===null?
+     terminalAt?.(n,{type:'venue',venueId:TRAINING_CENTER.venueId,buildingId:slot.buildingId})===true:
+     visibleAtSchool(mentor,locate)===slot.buildingId&&mentor.plan.kind==='work'&&sameSlot(mentor,slot.mentorKey)&&
+     canTeach?.(slot.mentorId,slot.module,id)!==false);
+    if(!validSource){active.delete(id);revision++;}
+   }
+   return;
+  }
   next=minute+SAMPLE;
   const at=new Map();
   const teachers=[];
@@ -152,7 +167,9 @@ export function createCityTraining({residents=[],saved,onGraduate,canTeach,choos
     candidates.push({n,t,priority});
    }
    const requested=n.plan.trainingModule;
-   if(terminalAt&&(!pending||pending.mentorId===null||!teachers.some(t=>t.mentorId===pending.mentorId&&t.buildingId===at.get(n.id)&&canTeach?.(t.mentorId,pending.module,n.id)!==false))&&(knownModule(requested)||n.plan.key.endsWith('|formation'))&&
+   // The terminal has its own exercises and cannot continue a teacher's
+   // workbook. Keep a paused paired lesson intact until its mentor returns.
+   if(terminalAt&&(!pending||pending.mentorId===null)&&(knownModule(requested)||n.plan.key.endsWith('|formation'))&&
       terminalAt(n,{type:'venue',venueId:TRAINING_CENTER.venueId,buildingId:at.get(n.id)})===true){
     const module=pending?.module||requested||mentors.find(([id,m])=>m.goals.includes(n.id)&&(record?.points[id]||0)<MAX_POINTS)?.[0]||'access';
     if(knownModule(module)&&(record?.points[module]||0)<MAX_POINTS)candidates.push({n,t:{module,mentorId:null,buildingId:at.get(n.id)},priority:-1000});
@@ -164,7 +181,7 @@ export function createCityTraining({residents=[],saved,onGraduate,canTeach,choos
    if(active.has(n.id)||[...active.values()].some(s=>s.mentorId===t.mentorId))continue;
    const prior=progress.get(n.id),saved=prior?.module===t.module&&prior.mentorId===t.mentorId?prior:null;
    // Preserve existing work if that teacher is not available during this visit.
-   if(prior&&!saved&&(t.mentorId!==null||prior.module!==t.module))continue;
+   if(prior&&!saved)continue;
    const proposed=hash(n.id+t.module+Math.floor(minute));
    const optional=chooseCase?.(n.id,t.module,proposed);
    const slot={...t,key:n.plan.key,start:minute,sample:minute,elapsed:saved?.elapsed||0,

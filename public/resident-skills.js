@@ -1,3 +1,4 @@
+import {cantineMealId} from './city-food-chain.js';
 import {lessonCase,lessonEvidence,TERMINAL_WORKBOOK,ADAPTED_WORKBOOK} from './city-lesson-work.js';
 // Domain ability derives from documented initial expertise and unique, committed
 // world outcomes. Narrative text and model responses cannot grant experience.
@@ -85,11 +86,15 @@ export function retainGodSkillDefinitions(save,resetMinute){
  return safeMinute(cutoff)&&save?.version===2&&save.definitions?.length?
   {version:2,evidence:[],definitions:save.definitions.map(d=>({...d,eligibleAfter:cutoff}))}:null;
 }
+const mealWork=e=>e.mode==='work'&&e.skill==='cuisine'&&e.variant==='portion-preparee';
 function validRow(e,known){
  return exact(e,'actor,id,minute,mode,skill,variant')&&known(e.actor)&&has(allowed,e.mode)&&has(allowed[e.mode],e.skill)&&allowed[e.mode][e.skill].includes(e.variant)&&
-  typeof e.id==='string'&&/^[a-z0-9][a-z0-9:_-]{2,95}$/u.test(e.id)&&Number.isInteger(e.minute)&&e.minute>=0&&e.minute<=1e8;
+  typeof e.id==='string'&&/^[a-z0-9][a-z0-9:_-]{2,95}$/u.test(e.id)&&
+  (!mealWork(e)||e.id.startsWith('repas:')&&cantineMealId(e.id.slice(6))!==null)&&Number.isInteger(e.minute)&&e.minute>=0&&e.minute<=1e8;
 }
-const stamp=e=>[e.actor,e.mode,e.skill,e.variant].join(':');
+// Each actual portion is a finite work result, even if it uses the same recipe.
+// The same physical lot cannot also give practice to another cook.
+const stamp=e=>mealWork(e)?e.id:[e.actor,e.mode,e.skill,e.variant].join(':');
 export function validateResidentSkills(save,known){
  if(!(save?.version===1&&exact(save,'evidence,version')||save?.version===2&&exact(save,'definitions,evidence,version')&&validDefinitions(save.definitions,known))||!Array.isArray(save.evidence)||save.evidence.length>limit||!save.evidence.every(e=>validRow(e,known)))return false;
  const evidence=new Set(),ids=new Set(),guided=new Set();

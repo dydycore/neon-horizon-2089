@@ -631,3 +631,58 @@ test('GOD-T05: a real deposit refreshes the open catalogue and clears the pendin
  open=false;assert.equal(env.libraryCatalogueRefresh(),false);
  open=true;focus='bar';assert.equal(env.libraryCatalogueRefresh(),false);
 });
+
+test('an appointment stops claiming the resident is on site after departure, even within the same minute',()=>{
+ const {a,state,notices}=fixture(),locate=n=>({venueId:n.where}),base={kind:'leisure',place:'place'};
+ const r=state.appointment('elio','cafe',600,550);
+ assert.ok(r.ok);
+ a.plan=state.plan(a,base,600);a.where='cafe';
+ let cindy=false;
+ const observe=minute=>state.advance({minute,locate,active:true,withPlayer:()=>cindy});
+ observe(600.02);
+ assert.equal(state.meetings()[0].status,'waiting');
+ assert.deepEqual(notices.map(n=>n.type),['waiting']);
+ a.busy=true;cindy=true;observe(600.05);
+ assert.equal(state.meetings()[0].status,'planned','being there but busy is not waiting or meeting Cindy');
+ a.busy=false;
+ a.where='street';cindy=true;observe(600.1);
+ assert.equal(state.meetings()[0].status,'planned','Cindy being nearby is not a meeting if the resident is gone');
+ assert.equal(state.bookedSlot('elio',600)?.meetingId,r.row.id,'the actual appointment remains reserved');
+ assert.equal(validateCityPlayerRequests(state.snapshot()),true);
+ cindy=false;a.where='cafe';observe(600.3);
+ assert.equal(state.meetings()[0].status,'waiting');
+ assert.deepEqual(notices.map(n=>n.type),['waiting'],'returning does not repeat the arrival alert');
+ cindy=true;observe(600.5);
+ assert.equal(state.meetings()[0].status,'met');
+ a.where='street';observe(600.9);
+ assert.equal(state.meetings()[0].status,'met','a verified meeting remains in history');
+});
+
+test('a venue confirmed closed during an appointment gives a truthful notice, not a no-show',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const a=person('elio'),notices=[],memos=[];
+ let barOpen=true;
+ const state=createCityPlayerRequests({residents:[a],relation:()=>5,planAt:()=>({kind:'leisure'}),
+  isOpen:()=>barOpen,onNotice:e=>notices.push(e),onEvent:e=>memos.push(e.memo)});
+ const booking=state.appointment('elio','bar',990,965);
+ assert.ok(booking.ok);
+ a.plan=state.plan(a,{kind:'leisure'},980);
+ barOpen=false;
+ state.advance({minute:990,active:true,locate:()=>({venueId:'bar'}),withPlayer:()=>true});
+ assert.equal(state.meetings()[0].status,'missed');
+ assert.equal(notices[0].reason,'venue-closed');
+ assert.match(memos.at(-1),/lieu est fermé/);
+ state.advance({minute:991,active:true,locate:()=>null});
+ assert.equal(notices.length,1);
+ const source=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const start=source.indexOf(" onNotice:({type,row",source.indexOf("cityRequests=createCityPlayerRequests("));
+ const handler='({'+source.slice(start,source.indexOf("\n }});",start))+'\n }}).onNotice';
+ const texts=[],toasts=[],saves=[];
+ const deliver=new Function('toast','cityTexts','life','wardrobeClock','placeNameLife','saveLife','return '+handler)(
+  t=>toasts.push(t),{notify:t=>texts.push(t)},{get:()=>({name:'Élio'})},()=>990,()=> 'Bar du Virage',()=>saves.push(texts.length));
+ deliver(notices[0]);
+ assert.deepEqual(saves,[1],'persist the missed notice after it is queued');
+ assert.match(texts[0].text,/Bar du Virage.*fermé/);
+ assert.doesNotMatch(texts[0].text,/s’est manqués/);
+ assert.match(toasts[0],/lieu est fermé/);
+});

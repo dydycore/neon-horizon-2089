@@ -64,7 +64,6 @@ function validLibrary(r){
 const free=p=>p&&!p.meetingId&&!p.communityDuty&&['social','leisure','errand','idle'].includes(p.kind);
 const notBusy=n=>n&&!n.held&&!n.busy&&!n.walking&&!n.route?.length&&n.energy>=20&&n.hunger<86&&n.toilet<85;
 const asMin=m=>Math.floor(m);
-const ready=(n,r,locate)=>notBusy(n)&&locate(n)?.venueId===r.venue;
 export function publicLibraryCatalogue(rows,query='',name=id=>id){
  const normal=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
  const terms=normal(query).split(/\s+/).filter(Boolean);
@@ -153,12 +152,13 @@ export function exhibitReservationLine(result,name){
  return (result.existing?'Le cadre est déjà réservé. ':'Oui, je réserve le cadre. ')+name+' pourra récupérer la copie quand son horaire et celui de Rémy le permettront. L’original reste à la Mnémothèque.';
 }
 const exhibitHandoffTarget=(r,phase)=>courierFor(r)+':'+r.style+':'+r.library.exhibit.accepted+':'+phase;
-export function createCityPlayerRequests({residents=[],saved,planAt,isOpen,relation,canReserveExhibit=()=>true,forecastExhibit=false,onEvent,onNotice,onExhibitCheck}={}){
+export function createCityPlayerRequests({residents=[],saved,planAt,isOpen,isOpenNow,relation,canReserveExhibit=()=>true,forecastExhibit=false,onEvent,onNotice,onExhibitCheck}={}){
  const cast=new Map(residents.map(n=>[n.id,n])),known=id=>cast.has(id);
  const valid=validateCityPlayerRequests(saved,known);
  const meetings=valid?saved.meetings.map(r=>({...r})):[],media=valid?saved.media.map(libraryCopy):[];
  const seen=new Map(valid?(saved.witnesses||[]).map(({npc,venue,minute})=>[npc,{venue,minute}]):[]),expressed=new Set();
  let last=null,revision=0,exhibitWatch=null;
+ const arrivalNotified=new Set(meetings.filter(r=>r.status==='waiting').map(meetingId));
  const change=(r,status,at,memo,actor=r.npc)=>{if(status)r.status=status;revision++;onEvent?.({row:view(r),minute:at,memo,actor});};
  const doorOpen=(id,m)=>isOpen?.(id,m)!==false;
  const studioNames={musique:'au Studio des échos',galerie:'à la Galerie des reflets',cinema:'au Cinéma des lucarnes'};
@@ -286,17 +286,35 @@ export function createCityPlayerRequests({residents=[],saved,planAt,isOpen,relat
  }
  function advance({minute,locate,active,withPlayer}={}){
   const at=asMin(minute);if(!active||!lifeMinute(at)){last=null;exhibitWatch=null;return;}
-  if(last===at)return;
-  const delta=last!==null&&at-last===1?1:0;last=at;if(!delta)exhibitWatch=null;
+  // Presence can change between two clock ticks. Media work below still
+  // advances at most once per consecutive minute.
   for(const r of meetings){
    if(!['planned','waiting'].includes(r.status)||at<r.at)continue;
-   const n=cast.get(r.npc);
-   if(at>r.at+20||!doorOpen(r.venue,at)){change(r,'missed',at,'Rendez-vous manqué : le créneau est fini ou le lieu est fermé.');onNotice?.({type:'missed',row:view(r)});}
-   else if(ready(n,r,locate)&&n.plan?.playerRequest===meetingId(r)){
-    if(withPlayer?.(r.npc,r.venue))change(r,'met',at,'Retrouve Cindy en personne à l’endroit convenu.');
-    else if(r.status!=='waiting'){change(r,'waiting',at,'Arrive sur place et attend Cindy.');onNotice?.({type:'waiting',row:view(r)});}
+   const n=cast.get(r.npc),id=meetingId(r);
+   const reason=at>r.at+20?'window-ended':!doorOpen(r.venue,at)?'venue-closed':null;
+   if(reason){
+    change(r,'missed',at,reason==='venue-closed'?'Le rendez-vous ne peut pas avoir lieu : le lieu est fermé.':'Le créneau du rendez-vous est terminé.');
+    onNotice?.({type:'missed',row:view(r),reason});continue;
    }
+   const here=n?.plan?.playerRequest===id&&locate?.(n)?.venueId===r.venue;
+   // A short closure can end before the booked slot does. Revoke live
+   // presence (and hold any queued arrival text), not the reservation.
+   if((here||r.status==='waiting')&&isOpenNow&&isOpenNow(r.venue,at)!==true){
+    if(r.status==='waiting')change(r,'planned',at,'Le lieu est momentanément fermé. Le créneau reste réservé.');
+    continue;
+   }
+   if(here&&notBusy(n)){
+    if(withPlayer?.(r.npc,r.venue))change(r,'met',at,'Retrouve Cindy en personne à l’endroit convenu.');
+    else if(r.status!=='waiting'){
+     change(r,'waiting',at,'Arrive sur place et attend Cindy.');
+     if(!arrivalNotified.has(id)){arrivalNotified.add(id);onNotice?.({type:'waiting',row:view(r)});}
+    }
+   }else if(r.status==='waiting')change(r,'planned',at,here?
+    'Est sur place mais momentanément indisponible. Le créneau reste réservé.':
+    'Ne confirme plus la présence au lieu du rendez-vous. Le créneau reste réservé.');
   }
+  if(last===at)return;
+  const delta=last!==null&&at-last===1?1:0;last=at;if(!delta)exhibitWatch=null;
   const curator=cast.get('remy');
   for(const r of media){
    const n=cast.get(r.npc),place=studios[r.format],ex=r.library?.exhibit;
@@ -345,7 +363,13 @@ export function createCityPlayerRequests({residents=[],saved,planAt,isOpen,relat
   if(!r||r.library||r.npc!==npc||r.status!=='ready'||!near||!lifeMinute(asMin(minute)))return false;
   change(r,'received',asMin(minute),'Remet la création à Cindy. Elle rejoint son album.');return true;
  }
- return {get revision(){return revision;},exhibitCarrier:()=>{const r=media.find(r=>r.library?.exhibit?.carried!=null&&r.library.exhibit.delivered===null);return r?courierFor(r):null;},proposeExhibit,barExhibit:()=>{const r=media.find(r=>Number.isInteger(r.library?.exhibit?.placed));return r?view(r):null;},libraryDepositStatus,publicIllustrations:()=>media.filter(r=>Number.isInteger(r.library?.published)).map(view),appointment,mediaRequest,bookedSlot,plan,advance,witness,greet,markGreeted,pickup,
+ function arrivalTextDisposition({key,npcId}={}){
+  // Other appointment notices (including housing) do not assert live presence.
+  if(typeof key!=='string'||!key.startsWith('meeting:')||!key.endsWith('-arrive'))return 'send';
+  const r=meetings.find(candidate=>candidate.npc===npcId&&meetingId(candidate)===key.slice(0,-7));
+  return r?.status==='waiting'?'send':r?.status==='planned'?'wait':'discard';
+ }
+ return {get revision(){return revision;},exhibitCarrier:()=>{const r=media.find(r=>r.library?.exhibit?.carried!=null&&r.library.exhibit.delivered===null);return r?courierFor(r):null;},proposeExhibit,barExhibit:()=>{const r=media.find(r=>Number.isInteger(r.library?.exhibit?.placed));return r?view(r):null;},libraryDepositStatus,publicIllustrations:()=>media.filter(r=>Number.isInteger(r.library?.published)).map(view),appointment,arrivalTextDisposition,mediaRequest,bookedSlot,plan,advance,witness,greet,markGreeted,pickup,
   cancel(id,minute){const r=meetings.find(r=>meetingId(r)===id);if(!r||!['planned','waiting'].includes(r.status)||!lifeMinute(asMin(minute)))return false;change(r,'cancelled',asMin(minute),'Cindy a annulé le rendez-vous. Le créneau est libéré.');return true;},
   meetings:()=>meetings.map(view).reverse(),media:()=>media.map(view).reverse(),snapshot:()=>({version:1,meetings:meetings.map(r=>({...r})),media:media.map(libraryCopy),witnesses:[...seen.entries()].map(([npc,r])=>({npc,...r}))})};
 }
@@ -380,9 +404,9 @@ export function createResidentDirections({residents=[],saved,isVenueOpen}={}){
  function ask(actor,kind,{minute,view,near,safePoint,chooseVenue}={}){
   const at=Math.floor(minute),id=actor?.id,current=rows.get(id);
   if(!known(id)||!lifeMinute(at)||!['home','away','repeat'].includes(kind)||near!==true)return {ok:false,reason:'absent'};
-  if(current&&at-current.created<=20&&(kind==='repeat'||kind===current.kind)&&current.arrived===null)
+  if(current&&at>=current.created&&at-current.created<=20&&(kind==='repeat'||kind===current.kind)&&current.arrived===null)
    return closed(current.venue,at)?{ok:false,reason:'closed'}:{ok:true,replay:true,row:structuredClone(current)};
-  if(kind==='repeat'&&current?.arrived!==null&&current?.arrived!==undefined)return {ok:true,replay:true,row:structuredClone(current)};
+  if(kind==='repeat'&&current?.arrived!=null&&at>=current.arrived&&at-current.created<=20)return {ok:true,replay:true,row:structuredClone(current)};
   if(kind==='repeat')return {ok:false,reason:'no_request'};
   if(actor.busy||actor.plan?.kind==='rest'||actor.plan?.kind==='hygiene'||actor.plan?.meetingId||
      baseProtected(actor.plan)&&!(kind==='away'&&view?.kind==='street'&&!actor.plan.communityDuty&&actor.plan.kind==='work'))return {ok:false,reason:'duty'};

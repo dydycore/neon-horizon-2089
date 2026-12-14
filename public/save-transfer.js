@@ -1,4 +1,8 @@
+import {validPlayerArrivalStyle} from './arrival-opening.js';
+import {validateResidentEmotions} from './resident-emotions.js';
+import {validateBakeryOven,canResumeBakeryOven,validateGardenFlourLink} from './bakery-oven.js';
 import {validCafeDishes} from './cafe-dishes.js';
+import {validateResidentAudiobooks} from './resident-audiobooks.js';
 import {validateVenueBudgets} from './venue-budgets.js';
 import {validateFoundProperty} from './found-property.js';
 import {validatePlayerFinance} from './player-finance.js';
@@ -8,7 +12,7 @@ import {validateNeighbourhoodDispatch} from './neighbourhood-dispatch.js';
 import {validateResidentBeliefs} from './resident-beliefs.js';
 import {validateGodLighting} from './god-lighting.js';
 import {validateGodWorkshop} from './god-workshop.js';
-import {validEscortCheckpoint} from './resident-escort.js';
+import {validDeferredBarOutings,validEscortCheckpoint} from './resident-escort.js';
 import {WALK_SPOTS,validWalkRituals} from './walk-rituals.js';
 import {validateFictionalCreditTransfers,MAX_TRANSFER_RECEIPTS} from './fictional-credit-transfers.js';
 import {validateAssistanceCases} from './assistance-cases.js';
@@ -28,7 +32,7 @@ import {validatePlayerHousing,isPlayerHome} from './player-housing.js';
 import {validateCinemaProgram,validateRegisseurWorks} from './cinema-program.js';
 import {validateCityPlayerRequests,validateResidentDirections} from './city-player-requests.js';
 import {validateCityPhone} from './city-phone.js';
-import {validateTailorOrders} from './tailor-orders.js';
+import {isWearableTailorOrder,validateTailorOrders} from './tailor-orders.js';
 import {validateResidentArt} from './resident-art.js';
 import {STARTER_POINT} from './survival.js';
 import {validateResidentCareers} from './resident-careers.js';
@@ -73,7 +77,7 @@ export const SAVE_TRANSFER_LIMITS=Object.freeze({format:'neon-horizon-save',form
 export const SAVE_TRANSFER_PRIVACY_WARNING='Ce fichier local peut contenir des conversations avec des personnages fictifs et des notes personnelles saisies. Ne le partagez pas sans le relire. Il ne contient pas la configuration API du serveur. Le filtre de secrets reconnaissables ne garantit pas de repérer toute information sensible.';
 const residentIds='nova iris orion elio sora tao lyra kael ada miko sol vega nami leon zara remy yuna axel lila noor finn ines rio maya oscar selene amir tess hugo anouk enzo hana lucas jade pavel aisha nils romy kian lou sacha emma diego alba theo freya malik cora ilan uma'.split(' ');
 const residents=new Set(residentIds),forbidden=new Set(['__proto__','prototype','constructor']);
-const clues=['place_aurora','year_2089','threshold_trace','protected_gap','two_clocks','welcome_not_order'];
+const clues=['place_aurora','year_2089','threshold_trace','protected_gap','two_clocks','welcome_not_order','seuil_opening_trace','seuil_opening_recorder'];
 const flags=['work','goal','routine','social','culture'];
 const giftIds=['elio','tao','finn','iris','kael'];
 const repeatableIds=['sort_parts','repair_radio','cook_meal','grow_planter'];
@@ -89,7 +93,7 @@ const campaignChoices={main_trace:['trace_local','trace_shared'],main_route:['ro
 const sideMissions=Object.keys(campaignChoices).filter(k=>!k.startsWith('main_')&&k!=='ending');
 const campaignJournalIds=[...campaignPoints.map(id=>'point:'+id),...campaignMissions.map(id=>'mission:'+id),...Object.values(campaignChoices).flat().map(id=>'choice:'+id),'choice:wait_before_choice',...['place','year','threshold','provenance','anchors','cause','route','destination'].map(id=>'fact:'+id),'ending:return_home','ending:stay_in_aurora'];
 const maxDate=253402300799999;
-const saveFields=['foundProperty','version','minute','speed','paused','savedAt','clockEpochDay','events','residents','clues','seen','knowledge','relationships','conversations','exploration','neighbourLife','cityProps','cityInventions','cityFoodChain','cityEquipment','cargoPrototype','gardenTrolley','roofGarden','cityWater','cafeBeans','cafeDishes','cityTraining','residentLifeGoals','residentSkills','playerPractice','cityHousing','citizenMemory','cityOutings','cityAmbitions','cityInfluence','cityCrafting','citySupply','cityRenovations','airMobility','airRoof','airGroundResidence','airRoofGuests','cityDaybook','cityAlcohol','cityNutrition','cityInitiatives','residentInitiatives','residentBeliefs','residentCareers','cityStories','cityDirector','venueBudgets','citySocial','cityPhone','tailorOrders','residentArt','diegoAlbum','cityPlayerRequests','residentDirections','neighbourhoodDispatch','fictionalCreditTransfers','playerFinance','cinemaProgram','regisseurWorks','godLighting','godWorkshop','godTeam','assistanceCases','cinemaSurface','cinemaCaptures','cinemaArchive','playerHousing','civicOffices','cityTexts','residentTexts','playerShop','residentMoves','walkRituals','escortCheckpoint'];
+const saveFields=['playerArrivalStyle','foundProperty','version','minute','speed','paused','savedAt','clockEpochDay','events','residents','clues','seen','knowledge','relationships','conversations','exploration','neighbourLife','cityProps','cityInventions','cityFoodChain','bakeryOven','cityEquipment','cargoPrototype','gardenTrolley','roofGarden','cityWater','cafeBeans','cafeDishes','cityTraining','residentAudiobooks','residentLifeGoals','residentSkills','playerPractice','cityHousing','citizenMemory','cityOutings','cityAmbitions','cityInfluence','cityCrafting','citySupply','cityRenovations','airMobility','airRoof','airGroundResidence','airRoofGuests','cityDaybook','cityAlcohol','cityNutrition','cityInitiatives','residentInitiatives','residentEmotions','residentBeliefs','residentCareers','cityStories','cityDirector','venueBudgets','citySocial','cityPhone','tailorOrders','residentArt','diegoAlbum','cityPlayerRequests','residentDirections','neighbourhoodDispatch','fictionalCreditTransfers','playerFinance','cinemaProgram','regisseurWorks','godLighting','godWorkshop','godTeam','assistanceCases','cinemaSurface','cinemaCaptures','cinemaArchive','playerHousing','civicOffices','cityTexts','residentTexts','playerShop','residentMoves','walkRituals','escortCheckpoint','deferredBarOutings','wornTailorOrder'];
 
 export class SaveTransferError extends Error {
  constructor(code,message){super(message);this.name='SaveTransferError';this.code=code;}
@@ -248,7 +252,7 @@ function validateActivities(value,path){
  if(value.version===1&&(has(value,'attempts')||has(value,'lastResults')))invalid(path);
 }
 function validateSurvival(value,path){
- object(value,['version','needs','credits','inventory','keepsakeChoice','elapsedMinutes','allowanceDay','helpCount','nextWorkAt','collectedRecovery','claimedGifts','objectProgress','repeatableProgress'],path,['version']);version(value.version,[1,2],path);
+ object(value,['version','needs','credits','inventory','keepsakeChoice','elapsedMinutes','allowanceDay','helpCount','nextWorkAt','collectedRecovery','starterCredit40','starterOpeningPaid','claimedGifts','objectProgress','repeatableProgress'],path,['version']);version(value.version,[1,2],path);
  optional(value,'needs',(v,p)=>map(v,p,5,(k,q)=>one(k,['food','water','energy','toilet','hygiene'],q),(n,q)=>number(n,q,0,100)),path);
  numbers(value,['credits','helpCount'],path,0,9999,true);numbers(value,['elapsedMinutes','nextWorkAt'],path,0,1e8);numbers(value,['allowanceDay'],path,0,1e8,true);
  const items=[...SURVIVAL_PRODUCTS,...RECOVERY_ITEMS,...OWNED_GIFT_ITEMS];optional(value,'inventory',(v,p)=>map(v,p,items.length,(k,q)=>one(k,items.map(i=>i.id),q),(n,q,k)=>int(n,q,0,items.find(i=>i.id===k).maxStack||20)),path);
@@ -257,6 +261,9 @@ function validateSurvival(value,path){
  if(carried.length>1)invalid(path+'.inventory');
  if(carried.length&&has(value,'keepsakeChoice')&&value.keepsakeChoice!==carried[0].choiceId)invalid(path+'.keepsakeChoice');
  optional(value,'collectedRecovery',(v,p)=>map(v,p,RECOVERY_POINTS.length+1,(k,q)=>one(k,[STARTER_POINT.id,...RECOVERY_POINTS.map(i=>i.id)],q),(n,q)=>int(n,q,0,1e8)),path);
+ optional(value,'starterCredit40',(v,p)=>one(v,[true],p),path);
+ optional(value,'starterOpeningPaid',(v,p)=>one(v,[true],p),path);
+ if(value.starterCredit40&&!has(value.collectedRecovery||{},STARTER_POINT.id))invalid(path+'.starterCredit40');
  optional(value,'claimedGifts',(v,p)=>map(v,p,giftIds.length,(k,q)=>one(k,giftIds,q),(n,q)=>one(n,[true],q)),path);
  optional(value,'objectProgress',(v,p)=>map(v,p,INTERACTIVE_OBJECTS.length,(k,q)=>one(k,INTERACTIVE_OBJECTS.map(i=>i.id),q),(n,q,k)=>int(n,q,1,k==='repair_lamp'?3:2)),path);
  optional(value,'repeatableProgress',(v,p)=>map(v,p,4,(k,q)=>one(k,repeatableIds,q),(progress,q,key)=>{
@@ -306,8 +313,10 @@ function validateLocation(value,path){
  if(!street){string(value.buildingId,path+'.buildingId',80,1);int(value.floor,path+'.floor',0,30);optional(value,'venueId',(v,p)=>string(v,p,80,1),path);optional(value,'residentId',(v,p)=>{if(!isPlayerHome(v))resident(v,p);},path);if(value.type==='bridge'){one(value.bridgeId,['passerelle-des-prismes','passerelle-des-lueurs'],path+'.bridgeId');if(value.floor!==4||has(value,'venueId')||has(value,'residentId'))invalid(path);}if(value.type==='venue'&&!has(value,'venueId'))invalid(path+'.venueId');if(value.type==='apartment'&&!has(value,'residentId'))invalid(path+'.residentId');}
 }
 function validateExploration(value,path){
- object(value,['version','campaign','visited','daily','survival','activities','experiences','narrative','location','luggage','playerObjects','durableWorld','pendingStreetArrivals','arrivalPending','cafeChairPose'],path,['version']);version(value.version,[1],path);
+ object(value,['version','campaign','visited','daily','survival','activities','experiences','narrative','location','luggage','playerObjects','durableWorld','pendingStreetArrivals','pendingStreetDepartures','arrivalPending','cafeChairPose','seuilWakePending','arrivalTrace'],path,['version']);version(value.version,[1],path);
+ optional(value,'arrivalTrace',(v,p)=>{if(v!==true||has(value,'arrivalPending'))invalid(p);},path);
  optional(value,'arrivalPending',(v,p)=>{if(v!==true||has(value,'location')||has(value,'campaign'))invalid(p);},path);
+ optional(value,'seuilWakePending',(v,p)=>{if(v!==true||value.location?.type!=='venue'||value.location.venueId!=='seuil')invalid(p);},path);
  optional(value,'cafeChairPose',(v,p)=>{if(v!==1)invalid(p);},path);
  optional(value,'durableWorld',validateDurableWorld,path);
  const pendingIds=new Set();
@@ -318,6 +327,13 @@ function validateExploration(value,path){
   string(r.destination,q+'.destination',140,1);
   if(!/^[a-z0-9_-]+:(venue|apartment|lobby|landing|elevator):[a-z0-9_:-]*$/.test(r.destination))invalid(q+'.destination');
   number(r.x,q+'.x',-65,65);number(r.z,q+'.z',-105,32);
+ }),path);
+ const departureIds=new Set();
+ optional(value,'pendingStreetDepartures',(rows,p)=>list(rows,p,64,(r,q)=>{
+  const fields=['id','planKey','x','z'];
+  object(r,fields,q,fields);resident(r.id,q+'.id');
+  if(departureIds.has(r.id)||pendingIds.has(r.id))invalid(q+'.id');departureIds.add(r.id);
+  string(r.planKey,q+'.planKey',240,1);number(r.x,q+'.x',-65,65);number(r.z,q+'.z',-105,32);
  }),path);
  optional(value,'campaign',validateCampaign,path);optional(value,'visited',(v,p)=>list(v,p,1600,(n,q)=>string(n,q,99)),path);
  optional(value,'daily',(v,p)=>map(v,p,4,(k,q)=>one(k,['meal','toilet','rest','leisure'],q),(n,q)=>int(n,q,0,9999)),path);
@@ -386,6 +402,17 @@ function compatiblePlayerShop(current,previous){
  }
 
  if(current.nextId===previous.nextId&&Object.keys(previous.stock).some(k=>current.stock[k]!==previous.stock[k]))return false;
+ for(const reserve of ['soupDepotUnits','soilDepotUnits','feedDepotUnits'])if(previous[reserve]!==undefined&&
+    (!Number.isInteger(current[reserve])||current[reserve]>previous[reserve]))return false;
+ for(const priorSoup of previous.orders.filter(r=>r.freight?.reserved)){
+  const now=current.orders.find(r=>r.id===priorSoup.id);
+  if(now){
+   if(!now.freight?.reserved||now.venue!==priorSoup.venue||now.item!==priorSoup.item||now.placed!==priorSoup.placed||now.remaining>priorSoup.remaining||
+      priorSoup.freight.pickedAt!==null&&(now.freight.pickedAt!==priorSoup.freight.pickedAt||now.freight.carrier!==priorSoup.freight.carrier)||
+      priorSoup.freight.moved&&!now.freight.moved)return false;
+  }else if(!current.log.some(r=>r.type==='delivered'&&r.venue===priorSoup.venue&&r.item===priorSoup.item&&r.orderId===priorSoup.id)&&
+    !(current.log.length===MAX_PLAYER_SHOP_LOG&&current.log[0].id>previous.nextId))return false;
+ }
  const indexed=new Map(current.log.map(row=>[row.id,row]));
  const newKitchen=current.log.filter(r=>r.type==='kitchen_purchase'&&r.id>=previous.nextId);
  if(newKitchen.length&&previous.nextId>=current.log[0]?.id){
@@ -405,8 +432,26 @@ function compatibleFoodCustody(fresh,prior){
  if(!validateCityFoodChain(fresh,id=>residents.has(id)))return false;
  if(!prior)return true;
  if(!validateCityFoodChain(prior,id=>residents.has(id)))return false;
- return prior.lots.filter(l=>l.receivedAt===null&&l.carrier).every(old=>fresh.lots.some(row=>
-  old.id===row.id&&old.carrier===row.carrier&&old.grower===row.grower&&old.dispatchedAt===row.dispatchedAt&&(!old.moved||row.moved)));
+ return prior.lots.filter(l=>l.receivedAt===null&&l.carrier||l.lockerAt!=null||l.stockedAt!=null).every(old=>{
+  const row=fresh.lots.find(n=>n.id===old.id);
+  // The short archival list may roll over after legitimate newer sales.
+  // A paid, unsold fruit must still exist, including while in the locker.
+  if(!row)return old.servedAt!=null&&fresh.lots.length>=9&&
+   fresh.lots.some(n=>n.dispatchedAt>old.servedAt&&!prior.lots.some(p=>p.id===n.id));
+  if(old.carrier!==row.carrier||old.grower!==row.grower||old.dispatchedAt!==row.dispatchedAt||old.moved&&!row.moved)return false;
+  return old.lockerAt==null&&old.stockedAt==null||['lockerAt','receivedAt','receivedBy','preparedAt','preparedBy','servedAt','buyerId','clerkId','stockedAt']
+   .every(k=>old[k]==null||old[k]===row[k]);
+ });
+}
+function compatibleCantineLocker(fresh,prior){
+ if(!validateCitySupply(fresh,id=>residents.has(id)))return false;
+ if(!prior)return true;
+ if(!validateCitySupply(prior,id=>residents.has(id)))return false;
+ const deposited=prior.orders.find(r=>r.site==='cantine'&&r.depositedAt!=null);
+ if(!deposited)return true;
+ const same=fresh.orders.find(r=>r.site==='cantine'&&r.minute===deposited.minute);
+ if(same)return ['depositedAt','pickedAt','moved','carrier','reason'].every(key=>same[key]===deposited[key]);
+ return fresh.events.some(e=>e.site==='cantine'&&e.type==='shop_supply'&&e.minute>deposited.depositedAt&&e.reason===deposited.reason);
 }
 
 function compatibleResidentSkills(fresh,previous){
@@ -424,9 +469,11 @@ function compatibleResidentSkills(fresh,previous){
 }
 export function canResumeReleaseSave(save,prepared=null){
  if(!save||typeof save!=='object')return false;
- const protectedRoots=['cityPlayerRequests','godTeam','godWorkshop','residentSkills','godLighting','cinemaSurface','cinemaCaptures','cinemaArchive','regisseurWorks',
-  'cinemaProgram','cityProps','playerShop','cityFoodChain','relationships','conversations','exploration','fictionalCreditTransfers','playerFinance'];
+ const protectedRoots=['playerArrivalStyle','cityPlayerRequests','godTeam','godWorkshop','residentSkills','godLighting','cinemaSurface','cinemaCaptures','cinemaArchive','regisseurWorks',
+  'cinemaProgram','cityProps','playerShop','cityFoodChain','bakeryOven','citySupply','relationships','conversations','exploration','fictionalCreditTransfers','playerFinance'];
  if(prepared&&protectedRoots.some(k=>has(prepared,k)&&!has(save,k)))return false;
+ if(has(save,'playerArrivalStyle')&&(!validPlayerArrivalStyle(save.playerArrivalStyle)||
+  (prepared?.playerArrivalStyle&&['body','jeans','shirt'].some(k=>save.playerArrivalStyle[k]!==prepared.playerArrivalStyle[k]))))return false;
  try{
   if(has(save,'relationships')){
    validateRelationships(save.relationships,'save.relationships');
@@ -436,7 +483,9 @@ export function canResumeReleaseSave(save,prepared=null){
    const fresh=save.cityPlayerRequests?.meetings;
    if(!Array.isArray(fresh)||prepared.cityPlayerRequests.meetings.some(old=>!fresh.some(row=>
     row&&row.npc===old.npc&&row.venue===old.venue&&row.at===old.at&&row.created===old.created&&
-    (row.status===old.status||old.status==='planned'||old.status==='waiting'&&['met','missed','cancelled'].includes(row.status)))))return false;
+    // 'waiting' confirms current presence, not permanent attendance. The
+    // same reservation returns to 'planned' when its guest steps away.
+    (row.status===old.status||['planned','waiting'].includes(old.status)))))return false;
   }
   if(prepared?.godTeam?.agents?.length){
    if(!validateGodTeam(save.godTeam)||prepared.godTeam.agents.some(old=>!save.godTeam.agents.some(a=>
@@ -466,6 +515,7 @@ export function canResumeReleaseSave(save,prepared=null){
  return save.version===1&&Number.isFinite(save.minute)&&save.minute>=0&&save.minute<=1e8&&
   Array.isArray(save.residents)&&save.residents.length>0&&save.residents.every(n=>n&&residents.has(n.id))&&
   new Set(save.residents.map(n=>n.id)).size===save.residents.length&&
+  (!has(save,'residentAudiobooks')||validateResidentAudiobooks(save.residentAudiobooks,id=>residents.has(id)))&&
   (!has(save,'residentLifeGoals')||validateResidentLifeGoals(save.residentLifeGoals,id=>residents.has(id)))&&
   (!has(save,'residentSkills')||compatibleResidentSkills(save.residentSkills,prepared?.residentSkills))&&
   (!has(save,'diegoAlbum')||validateResidentPhotoAlbum(save.diegoAlbum))&&
@@ -473,6 +523,8 @@ export function canResumeReleaseSave(save,prepared=null){
   (!has(save,'gardenTrolley')||validateGardenTrolley(save.gardenTrolley,id=>residents.has(id)))&&
   (!has(save,'cityEquipment')||validateCityEquipment(save.cityEquipment,id=>residents.has(id)))&&
   (!has(save,'cityFoodChain')||compatibleFoodCustody(save.cityFoodChain,prepared?.cityFoodChain))&&
+  (has(save,'bakeryOven')?canResumeBakeryOven(save.bakeryOven,prepared?.bakeryOven)&&validateGardenFlourLink(save.bakeryOven,save.cityInventions):!prepared?.bakeryOven?.garden)&&
+  (!has(save,'citySupply')||compatibleCantineLocker(save.citySupply,prepared?.citySupply))&&
   (!has(save,'cityProps')||validateCityProps(save.cityProps))&&
   (!has(save,'playerShop')||compatiblePlayerShop(save.playerShop,prepared?.playerShop))&&
   (!has(save,'playerFinance')||validatePlayerFinance(save.playerFinance)&&(!prepared?.playerFinance||save.playerFinance.next>=prepared.playerFinance.next&&
@@ -494,12 +546,15 @@ function validateSave(save){
  optional(save,'clockEpochDay',(v,p)=>int(v,p,0,200000), 'save');
  optional(save,'speed',(v,p)=>one(v,[1,4],p),'save');optional(save,'paused',bool,'save');optional(save,'savedAt',date,'save');optional(save,'events',(v,p)=>journal(v,p,20),'save');
  optional(save,'godTeam',(v,p)=>{if(!validateGodTeam(v))invalid(p);},'save');
+ optional(save,'playerArrivalStyle',(v,p)=>{if(!validPlayerArrivalStyle(v))invalid(p);},'save');
  optional(save,'foundProperty',(v,p)=>{if(!validateFoundProperty(v))invalid(p);},'save');
  optional(save,'clues',enumList(clues),'save');optional(save,'seen',enumList(residentIds),'save');optional(save,'knowledge',validateKnowledge,'save');optional(save,'relationships',validateRelationships,'save');optional(save,'conversations',validateConversations,'save');optional(save,'exploration',validateExploration,'save');
  optional(save,'neighbourLife',validateNeighbourLife,'save');
+ optional(save,'deferredBarOutings',(v,p)=>{if(!validDeferredBarOutings(v,id=>residents.has(id))||Object.values(v).some(minute=>minute>Math.floor(save.minute)))invalid(p);},'save');
  optional(save,'escortCheckpoint',(v,p)=>{if(!validEscortCheckpoint(v,id=>residents.has(id),spot=>Object.hasOwn(WALK_SPOTS,spot)))invalid(p);},'save');
  optional(save,'walkRituals',(v,p)=>{if(!validWalkRituals(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'residentCareers',(v,p)=>{if(!validateResidentCareers(v,id=>residents.has(id)))invalid(p);},'save');
+ optional(save,'residentEmotions',(v,p)=>{if(!validateResidentEmotions(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'residentInitiatives',(v,p)=>{if(!validateResidentInitiatives(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityInitiatives',(v,p)=>{if(!validateCityInitiatives(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityNutrition',(v,p)=>{if(!validateCityNutrition(v,residents))invalid(p);},'save');
@@ -525,6 +580,7 @@ function validateSave(save){
  optional(save,'cityOutings',(v,p)=>{if(!validateCityOutings(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'citizenMemory',(v,p)=>{if(!validateCityMemory(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityHousing',(v,p)=>{if(!validateCityHousing(v,id=>residents.has(id)))invalid(p);},'save');
+ optional(save,'residentAudiobooks',(v,p)=>{if(!validateResidentAudiobooks(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'residentLifeGoals',(v,p)=>{if(!validateResidentLifeGoals(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityTraining',(v,p)=>{if(!validateTrainingSave(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'playerPractice',(v,p)=>{if(!validatePlayerPractice(v))invalid(p);},'save');
@@ -534,11 +590,13 @@ function validateSave(save){
  optional(save,'gardenTrolley',(v,p)=>{if(!validateGardenTrolley(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityEquipment',(v,p)=>{if(!validateCityEquipment(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityFoodChain',(v,p)=>{if(!validateCityFoodChain(v,id=>residents.has(id)))invalid(p);},'save');
+ optional(save,'bakeryOven',(v,p)=>{if(!validateBakeryOven(v)||!validateGardenFlourLink(v,save.cityInventions))invalid(p);},'save');
  optional(save,'cityInventions',(v,p)=>{if(!validateCityInventions(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityProps',(v,p)=>{if(!validateCityProps(v))invalid(p);},'save');
  optional(save,'cityStories',(v,p)=>{if(!validateCityStories(v))invalid(p);},'save');
  optional(save,'cityPhone',(v,p)=>{if(!validateCityPhone(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'tailorOrders',(v,p)=>{if(!validateTailorOrders(v,id=>residents.has(id)))invalid(p);},'save');
+ optional(save,'wornTailorOrder',(id,p)=>{if(typeof id!=='string'||!save.tailorOrders?.orders.some(o=>o.id===id&&isWearableTailorOrder(o)))invalid(p);},'save');
  optional(save,'residentMoves',(v,p)=>{if(!validateResidentMoves(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'cityTexts',(v,p)=>{if(!validateCityTexts(v,id=>residents.has(id)))invalid(p);},'save');
  optional(save,'residentTexts',(v,p)=>{if(!validateResidentTexts(v,id=>residents.has(id)))invalid(p);},'save');
@@ -570,7 +628,7 @@ function summaryOf(save){
  const inventory=Object.entries(survival?.inventory||{}).filter(([,count])=>count>0).map(([id,count])=>({id,count,name:[...SURVIVAL_PRODUCTS,...RECOVERY_ITEMS,...OWNED_GIFT_ITEMS].find(item=>item.id===id)?.name||id}));
  const conversations=Object.values(save.conversations?.npcs||{}).filter(messages=>messages.length),messageCount=conversations.reduce((sum,messages)=>sum+messages.length,0);
  const result={day:Math.floor(save.minute/1440)+1,time:`${String(Math.floor(save.minute%1440/60)).padStart(2,'0')}:${String(Math.floor(save.minute%60)).padStart(2,'0')}`,savedAt:has(save,'savedAt')?new Date(save.savedAt).toISOString():null,residentsMet:save.seen?.length||0,clues:save.clues?.length||0,missionsCompleted:campaign?.completedMissions?.length||0,missionCount:9,inventory,inventoryCount:inventory.reduce((sum,item)=>sum+item.count,0),credits:survival?.credits??0,conversationCount:conversations.length,messageCount,noteCount:Object.values(save.knowledge||{}).reduce((sum,k)=>sum+(k.notes?.length||0),0)};
- result.text=`Jour ${result.day} · ${result.time}\n${result.residentsMet}/50 rencontres · ${result.clues}/6 indices · ${result.missionsCompleted}/${result.missionCount} missions\nInventaire : ${result.inventoryCount} objet(s) · ${result.credits} crédits fictifs\n${result.conversationCount} conversation(s) · ${result.messageCount} message(s) · ${result.noteCount} note(s)`;
+ result.text=`Jour ${result.day} · ${result.time}\n${result.residentsMet}/50 rencontres · ${result.clues}/${clues.length} indices · ${result.missionsCompleted}/${result.missionCount} missions\nInventaire : ${result.inventoryCount} objet(s) · ${result.credits} crédits fictifs\n${result.conversationCount} conversation(s) · ${result.messageCount} message(s) · ${result.noteCount} note(s)`;
  return result;
 }
 /** Pure inspection. Never returns a reference into the supplied save. */
@@ -596,9 +654,9 @@ function resetWorldArchive(previous,physicalEffects){
  return archive;
 }
 const persistentSurvival=['elapsedMinutes','allowanceDay','helpCount','nextWorkAt','collectedRecovery','claimedGifts','objectProgress','repeatableProgress'];
-const playerPrivateFields=['playerPractice','clues','seen','knowledge','relationships','conversations','cityTexts','cityPhone','escortCheckpoint','airRoof','airGroundResidence','walkRituals','playerFinance'];
+const playerPrivateFields=['playerArrivalStyle','playerPractice','clues','seen','knowledge','relationships','conversations','cityTexts','cityPhone','escortCheckpoint','airRoof','airGroundResidence','walkRituals','playerFinance','deferredBarOutings','wornTailorOrder'];
 const residentPrivateFields=['events','neighbourLife','residentSkills','citizenMemory','cityOutings','cityInfluence','cityDaybook',
- 'residentInitiatives','residentTexts','residentLifeGoals','residentCareers','citySocial','airRoofGuests'];
+ 'residentInitiatives','residentEmotions','residentTexts','residentAudiobooks','residentLifeGoals','residentCareers','citySocial','airRoofGuests'];
 const publicDrop=scene=>scene==='street'||typeof scene==='string'&&/^building-\d+:(?:venue:[a-z_]+|lobby|landing:\d+)$/.test(scene);
 function resetLuggage(saved){
  if(!saved)return {version:1,bags:[]};
@@ -655,7 +713,7 @@ export function projectCindyResetSave(source,{scope,physicalEffects,restartClock
   fail('ACTIVE_FLIGHT',scope==='residents'?'Attends que les vols en cours soient terminés avant de recommencer les vies.':'Termine ou annule ton vol avant de recommencer ton parcours.');
  const durableWorld=resetWorldArchive(world,physicalEffects);
  const keep=Object.fromEntries(persistentSurvival.filter(k=>has(world.survival||{},k)).map(k=>[k,world.survival[k]]));
- const freshSurvival=createSurvivalState({version:2,inventory:{},...keep});
+ const freshSurvival=createSurvivalState({version:2,inventory:{},...keep,...(has(keep.collectedRecovery||{},STARTER_POINT.id)?{starterCredit40:true}:{})});
  const luggage=resetLuggage(world.luggage);
  save.exploration={version:1,arrivalPending:true,survival:freshSurvival,durableWorld,luggage,
   ...(world.playerObjects?{playerObjects:{...world.playerObjects,held:null,ground:world.playerObjects.ground.filter(o=>publicDrop(o.scene))}}:{}),
@@ -710,7 +768,7 @@ export function projectCindyResetSave(source,{scope,physicalEffects,restartClock
  */
 export function prepareSaveExport(source,{includeConversations=true,exportedAt=Date.now()}={}){
  bool(includeConversations,'includeConversations');const save=snapshotCopy(source);validateSave(save);
- if(!includeConversations){delete save.conversations;if(save.neighbourLife)delete save.neighbourLife.pending;for(const k of Object.values(save.knowledge||{})){delete k.memory;k.notes=[];}}
+ if(!includeConversations){delete save.conversations;delete save.deferredBarOutings;if(save.neighbourLife)delete save.neighbourLife.pending;for(const k of Object.values(save.knowledge||{})){delete k.memory;k.notes=[];}}
  assertNoSecrets(save);
  let stamp;if(typeof exportedAt==='string'){isoDate(exportedAt,'exportedAt');stamp=exportedAt;}else{date(exportedAt,'exportedAt');stamp=new Date(exportedAt).toISOString();}
  const envelope={format:SAVE_TRANSFER_LIMITS.format,formatVersion:1,exportedAt:stamp,includesConversations:includeConversations,save};
@@ -731,7 +789,7 @@ export function parseSaveImport(text,{fileName,fileType,fileSize}={}){
  record(parsed,'fichier');const legacy=!has(parsed,'format');let save=parsed,exportedAt=null,includesConversations=true;
  if(!legacy){object(parsed,['format','formatVersion','exportedAt','includesConversations','save'],'fichier',['format','formatVersion','exportedAt','includesConversations','save']);one(parsed.format,[SAVE_TRANSFER_LIMITS.format],'format');version(parsed.formatVersion,[1],'formatVersion');isoDate(parsed.exportedAt,'exportedAt');bool(parsed.includesConversations,'includesConversations');save=parsed.save;exportedAt=parsed.exportedAt;includesConversations=parsed.includesConversations;}
  validateSave(save);assertNoSecrets(save);
- if(!includesConversations&&(save.neighbourLife?.pending?.length||Object.values(save.conversations?.npcs||{}).some(messages=>messages.length)||Object.values(save.knowledge||{}).some(k=>k.notes?.length||k.memory)))invalid('includesConversations');
+ if(!includesConversations&&(save.deferredBarOutings||save.neighbourLife?.pending?.length||Object.values(save.conversations?.npcs||{}).some(messages=>messages.length)||Object.values(save.knowledge||{}).some(k=>k.notes?.length||k.memory)))invalid('includesConversations');
  const warnings=[SAVE_TRANSFER_PRIVACY_WARNING];if(legacy)warnings.push('Ancienne sauvegarde reconnue. Les migrations habituelles du jeu seront appliquées à la reprise, sans remise à zéro du budget.');
  return {save,summary:summaryOf(save),warnings,formatVersion:legacy?0:parsed.formatVersion,legacy,exportedAt,includesConversations};
 }

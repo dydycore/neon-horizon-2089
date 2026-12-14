@@ -413,3 +413,64 @@ test('DG-10: the unresolved coherence card asks for a new grounded reply, not a 
  assert.match(entries[0],/aucune réparation.*confirmée/i);
  assert.doesNotMatch(entries[0],/image|écran/i);
 });
+
+test('social provider: the same line is accepted only when its speaker saw the cups',async()=>{
+ const speakers=['tao','oscar'],origin='https://neon.test';
+ const note={place:'cafe',minute:600,lines:[['tao','Un petit tour après ?'],['oscar','Peut-être après le café.']]};
+ let actual=['Tu peux déplacer ces tasses ?', 'Je vais te faire de la place.'];
+ const original=globalThis.fetch, seen=[];
+ globalThis.fetch=async(_,options)=>{
+  const input=JSON.parse(options.body);seen.push(JSON.parse(input.input));
+  assert.match(input.instructions,/ce que l’autre voit n’est pas automatiquement visible/);
+  return Response.json({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(actual)}]}]});
+ };
+ const ask=(who,user,history=[note])=>worker.fetch(new Request(origin+'/api/neighbours',{
+  method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':user},
+  body:JSON.stringify({place:'cafe',speakers,generation:{nonce:'qa-test-cups-0001',minute:602,scene:'pause_sociale',
+   socialMove:'practical',bond:'couple',turns:speakers,encounters:[],socialHistory:history,
+   actors:speakers.map(id=>({id,activity:'leisure',detail:'',hunger:20,social:50,energy:80})),
+   relationship:{count:2,affinity:2,friendship:50,love:70,professional:0,rivalry:0},
+   world:speakers.map(id=>({id,place:'Café des Aurores',visible:id===who?['Tasses sur le comptoir']:[]}))}})
+ }),{OPENAI_API_KEY:'fixture-not-real-key'});
+ try{
+  assert.deepEqual((await (await ask('tao','proof-visible')).json()).lines,actual);
+  assert.deepEqual(seen[0].socialHistory,[note]);
+  assert.deepEqual((await (await ask('oscar','proof-only-other')).json()).lines,[]);
+  assert.deepEqual((await (await ask(null,'proof-absent')).json()).lines,[]);
+  actual=['Tu peux baisser la musique ?', 'Oui, désolé.'];
+  assert.deepEqual((await (await ask(null,'proof-no-music')).json()).lines,[]);
+  for(const [i,line] of ['La musique est trop forte ici.', 'On entend la radio depuis le couloir.', 'La chanson joue à fond.', 'Le volume est trop élevé.'].entries()){
+   actual=[line,'Ah bon ?'];
+   assert.deepEqual((await (await ask(null,'proof-no-sound-'+i)).json()).lines,[],line);
+  }
+  actual=['Excuse-moi, tu pourrais baisser un peu ?', 'Oui.'];
+  assert.deepEqual((await (await ask(null,'proof-no-referent')).json()).lines,[]);
+  actual=['J’aime la musique qui laisse de la place aux silences.', 'Moi aussi.'];
+  assert.deepEqual((await (await ask(null,'proof-preference')).json()).lines,actual);
+  assert.equal((await ask(null,'proof-bad-history',[{...note,lines:[['ines','Texte étranger.'],note.lines[1]]}])).status,400);
+ }finally{globalThis.fetch=original;}
+});
+
+test('a social dialogue may mention a favourite smell but cannot invent a current scent in the scene',async()=>{
+ const origin='https://scent-proof.test',before=globalThis.fetch,ids=['iris','oscar'];let lines=[];
+ globalThis.fetch=async()=>Response.json({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(lines)}]}]});
+ let attempt=0;
+ const ask=()=>worker.fetch(new Request(origin+'/api/neighbours',{method:'POST',
+  headers:{origin,'content-type':'application/json','oai-authenticated-user-id':'cafe-scent-'+(attempt++)},
+  body:JSON.stringify({place:'cafe',speakers:ids,generation:{minute:602,nonce:'scent-proof-0001',scene:'pause_sociale',turns:ids,bond:'familiar',
+   actors:ids.map(id=>({id,activity:'leisure',detail:'',hunger:30,energy:80,social:50})),
+   encounters:[],world:ids.map(id=>({id,place:'Café des Aurores',visible:['Machine à café']})),
+   relationship:{count:1,affinity:3,friendship:25,love:0,professional:0,rivalry:0}}})}),{OPENAI_API_KEY:'test-only'});
+ try{
+  for(const line of ['Ça sent le café ici.', 'Tu sens l’odeur de pain grillé ?', 'Je sens une odeur de brûlé.', 'Il y a une odeur de soupe dans la salle.', 'Ça sent bon ici.']){
+   lines=['T’es en pause ?',line];
+   const response=await ask();assert.equal(response.status,200);
+   assert.deepEqual((await response.json()).lines,[],line);
+  }
+  for(const line of ['J’aime l’odeur du pain chez moi.', 'Je sens que je vais rentrer tôt.', 'Est-ce que ça sentait le café hier ?']){
+   lines=[line,'Ah oui ?'];
+   const response=await ask();assert.equal(response.status,200);
+   assert.deepEqual((await response.json()).lines,lines,line);
+  }
+ }finally{globalThis.fetch=before;}
+});

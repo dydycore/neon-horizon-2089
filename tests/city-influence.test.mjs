@@ -60,3 +60,26 @@ test('resident card meters never send a non-finite numeric value to DOM',async()
  for(const [,v] of playerRelationMeters({},null,{collaborated:NaN}))assert.ok(v===null||Number.isFinite(v));
  for(const [,v] of playerRelationMeters(undefined,undefined))assert.ok(v===null||Number.isFinite(v));
 });
+
+test('a gardening notebook cannot advance on the sidewalk or during transfer to the greenhouse',()=>{
+ const iris={...person('iris'),x:5.8,z:-17,route:[],walking:false,plan:{place:'jardin',kind:'work',key:'greenhouse'}};
+ const work=[];
+ const create=saved=>createCityInfluence({residents:[iris],saved,onAction:e=>work.push(e)});
+ let project=create();
+ assert.equal(project.interact('iris','Tu pourrais créer un carnet de jardinage ?',800).changed,true);
+ move(project,800,809,()=>null); // confirmed street, despite the work plan and nearby street pin
+ move(project,810,819,()=>({type:'not-public'})); // doorway transfer or inaccessible room
+ move(project,820,829,()=>({type:'venue',venueId:'marche'}));
+ assert.equal(project.report('iris',829).project.effort,0);
+ assert.equal(project.report('iris',829).project.stage,0);
+ assert.equal(work.length,0);
+ move(project,830,831,near);
+ assert.equal(project.report('iris',831).project.effort,2);
+ project=create(JSON.parse(JSON.stringify(project.snapshot())));
+ move(project,832,833,()=>null);
+ assert.equal(project.report('iris',833).project.effort,2);
+ move(project,834,846,near);
+ assert.equal(project.report('iris',846).project.stage,3);
+ assert.equal(work.length,3);
+ assert.equal(work.every(e=>e.minute>=834),true);
+});

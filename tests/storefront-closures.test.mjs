@@ -21,9 +21,9 @@ test('15:45: closes for missing or still-travelling staff, opens on arrival even
  const minute=945,id='epicerie',npc='aisha',plan=lifePlan(npc,minute);
  const residentLocations={[npc]:{type:'venue',venueId:id}};
  const actor={id:npc,plan};
- const vacant=['FERMÉ','Personnel pas encore arrivé'];
+ const vacant=['FERMÉ','Personne en poste'];
  assert.deepEqual(storefrontClosureLines(status(id,minute),minute),vacant);
- assert.deepEqual(storefrontClosureLines(status(id,minute,{residents:[{...actor,walking:true}],residentLocations}),minute),vacant);
+ assert.deepEqual(storefrontClosureLines(status(id,minute,{residents:[{...actor,walking:true}],residentLocations}),minute),['FERMÉ','Personnel en route']);
  for(const held of [true,false])assert.equal(storefrontClosureLines(status(id,minute,{residents:[{...actor,held}],residentLocations}),minute),null);
 });
 
@@ -56,7 +56,8 @@ test('EXT-01: departing clerk, replacement in transit, and staffed reopening are
   const vacant=sample(minute,helping,...staff);
   assert.equal(vacant.scheduledOpen,true);assert.equal(vacant.venueOpen,false);
   assert.equal(vacant.deskOpen,false);
-  assert.deepEqual(storefrontClosureLines(vacant,minute),['FERMÉ','Personnel pas encore arrivé']);
+  assert.deepEqual(storefrontClosureLines(vacant,minute),['FERMÉ',staff.length?'Personnel en route':'Personne en poste']);
+  assert.match(vacant.label,staff.length?/personnel en route/i:/aucun membre du personnel/i);
  }
  const opened=sample(minute+1,helping,finn);
  assert.deepEqual(opened.staffPresentIds,['finn']);assert.equal(opened.deskOpen,true);

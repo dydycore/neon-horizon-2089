@@ -138,13 +138,36 @@ test('pure views, session snapshots and reloads retain bounded recovery inventor
  for(const row of [...RECOVERY_ITEMS,...RECOVERY_POINTS])assert.ok(Object.isFrozen(row));
 });
 
-test('valise de départ : coordonnées réelles, 18 crédits et trois provisions, une fois même après rechargement',async()=>{
+test('valise de départ : coordonnées réelles, 40 crédits et trois provisions, une fois même après rechargement',async()=>{
  const {STARTER_POINT,getArrivalCase}=await import('../public/survival.js');
  const start=createSurvivalState(),point=STARTER_POINT;
  assert.equal(getArrivalCase(start).available,true);
  assert.equal(collect(start,point,street({...point,z:point.z-12})).ok,false);
- const r=collect(start,point);assert.ok(r.ok);assert.equal(r.state.credits,18);
+ const r=collect(start,point);assert.ok(r.ok);assert.equal(r.state.credits,40);
  for(const key of ['eau','pain','fruits'])assert.equal(r.state.inventory[key],start.inventory[key]+1);
  const loaded=createSurvivalState(JSON.parse(JSON.stringify(r.state)));
  assert.equal(getArrivalCase(loaded).available,false);assert.equal(collect(loaded,point).ok,false);
+});
+
+test('ancien départ déjà encaissé : complément unique de 22, sans remettre les provisions ni remplacer le solde',async()=>{
+ const old={version:2,credits:5,inventory:{pain:0,fruits:0,eau:0},elapsedMinutes:1800,collectedRecovery:{valise_depart:0}};
+ const upgraded=createSurvival(old).snapshot();
+ assert.equal(upgraded.credits,27);
+ assert.equal(upgraded.starterCredit40,true);
+ assert.equal(upgraded.elapsedMinutes,1800);
+ assert.equal(upgraded.inventory.pain,0);
+ assert.equal(upgraded.inventory.eau,0);
+ assert.equal(upgraded.inventory.fruits,0);
+ assert.equal(createSurvival(JSON.parse(JSON.stringify(upgraded))).snapshot().credits,27);
+ assert.equal(createSurvival({...upgraded,credits:0}).snapshot().credits,0);
+ assert.equal(createSurvival({...old,credits:9990}).snapshot().credits,9999);
+});
+
+test('an already resumed legacy restart receives its missing allowance, not a duplicate payment',()=>{
+ const resetOld={version:2,credits:7,collectedRecovery:{valise_depart:0},starterCredit40:true,inventory:{pain:0}};
+ const upgraded=createSurvival(resetOld,{legacyRestartCase:true}).snapshot();
+ assert.equal(upgraded.credits,47);
+ assert.equal(createSurvival(upgraded,{legacyRestartCase:true}).snapshot().credits,47);
+ assert.equal(createSurvival({...upgraded,credits:0},{legacyRestartCase:true}).snapshot().credits,0);
+ assert.equal(upgraded.inventory.pain,0);
 });

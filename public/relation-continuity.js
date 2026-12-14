@@ -105,7 +105,7 @@ export function buildRelationContinuity(log=[],minute){
  if(!Array.isArray(log)||!Number.isFinite(minute))return ()=>null;
  for(const row of log.slice(-MAX_LOG)){
   const pair=spokenPair(row);
-  if(!pair||row.minute>minute||minute-row.minute>MAX_AGE)continue;
+  if(!pair||row.privateAside||row.minute>minute||minute-row.minute>MAX_AGE)continue;
   // If even the opening of this follow-up was already spoken, do not pitch it
   // again. The existing conversation resume path can handle its own suffix.
   for(const [speaker,line] of row.lines.filter(l=>Array.isArray(l)&&row.people.includes(l[0]))){

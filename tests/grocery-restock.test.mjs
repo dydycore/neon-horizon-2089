@@ -63,3 +63,19 @@ test('Épicerie cannot raid the personal wallet when its venue cannot cover supp
  assert.equal(f.row().order,null);
  assert.equal(f.budgets.get(venue).shortage.need,8);
 });
+
+test('an existing grocery request follows the store when another clerk takes the counter before approval',()=>{
+ let f=fixture();empty(f);
+ assert.ok(f.shop.request({venue,item,clerk:manager,minute:600}).ok);
+ const budget=f.budgets.get(venue).balance;
+ f.advance(600);f.staff('ines');f.advance(601);
+ assert.equal(f.row().order.state,'ordered');
+ assert.equal(f.row().order.clerk,'ines');
+ assert.equal(f.budgets.get(venue).balance,budget-8);
+ assert.equal(f.events.filter(e=>e.type==='ordered').length,1);
+ f=fixture(f.save());f.staff('ines');
+ for(let m=602;m<=621;m++)f.advance(m);
+ assert.equal(f.row().stock,4);assert.equal(f.row().order,null);
+ assert.equal(f.budgets.get(venue).balance,budget-8);
+ assert.deepEqual(f.events.map(e=>[e.type,e.clerk]),[['delivered','ines']]);
+});

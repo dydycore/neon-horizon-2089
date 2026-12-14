@@ -60,3 +60,27 @@ test('four days of the 50 work schedules leave no generic street workshop: only 
  }
  assert.deepEqual([...outside].sort(),['hana','ines','rio','vega','yuna']);
 });
+
+test('a generic fallback at the Maison does not reserve a workstation or take a wage',async()=>{
+ const {characters}=await import('../characters.mjs');
+ const {createLifeSimulation,LIFE_PROFILES,PLACES,supperPlan,pocketParkStop}=await import('../simulation.mjs');
+ const {buildServiceCatalog,cityVenueOpenAt}=await import('../services.mjs');
+ const {createCityDirector}=await import('../public/city-director.js');
+ const {createCityOwnership}=await import('../public/city-ownership.js');
+ const services=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
+ const sim=createLifeSimulation(characters,null,1000,{startMinute:1080,offlineCatchUp:false,openAvenue:true,
+  pocketVisits:true,autonomousLife:true,minutesPerSecond:1.5,directorFactory:simulation=>{
+   const ownership=createCityOwnership({residents:simulation.residents,serviceCatalog:services});
+   return createCityDirector({residents:simulation.residents,fresh:true,minute:simulation.minute,publicParkStop:pocketParkStop,
+    resolveVenue:ownership.venue,venueOpenAt:(id,m)=>cityVenueOpenAt(services,id,m),supperPlan:(n,b,m)=>supperPlan(n.id,b,m)});
+  }});
+ for(const id of ['romy','lila']){
+  const n=sim.get(id);
+  assert.equal(n.plan.kind,'leisure');
+  assert.match(n.plan.key,/pause-sans-poste/);
+  assert.equal(n.plan.paidSideShift,false);assert.equal(n.plan.advancesCraft,false);
+  assert.equal(residentInterior(n,catalog),null,'does not reserve an indoor workplace');
+ }
+ assert.equal(sim.get('alba').plan.kind,'work');
+ assert.equal(sim.get('alba').plan.place,'cantine');
+});

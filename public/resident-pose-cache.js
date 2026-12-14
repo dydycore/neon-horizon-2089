@@ -13,7 +13,7 @@ export function createExactMeshCache(residentMesh,limit=64){
   const key=[
    time,detail,n.fullBergs,n.costumeRig,n.profile?.index,n.profile?.work,n.style,n.age,n.skin,
    n.color?.[0],n.color?.[1],n.color?.[2],n.wardrobe?.key,n.height,
-   n.walking,n.held,n.reduceMotion,n.personality,n.activityPose,n.wcSit,n.foundPickup?.pose,n.foundPickup?.phase,n.foundPickup?.committed,n.seatHeight,n.workHeight,n.conversationGesture,
+   n.walking,n.held,n.reduceMotion,n.personality,n.activityPose,n.wcSit,n.taxiSit,n.foundPickup?.pose,n.foundPickup?.phase,n.foundPickup?.committed,n.seatHeight,n.passengerFootY,n.workHeight,n.conversationGesture,
    n.plan?.kind,n.plan?.label,n.plan?.parkPause,n.route?.length,n.motionQueued,
    n.streetTransitionPhase,n.motionPhase,n.activityStationId,n.visibleGesture,sampleGait,
    sampleGait?undefined:n.gaitPhase,sampleGait?undefined:n.gaitStride,sampleGait?undefined:n.gaitStepLength,

@@ -108,11 +108,11 @@ test('the actual God journal searches an exact reference and rejects a stale or 
  g.record({kind:'dialogue',target:'leon',venue:'street',reason:'server',minute:3});
  const node=(tag,value='',click)=>({tag,value,click,children:[],append(...nodes){this.children.push(...nodes);}});
  const rows={children:[],replaceChildren(...nodes){this.children=nodes;}},status={},notes=[],downloads=[];
- const {createGodTeam}=await import('../public/god-team.js');
+ const {createGodTeam,verifiedGodMissionFor}=await import('../public/god-team.js');
  const team=createGodTeam(null,{release:'fixture',reads:g.list,active:()=>true}),stopped=[];
  team.observe(8);
  const mission=team.view().missions.find(m=>m.target==='hana');
- const d={godTeam:team,godMissionRequest:{id:mission.id},stopGodMission:id=>stopped.push(id),
+ const d={godTeam:team,verifiedGodMissionFor,godMissionRequest:{id:mission.id},stopGodMission:id=>stopped.push(id),
   godCaseReference,godWorkshop:g,godCapabilityWork:{tasks:()=>[]},godSearch:{value:godCaseReference(first)},godFilter:{value:''},godNames:{dialogue:'Dialogue'},godReasonLabels:{server:'Erreur',offline:'Absent'},godEvidence:{reply_json:'Réponse'},
   life:{minute:8,get:id=>({name:id}),paused:false},worldDay:()=>1,formatWorldTime:m=>String(m),placeNameLife:id=>id,
   textEl:node,actionButton:(label,click)=>node('button',label,click),directorDialog:{scrollTop:0},godJournalRows:rows,godHistoryStatus:status,
@@ -131,6 +131,14 @@ test('the actual God journal searches an exact reference and rejects a stale or 
  button('Télécharger le constat actuel').click();
  assert.equal(JSON.parse(await downloads[0].text()).state,'cancelled');
  assert.equal(g.receipt('dialogue:leon').state,'diagnostic');
+ const target='fixture:galerie';
+ g.record({kind:'lumiere',target,venue:'galerie',reason:'adjusted',minute:9});team.observe(9);team.observe(9);
+ assert.ok(g.verify({kind:'lumiere',target,proof:'light_pixels',minute:10}));team.observe(10);
+ d.godNames.lumiere='Lumière';
+ d.godSearch.value='eclairage et rendu';
+ redraw(true);assert.equal(rows.children.length,1);
+ assert.ok(rows.children[0].children.some(n=>n.value==='Vérifié par : Éclairage et rendu'));
+
 });
 
 test('ARCH-T27: three cinema observations share one mission, while two equal same-minute purchases stay separate',async()=>{

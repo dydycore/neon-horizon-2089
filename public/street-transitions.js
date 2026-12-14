@@ -164,7 +164,7 @@ function navigation(buildings, radius, isWalkable, stats, routeObstacles, exactO
  * Initial source overlaps are reported and resolved by short, monotonic outward
  * steps. That exception applies only to those original pairs, never new overlap.
  */
-export function createStreetTransitions({catalog, isWalkable, routeObstacles, exactObstacles, radius = .31, maxActors = 64, maxSearches = 2, crowdRelief = false, parkSeats = [], publicRestAreas = [], pendingArrivals = []} = {}) {
+export function createStreetTransitions({catalog, isWalkable, routeObstacles, exactObstacles, radius = .31, maxActors = 64, maxSearches = 2, crowdRelief = false, parkSeats = [], publicRestAreas = [], pendingArrivals = [], pendingDepartures = []} = {}) {
   if (!Array.isArray(catalog?.buildings)) throw new TypeError('An interior catalog is required.');
   if (isWalkable !== undefined && typeof isWalkable !== 'function') throw new TypeError('isWalkable must be a function.');
   radius = clamp(Number(radius) || .31, .22, .36);
@@ -209,6 +209,19 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
   const resumeArrivals=new Map((Array.isArray(pendingArrivals)?pendingArrivals:[]).slice(0,maxActors)
     .filter(a=>typeof a?.id==='string'&&typeof a.destination==='string'&&finite(a)&&
       a.x>=-65&&a.x<=65&&a.z>=-105&&a.z<=32).map(a=>[a.id,{...a}]));
+  const resumeDepartures=new Map((Array.isArray(pendingDepartures)?pendingDepartures:[]).slice(0,maxActors)
+    .filter(a=>typeof a?.id==='string'&&typeof a.planKey==='string'&&a.planKey.length>0&&a.planKey.length<=240&&finite(a)&&
+      a.x>=-65&&a.x<=65&&a.z>=-105&&a.z<=32).map(a=>[a.id,{id:a.id,planKey:a.planKey,x:a.x,z:a.z}]));
+  function pendingDepartureSnapshot(locations) {
+    const rows=new Map();
+    for(const a of resumeDepartures.values())if(!readLocation(locations,a.id))rows.set(a.id,{...a});
+    for(const a of actors.values()){
+      const planKey=a.source?.plan?.key;
+      if(a.phase==='leaving'&&!readLocation(locations,a.id)&&typeof planKey==='string'&&planKey.length>0&&planKey.length<=240)
+        rows.set(a.id,{id:a.id,planKey,x:a.x,z:a.z});
+    }
+    return [...rows.values()].slice(0,maxActors);
+  }
   function pendingEntrySnapshot(locations) {
     // Safe to save before the first render; never run a presentation frame from save().
     const rows=new Map();
@@ -222,13 +235,16 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
     return [...rows.values()].slice(0,maxActors);
   }
   function makeActor(n, loc) {
+    const leaving=resumeDepartures.get(n.id);
+    resumeDepartures.delete(n.id);
+    const depart=!loc&&leaving?.planKey===n.plan?.key&&leaving&&distance(leaving,n)<=18&&nav.clear(leaving)?leaving:null;
     const candidate=resumeArrivals.get(n.id);
     resumeArrivals.delete(n.id);
     const retry=loc&&candidate?.destination===locationKey(loc)?candidate:null;
     // A fixture can move between saves. Keep the arrival unconfirmed, but
     // don't restore an old coordinate inside newly added collision geometry.
-    const origin=retry&&nav.clear(retry)?retry:n;
-    return {id: n.id, source: n, phase: retry?'entering':loc?'inside':'street', location: loc,
+    const origin=retry&&nav.clear(retry)?retry:depart||n;
+    return {id: n.id, source: n, phase: retry?'entering':loc?'inside':depart?'leaving':'street', location: loc,
       x: origin.x, z: origin.z, heading: Number.isFinite(n.heading) ? n.heading : 0,
       route: null, routeKey: '', retry: 0, time: 0, walking: false, gait:createWalkKinematics(), exitPoint: null, gateId: null, ticket: 0, queuePoint: null, gateWait:0, gateBackoff:0, jam:0, crowdedFor:0, bypass:null, travelSample:null, safeAnchor:null, stroll:null, bench:null, benchRetry:0, fixtureRetry:0, relief:0, tight:false, recovering:false, initialConflicts: new Set()};
   }
@@ -260,9 +276,12 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
     return {...n, plan: n.plan && {...n.plan}, route: (n.route || []).map(point),
       destination: n.destination && {...n.destination}, x: a.x, z: a.z, heading: a.heading,
       interior: false, walking: moving, motionPhase: a.phase === 'entering' ? 'arriving' : a.phase,
-      streetTransitionPhase: a.phase, ...(a.phase==='access-blocked'?{physicalAccessBlocked:true}:{}), motionTime: a.time, ...walkPoseFields(a.gait),
+      streetTransitionPhase: a.phase,
+      streetAccessPortal: ['entering','access-blocked'].includes(a.phase)?portalFor(a.location)??null:null,
+      ...(a.phase==='access-blocked'?{physicalAccessBlocked:true}:{}), motionTime: a.time, ...walkPoseFields(a.gait),
       ...(inTransit(a) ? {activityPose: moving ? 'walk' : 'idle', activityStationId: null} : {}),
       ...(a.stroll?.goal&&!a.stroll.arrived&&moving?{publicStroll:true}: {}),
+      ...(a.stroll?.arrived&&!moving?{publicLookout:true}:{}),
       ...(moving&&a.routeKey==='street-bypass'?{streetDetour:true}:{}),
       ...(!frozen&&!n.held&&!moving&&(a.jam>=.45||slow)&&(n.walking||n.route?.length||inTransit(a))?{streetWaiting:true}:{}),
       ...(bench?{seatId:bench.seat.id,...(bench.seated?{x:bench.seat.x,z:bench.seat.z,heading:-bench.seat.yaw+Math.PI,
@@ -281,7 +300,7 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
     }
     return null;
   }
-  function update({residents = [], locations = {}, dt = 0, speed = 1, paused = false, hidden = false, heldIds = [], deferExitIds = [], escortGoal = null, escortExitId = null, playerSeatId=null, playerPosition=null, thresholdLuggage=[], publicRestHoldIds=[]} = {}) {
+  function update({residents = [], locations = {}, dt = 0, speed = 1, walkPaceScale = 1, paused = false, hidden = false, heldIds = [], deferExitIds = [], escortGoal = null, escortExitId = null, playerSeatId=null, playerPosition=null, thresholdLuggage=[], publicRestHoldIds=[]} = {}) {
     const fixtures=nav.refreshFixtures();
     if(exactObstacles&&fixtures!==currentFixtures){
       currentFixtures=fixtures;
@@ -358,7 +377,10 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
         ![...actors.values()].some(n=>inThreshold(n));
       const priority=n=>inThreshold(n)?0:crowdRelief&&exitReady&&n.phase==='queued-exit'?1:
         crowdRelief&&atReadyPoint(n)?2:3;
-      if(crowdRelief&&gate.ownerId&&owner&&!owner.exitPoint&&!inThreshold(owner)&&requests.some(n=>n!==owner&&priority(n)<priority(owner))){
+      const muchCloserArrival=(n,current)=>n.phase==='entering'&&current.phase==='entering'&&
+        distance(n,entry.approach)+16<distance(current,entry.approach);
+      if(crowdRelief&&gate.ownerId&&owner&&!owner.exitPoint&&!inThreshold(owner)&&requests.some(n=>n!==owner&&
+        (priority(n)<priority(owner)||priority(n)===priority(owner)&&muchCloserArrival(n,owner)))){
         owner.gateWait=0;owner.gateBackoff=.9;owner.route=null;owner.routeKey='';owner.retry=0;
         gate.ownerId=null;
       }
@@ -480,13 +502,13 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
       if(elapsed)for(const a of actors.values()){
         const b=a.bench;
         if(!b||stopped(a))continue;
-        if(planFits(a)&&a.source.plan.key===b.key&&b.seat.id!==playerSeatId&&nav.clear(b.seat.approach)&&a.jam<5)continue;
+        if(planFits(a)&&!a.source.walking&&!a.source.route?.length&&a.source.plan.key===b.key&&b.seat.id!==playerSeatId&&nav.clear(b.seat.approach)&&a.jam<5)continue;
         if(b.seated&&(nearPlayer(b.seat.approach,clearance)||bodiesFor(a).some(other=>distance(other,b.seat.approach)<clearance-EPS)))continue;
         a.bench=null;a.route=null;a.routeKey='';a.retry=0;a.gait.speed=0;a.benchRetry=2;
       }
       const taken=new Set([playerSeatId,...[...actors.values()].map(a=>a.bench?.seat.id)]);
       if(elapsed)for(const a of [...actors.values()].sort((a,b)=>a.id.localeCompare(b.id))){
-        if(stopped(a)||a.bench||a.benchRetry>0||!planFits(a)||a.source.walking||a.source.route?.length||
+        if(stopped(a)||restHeld.has(a.id)||a.source.busy||a.bench||a.benchRetry>0||!planFits(a)||a.source.walking||a.source.route?.length||
          !finite(a.source.destination)||distance(a,a.source.destination)>.4||distance(a.source,a.source.destination)>.15)continue;
         const seat=benches.filter(s=>s.spaceId===a.source.plan.pocketPark&&!taken.has(s.id)&&!nearPlayer(s.approach)&&nav.clear(s.approach))
          .sort((x,y)=>distance(a,x.approach)-distance(a,y.approach)||x.id.localeCompare(y.id))[0];
@@ -498,6 +520,12 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
       if (stopped(a) || a.phase === 'inside' || a.phase === 'deferred' || a.bench?.seated) {a.repeatSample=null;continue;}
       const loc = a.desired, n = a.source, entry = doors.get(a.gateId), owner = gates.get(a.gateId)?.ownerId === a.id;
       const escort=a.id===escortGoal?.id&&finite(escortGoal)&&!loc&&!a.exitPoint&&a.phase==='street';
+      // A presentation-only trip to a bench must not pull a speaker out
+      // of their conversation. An actual new route or escort was already
+      // allowed to release the seat above.
+      if(a.bench&&(restHeld.has(n.id)||n.busy)){
+        a.repeatSample=null;noteWalkingDistance(a.gait,0,elapsed,n.height);continue;
+      }
       const realStreetTrip=!loc&&!a.gateId&&!a.exitPoint&&!escort&&!a.bench&&!restHeld.has(n.id)&&n.walking&&finite(n.route?.[0]);
       if(!realStreetTrip){a.travelSample=null;a.repeatSample=null;}
       else if(elapsed&&crowdRelief)a.repeatSample=sampleStreetRepeat(a.repeatSample,{position:a,goal:n.route[0],plan:n.plan?.key,time:a.time});
@@ -512,31 +540,40 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
         !a.gateId&&!a.initialConflicts.size&&withinRestArea(a,bounds)&&withinRestArea(n,bounds));
       if(!strollAllowed){
         if(a.stroll?.goal&&a.routeKey==='public-stroll'){a.route=null;a.routeKey='';a.retry=0;}
-        if(a.stroll?.used&&a.stroll.key===p?.key){a.stroll.goal=null;a.stroll.arrived=false;}
-        else a.stroll=null;
-      }else if(a.stroll?.key!==p.key){a.stroll={key:p.key,seconds:0,used:false,goal:null,arrived:false};}
+        if(restHeld.has(n.id)&&a.stroll?.key===p?.key){
+          a.stroll.goal=null;a.stroll.arrived=false;a.stroll.seconds=0;
+        }else a.stroll=null;
+      }else if(a.stroll?.key!==p.key){
+        a.stroll={key:p.key,seconds:0,legs:0,goal:null,arrived:false};
+      }
       const stroll=a.stroll;
-      if(restHeld.has(n.id)&&stroll?.used&&!n.walking&&!n.route?.length){noteWalkingDistance(a.gait,0,elapsed,n.height);continue;}
-      if(strollAllowed&&!stroll.used&&elapsed){
-        stroll.seconds=distance(a,n)<.28?stroll.seconds+elapsed:0;
-        if(stroll.seconds>=18){
+      if(restHeld.has(n.id)&&stroll&&!n.walking&&!n.route?.length){
+        noteWalkingDistance(a.gait,0,elapsed,n.height);continue;
+      }
+      // A long public break alternates observation and short walks. Each new
+      // lookout stays near the original anchor, not relative to the last one.
+      if(strollAllowed&&elapsed&&(!stroll.goal||stroll.arrived)){
+        const offset=[...a.id].reduce((v,c)=>(v*33+c.charCodeAt(0))%16,0);
+        stroll.seconds+=elapsed;
+        const pause=stroll.legs?19+(offset%6):18;
+        if(stroll.seconds>=pause){
           const bodies=bodiesFor(a);
           if(finite(playerPosition))bodies.push({...point(playerPosition),id:'player'});
-          const offset=[...a.id].reduce((v,c)=>(v*33+c.charCodeAt(0))%16,0);
+          let next=null;
           for(let i=0;i<16;i++){
-            const angle=(i+offset)*Math.PI/8,step=1.7;
-            const q={x:a.x+Math.cos(angle)*step,z:a.z+Math.sin(angle)*step};
-            if(!withinRestArea(q,bounds)||benches.some(s=>distance(q,s.approach)<1.2)||
+            const angle=(i+offset+stroll.legs*5)*Math.PI/8,step=1.7;
+            const q={x:n.x+Math.cos(angle)*step,z:n.z+Math.sin(angle)*step};
+            if(distance(a,q)<1.05||!withinRestArea(q,bounds)||benches.some(s=>distance(q,s.approach)<1.2)||
              [...doors.values()].some(d=>segmentDistance(a,q,d.approach)<1.35)||
              [...actors.values()].some(b=>b!==a&&((b.stroll?.goal&&distance(q,b.stroll.goal)<1.25)||
               (b.source.plan?.leisureActivity&&finite(b.source.destination)&&segmentDistance(a,q,b.source.destination)<2)))||
              !free(a,a,q,bodies))continue;
-            stroll.goal=q;stroll.used=true;break;
+            next=q;break;
           }
-          if(!stroll.goal)stroll.seconds=15;
+          if(next){stroll.goal=next;stroll.arrived=false;stroll.seconds=0;stroll.legs=(stroll.legs+1)%64||16;}
+          else stroll.seconds=pause-3;
         }
       }
-      // Retain the reached, safe lookout only until the canonical plan changes.
       if(strollAllowed&&stroll?.arrived){a.jam=0;noteWalkingDistance(a.gait,0,elapsed,n.height);continue;}
       if(!escort&&!a.bench&&!stroll?.goal&&a.phase==='street'&&!loc&&!a.exitPoint&&a.relief===0&&a.initialConflicts.size===0&&
          Math.abs(a.x-n.x)<EPS&&Math.abs(a.z-n.z)<EPS){
@@ -660,7 +697,7 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
         }
         if (!a.route) { a.retry = bodies.length ? .3 : 1; if (loc && !nav.clear(a, goal) && !bodies.length) blocked.set(a.gateId||loc.buildingId, 'no safe route from street position'); }
       }
-      const pace=escort?(escortGoal.pace||2.3):a.phase==='entering'?1.55:2.1;
+      const pace=escort?(escortGoal.pace||2.3):(a.phase==='entering'?1.55:2.1)*(Number.isFinite(walkPaceScale)?Math.min(1.15,Math.max(1,walkPaceScale)):1);
       let remaining=walkingBudget(a.gait,a,a.route,elapsed,pace,{stopAtEnd:!!(loc||a.exitPoint||escort||a.bench||!n.walking)}),segments=0,moved=0;
       while (remaining > EPS && a.route?.length && segments < 8) {
         // Do not cut the exact indoor/outdoor ownership crossing. Other
@@ -675,7 +712,7 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
         a.heading = Math.atan2(to.x - a.x, to.z - a.z); a.x = p.x; a.z = p.z; remaining-=step;moved+=step;a.walking=true;
         if (d <= step + EPS) a.route.shift();
       }
-      if(key==='public-stroll'&&stroll&&moved<EPS&&a.jam>1.4){stroll.goal=null;a.route=null;a.routeKey='';a.jam=0;}
+      if(key==='public-stroll'&&stroll&&moved<EPS&&a.jam>1.4){stroll.goal=null;stroll.seconds=0;a.route=null;a.routeKey='';a.jam=0;}
       if(owner)a.gateWait=moved>EPS?0:a.gateWait+elapsed;
       a.jam=moved>EPS?0:a.jam+elapsed;
       a.crowdedFor=moved>.015&&distance(a,goal)<.45&&key!=='stand-aside'?0:
@@ -710,7 +747,16 @@ export function createStreetTransitions({catalog, isWalkable, routeObstacles, ex
     });
   }
 
-  return {update,pendingEntrySnapshot, resetResident(id){resumeArrivals.delete(id);const a=actors.get(id);if(!a)return false;release(a);actors.delete(id);for(const other of actors.values())other.initialConflicts.delete(id);return true;}, reset() { actors.clear(); resumeArrivals.clear(); fixtureRecovery.clear(); for (const gate of gates.values()) gate.ownerId = null; nextTicket = 1; stats.initialOverlaps = []; stats.separationSteps = 0; stats.repeatDetours = 0; stats.lastSweeps = []; },
+  // Explicit player wayfinding uses the same wall/fixture geometry, but
+  // never touches resident search counters, reservations or their frame budget.
+  let playerGuide=null;
+  function previewWalk(start,goal,walkable){
+    if(!finite(start)||!finite(goal))return null;
+    playerGuide??=navigation(buildings,.31,walkable||isWalkable,{searches:0,lastSearches:0,expanded:0,lastExpanded:0,dynamicNodes:0},routeObstacles,exactObstacles);
+    playerGuide.refreshFixtures();
+    return playerGuide.route(start,goal);
+  }
+  return {update,previewWalk,pendingEntrySnapshot,pendingDepartureSnapshot, resetResident(id){resumeArrivals.delete(id);resumeDepartures.delete(id);const a=actors.get(id);if(!a)return false;release(a);actors.delete(id);for(const other of actors.values())other.initialConflicts.delete(id);return true;}, reset() { actors.clear(); resumeArrivals.clear(); resumeDepartures.clear(); fixtureRecovery.clear(); for (const gate of gates.values()) gate.ownerId = null; nextTicket = 1; stats.initialOverlaps = []; stats.separationSteps = 0; stats.repeatDetours = 0; stats.lastSweeps = []; },
     isInTransit: id => !!inTransit(actors.get(id)), ownsStreet: id => !!onStreet(actors.get(id)), phase: id => actors.get(id)?.phase || null,
     get stats() { return {...stats, lastSweeps: (stats.lastSweeps || []).map(s => ({id: s.id, a: point(s.a), b: point(s.b), ...(s.initialSeparation ? {initialSeparation: true} : {})})), initialOverlaps: stats.initialOverlaps.map(pair => [...pair]), unresolvedInitialOverlaps: [...actors.values()].flatMap(a => [...a.initialConflicts].filter(id => a.id < id).map(id => [a.id, id])), actors: actors.size, reservations: [...gates].filter(([, gate]) => gate.ownerId).map(([portalId, gate]) => ({buildingId:doors.get(portalId).buildingId, ...(portalId.includes(':')?{portalId}:{}), ownerId: gate.ownerId, queuedIds: [...actors.values()].filter(a => a.gateId === portalId && a.id !== gate.ownerId).sort((a, b) => a.ticket - b.ticket).map(a => a.id)})), blockedBuildings: [...blocked].map(([buildingId, reason]) => ({buildingId, reason}))}; }};
 }

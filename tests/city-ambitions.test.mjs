@@ -47,3 +47,29 @@ test('three activities can arise from the actual schedule of 50 residents withou
  assert.ok(t.overview().every(p=>p.stage>0),JSON.stringify(t.overview()));
  assert.deepEqual(sim.snapshot(now),control.snapshot(now));
 });
+
+test('the Virage cannot announce its staff handover while a colleague is still at the outer door',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const wiring=game.match(/ambitions\.advance\(\{minute:life\.minute,locate:[^,]+,paused:life\.paused\}\)/)?.[0];
+ assert.ok(wiring);
+ const nova=person('nova','bar'),sacha=person('sacha','bar'),noor=person('noor','bar');
+ const bar={type:'venue',venueId:'bar',buildingId:'virage-qa'};
+ const events=[],ambitions=createCityAmbitions({residents:[nova,sacha,noor],onAction:e=>events.push(e)});
+ let outside=true;
+ const from=game.indexOf('function ambitionLocation(');
+ const adapter=from<0?'':game.slice(from,game.indexOf('function daybookEventPlace(',from));
+ const tick=new Function('life','ambitions','locateNeighbour','groundedSocialLocation',adapter+';'+wiring);
+ const play=minute=>tick({minute,paused:false},ambitions,()=>bar,n=>n===sacha&&outside?null:bar);
+ for(let m=600;m<=607;m++)play(m);
+ assert.equal(ambitions.overview()[0].stage,0);
+ assert.equal(ambitions.overview()[0].elapsed,0);
+ assert.equal(events.length,0);
+ outside=false;
+ for(let m=608;m<=613;m++)play(m);
+ assert.equal(ambitions.overview()[0].stage,0,'arrival does not inherit time at the door');
+ play(614);play(615);
+ assert.equal(ambitions.overview()[0].stage,1);
+ assert.equal(events.length,1);
+ assert.equal(events[0].actor,'nova');assert.equal(events[0].partner,'sacha');
+});

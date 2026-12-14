@@ -77,3 +77,25 @@ test('a request for an ingredient can be approved only with an allowed scenario 
  assert.ok(validateCityEquipment(e.snapshot(),id=>id==='tao'));
  assert.equal(validateCityEquipment(e.snapshot(),id=>id==='miko'),false);
 });
+
+test('Alba can propose a real ingredient, but permission is not a delivery',()=>{
+ const events=[];
+ const e=createCityEquipment({onIngredient:row=>events.push(row)});
+ const request={actor:'alba',item:'fruit-toit',minute:600,prepared:true};
+ assert.equal(e.askIngredient({...request,actor:'nami'}),false);
+ assert.equal(e.askIngredient({...request,prepared:false}),false);
+ assert.equal(e.askIngredient(request),true);
+ assert.equal(e.askIngredient({...request,actor:'tao'}),false);
+ const saved=e.snapshot(); assert.equal(validateCityEquipment(saved,id=>id==='alba'),true);
+ const r=createCityEquipment({saved,onIngredient:row=>events.push(row)});
+ assert.equal(r.reviewIngredient({minute:601,scenarioOK:true,sourceOK:false}),false);
+ assert.equal(r.reviewIngredient({minute:601,scenarioOK:false,sourceOK:true}),false);
+ const delivery={id:'fruit-toit:602:1',grower:'player',receivedAt:602,receivedBy:'tao'};
+ assert.equal(r.receiveIngredient(delivery),false);
+ assert.equal(r.reviewIngredient({minute:601,scenarioOK:true,sourceOK:true}),true);
+ assert.deepEqual(r.ingredientView(),{actor:'alba',ingredient:'fruit-toit',at:600,decided:601,lot:null,phase:'allowed'});
+ assert.equal(r.receiveIngredient({...delivery,grower:'alba'}),false);
+ assert.equal(r.receiveIngredient(delivery),true);
+ assert.equal(r.receiveIngredient(delivery),false);
+ assert.deepEqual(events.map(e=>[e.actor,e.phase]),[['alba','requested'],['alba','allowed'],['alba','received']]);
+});

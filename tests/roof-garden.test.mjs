@@ -10,7 +10,7 @@ import {createStreetSpaces} from '../public/street-spaces.js';
 import {createPublicTablets} from '../public/public-tablets.js';
 import {designUrbanBays} from '../public/urban-art.js';
 import {DIRECTOR_PLOTS} from '../public/city-director.js';
-import {GROWTH_SITES} from '../public/city-expansion.js';
+import {GROWTH_SITES,growthSiteFootprint} from '../public/city-expansion.js';
 import {createAirMobility,airDoorStop,airCurbStop,airRoofTerraces,validateAirMobility} from '../public/air-mobility.js';
 
 const game=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
@@ -20,7 +20,7 @@ const catalog=ensureSafeEntrances(buildInteriorCatalog(buildings,characters,{...
 const spaces=createStreetSpaces();
 const tablets=createPublicTablets({catalog,places:PLACES,relationshipVenues:RELATIONSHIP_VENUES,serviceCatalog:buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES}),streetSpaces:spaces.spaces});
 const fixed=[...buildings,...spaces.colliders,...tablets.colliders,...DIRECTOR_PLOTS.map(p=>({x:p.x,z:p.z,w:2.6,d:3.65}))];
-const expansion=GROWTH_SITES.map(p=>({x:p.x,z:p.z,w:2.6,d:4.2}));
+const expansion=GROWTH_SITES.map(p=>growthSiteFootprint(p));
 const canStand=(x,z,r)=>Math.abs(x)+r<=65&&z>=-105+r&&z<=32-r&&![...fixed,...expansion].some(b=>Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+r);
 import {GARDEN_ROOF_ID,GARDEN_PLANT_MINUTES,GARDEN_BERRY_MINUTES,ROOF_BERRY_SEED,ROOF_BERRY_FRUIT,roofGardenLayout,gardenWalkable,roofBedInReach,createRoofGarden,validateRoofGarden} from '../public/roof-garden.js';
 import {createSurvival} from '../public/survival.js';
@@ -139,4 +139,53 @@ test('azure berries consume one actual packet, grow only during played time and 
  assert.equal(g.view().phase,'prepared');
  assert.equal(apply('plant',702),true);
  assert.equal(g.view().remaining,GARDEN_PLANT_MINUTES);
+});
+
+test('Marché supplies return one used bed to cultivation and are not consumed twice after save',async()=>{
+ const {createPlayerShopOrders,validatePlayerShopOrders}=await import('../public/player-shop-orders.js');
+ const {createCityDirector}=await import('../public/city-director.js');
+ const {createVenueBudgets}=await import('../public/venue-budgets.js');
+ const wallet=createSurvival({version:2,credits:20}),water=createCityWater();
+ const clerk={id:'maya',credits:40};
+ const directory=createCityDirector({residents:[clerk],resolveVenue:()=>({ownerId:'maya',operatorId:'maya'})});
+ const bank=createVenueBudgets({venues:()=>[{id:'marche',kind:'commerce',operatorId:'maya'}]});
+ directory.installVenueBudgets(bank);
+ const old=createPlayerShopOrders().snapshot();
+ delete old.stock['marche:terre_toit'];delete old.stock['marche:engrais_toit'];delete old.stock['epicerie:semence_baie_azur'];
+ assert.ok(validatePlayerShopOrders(old));
+ const shop=createPlayerShopOrders({saved:old,isClerkAtCounter:(venue,id)=>venue==='marche'&&id==='maya',
+  balanceOfBuyer:()=>wallet.view.credits,
+  settlePurchase:r=>wallet.buyRetailItem(r.item,r.quantity,r.total,()=>directory.settleRetailSale(r))});
+ const badge=bank.get('marche').balance;
+ const purchase=item=>shop.buy({venue:'marche',clerk:'maya',item,minute:600});
+ let roof=createRoofGarden({version:1,harvested:2,mask:0,remaining:null});
+ const act=(id,minute,near=true)=>roof.apply(id,{near,minute,consumeKit:wallet.consumeRoofKit,
+  receive:(q,crop)=>wallet.moveBagItem(crop,q)});
+ assert.ok(purchase('terre_toit').ok);
+ assert.equal(act('refill-kit',601),false);
+ assert.equal(wallet.inventoryCount('terre_toit'),1);
+ assert.ok(purchase('engrais_toit').ok);
+ assert.equal(wallet.view.credits,13);
+ assert.equal(bank.get('marche').balance,badge+7);
+ assert.ok(shop.journal().every(x=>x.type==='sale'&&x.total>0));
+ assert.equal(shop.catalogue('epicerie','engrais').length,0);
+ assert.equal(act('refill-kit',601,false),false);
+ assert.equal(act('refill-kit',602),true);
+ assert.equal(wallet.inventoryCount('terre_toit'),0);assert.equal(wallet.inventoryCount('engrais_toit'),0);
+ assert.equal(act('refill-kit',603),false);
+ assert.equal(roof.view().inputs.eau.stock,1);
+ assert.equal(act('plant',603),false);
+ assert.ok(act('terre',603));assert.ok(act('engrais',604));
+ assert.equal(act('plant',604),false);
+ assert.ok(water.draw('irrigation',()=>act('eau',605)));
+ assert.ok(act('plant',606));
+ roof=createRoofGarden(JSON.parse(JSON.stringify(roof.snapshot())));
+ for(let m=607;m<=619;m++)roof.advance(m,true);
+ assert.equal(roof.view().phase,'ready');
+ assert.ok(act('harvest',620));
+ assert.equal(wallet.inventoryCount('fruit_toit'),2);
+ assert.equal(roof.view().harvested,3);
+ assert.equal(roof.view().phase,'depleted');
+ assert.equal(act('harvest',621),false);assert.equal(act('refill-kit',621),false);
+ assert.ok(validateRoofGarden(roof.snapshot()));
 });

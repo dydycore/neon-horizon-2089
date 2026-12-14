@@ -5,24 +5,24 @@ const worldDay=m=>Math.floor(m/1440)+1;
 const fold=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 const freeze=o=>{if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
 export const CITY_STORIES=freeze([
- {id:'signal',title:'Le signal à contretemps',prompt:'Qu’est-ce qui s’est passé avec le panneau de la gare ?',terms:/panneau de la gare|signal a contretemps|date impossible|roue etalon|horloge de quai/,
+ {id:'signal',title:'Le signal à contretemps',prompt:'Qu’est-ce qui s’est passé avec le panneau des commandes ?',terms:/panneau des commandes|panneau de la gare|signal a contretemps|date impossible|roue etalon|horloge de quai|tableau des commandes|registre du dep[oô]t/,
   beats:[{after:455,worker:'kael',place:'fabrique',kind:'work'},{after:760,worker:'orion',place:'gare',kind:'work'}],
   props:[
-   {id:'quai',venue:'gare',label:'Panneau de maintenance du quai',theme:'signal',states:[
-    ['Deux dates alternent','Une date impossible clignote entre deux heures normales. Le registre de bord ne signale aucun train à cette heure.'],
+   {id:'quai',venue:'gare',label:'Tableau des commandes du dépôt',theme:'signal',states:[
+    ['Deux dates alternent','Une date impossible clignote entre deux heures normales. Le registre ne confirme aucune remise de caisse à cette heure.'],
     ['Panneau fermé · essai','Le signal ordinaire est coupé pour l’essai. La plaque conserve l’ancien affichage, à côté du relevé indépendant. Une annotation demande si le collecteur du jardin produit le même défaut.'],
-    ['Double affichage stable','Les heures du quai et celles du circuit d’essai sont maintenant séparées. Le relevé indépendant reste stable : le panneau ne suffit pas à dater un passage.']]},
+    ['Double affichage stable','Les heures du dépôt et celles du circuit d’essai sont maintenant séparées. Le relevé indépendant reste stable : le panneau ne suffit pas à dater un passage.']]},
    {id:'etalon',venue:'fabrique',label:'Banc d’essai de la roue étalon',theme:'signal',states:[
     ['Une roue, deux contacts','Malik a laissé une pièce et une fiche de test. La fiche ne contient encore aucun résultat.'],
-    ['Impulsion doublée','Kaël a reproduit une impulsion parasite sur l’établi. Un contact a été isolé, mais il reste à refaire l’essai sur le quai.'],
+    ['Impulsion doublée','Kaël a reproduit une impulsion parasite sur l’établi. Un contact a été isolé, mais il reste à refaire l’essai au dépôt.'],
     ['Contact remplacé','La roue défectueuse est conservée à côté de la neuve. Le même symptôme a disparu après le remplacement. Rien ici n’établit à lui seul l’origine de votre arrivée.']]}],
   cast:{
    malik:['Le panneau a affiché une date impossible. J’ai noté les chiffres, pas inventé leur sens.','J’ai laissé la roue à Kaël. Tant qu’il n’a pas refait le test, j’attends.','On m’a dit que ça tient. Je garde mon premier relevé : c’est ce que j’ai vu, même si je me suis trompé sur le pourquoi.'],
-   kael:['Une date impossible ? Je commencerais par le contact, pas par un voyage dans le temps.','J’ai doublé l’impulsion sur l’établi. Je n’accuserai pas le quai avant l’essai là-bas.','C’était bien la roue du panneau. Ça n’explique pas chaque anomalie dans Aurora. Ni ce qui t’a amenée ici.'],
-   orion:['J’avais une heure normale sur ma montre. Le panneau disait autre chose; les deux observations peuvent être vraies.','Je vais comparer les deux lectures pendant mon prochain quart. Une mesure seule, ça ne suffit pas.','Mon relevé est stable depuis la réparation. Compare le registre du quai à l’établi avant d’en tirer autre chose.']},
-  scenes:[['malik','kael',0,'Le panneau de la gare a affiché une date impossible.','Avant de se faire peur, je vais regarder le contact.','Je te dépose la pièce à la Fabrique.'],['kael','malik',1,'J’ai reproduit le défaut sur l’établi.','Garde le relevé; on le compare au quai.'],['kael','malik',2,'La roue neuve tient. Je garde l’ancienne sur l’établi.','Garde aussi mon relevé. C’est le premier symptôme.']],
-  comparison:'Le banc reproduit la panne et le quai confirme qu’elle cesse après réparation. La date affichée n’est pas une preuve sur votre arrivée.',
-  choices:{public:'Laisser une correction publique au quai',quiet:'Conserver la comparaison dans mon carnet'}
+   kael:['Une date impossible ? Je commencerais par le contact, pas par un voyage dans le temps.','J’ai doublé l’impulsion sur l’établi. Je n’accuserai pas le dépôt avant l’essai là-bas.','C’était bien la roue du panneau. Ça n’explique pas chaque anomalie dans Aurora. Ni ce qui t’a amenée ici.'],
+   orion:['J’avais une heure normale sur ma montre. Le panneau disait autre chose; les deux observations peuvent être vraies.','Je vais comparer les deux lectures pendant mon prochain quart. Une mesure seule, ça ne suffit pas.','Mon relevé est stable depuis la réparation. Compare le registre du dépôt à l’établi avant d’en tirer autre chose.']},
+  scenes:[['malik','kael',0,'Le panneau des commandes a affiché une date impossible.','Avant de se faire peur, je vais regarder le contact.','Je te dépose la pièce à la Fabrique.'],['kael','malik',1,'J’ai reproduit le défaut sur l’établi.','Garde le relevé; on le compare au dépôt.'],['kael','malik',2,'La roue neuve tient. Je garde l’ancienne sur l’établi.','Garde aussi mon relevé. C’est le premier symptôme.']],
+  comparison:'Le banc reproduit la panne et le dépôt confirme qu’elle cesse après réparation. La date affichée n’est pas une preuve sur votre arrivée.',
+  choices:{public:'Laisser une correction publique au dépôt',quiet:'Conserver la comparaison dans mon carnet'}
  },
  {id:'eau',title:'La brume et les racines',prompt:'Qu’est-ce que vous avez changé au collecteur ?',terms:/brume et les racines|collecteur|filtre des racines|bac de semences|pollinisateurs du jardin/,
   beats:[{after:535,worker:'nami',place:'jardin',kind:'work'},{after:1740,worker:'hana',place:'jardin',kind:'work'}],

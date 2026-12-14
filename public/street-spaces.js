@@ -635,7 +635,7 @@ export function drawParkToilet(api,{fixtures=true,platform=true}={}){
 }
 // Interior capsule: occupancy is actual current-room positions, never a scheduled task.
 export function createIndoorSanitaryDoor(layout){
- let phase=0,target=0,poses=null,entryPending=false;
+ let phase=0,target=0,poses=null,entryPending=false,vacantClosePending=false;
  const front=1.32*layout.sz;
  const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
  const local=p=>!valid(p)?null:layout.turn===1?{u:p.z-layout.z,v:layout.x-p.x}:layout.turn===3?{u:layout.z-p.z,v:p.x-layout.x}:{u:p.x-layout.x,v:p.z-layout.z};
@@ -644,6 +644,7 @@ export function createIndoorSanitaryDoor(layout){
  const onDoor=p=>{const q=local(p);return !!(q&&Math.abs(q.u)<.85&&Math.abs(q.v-front)<1.04);};
  const opaque=()=>!poses||poses.some(inRoom);
  const clear=()=>poses&&!poses.some(threshold);
+ const closeVacant=()=>{if(!clear()||opaque())return false;target=0;entryPending=false;vacantClosePending=false;return true;};
  const canToggle=p=>onDoor(p)&&Math.abs(phase-target)<.05&&(target===0?(inRoom(p)||!opaque()):inRoom(p)&&clear());
  return {inRoom,canToggle,get phase(){return phase;},get opening(){return target===1;},get opaque(){return opaque();},
   get collider(){return phase<.92?layout.closed:null;},
@@ -654,12 +655,14 @@ export function createIndoorSanitaryDoor(layout){
    if(poses&&!poses.some(inRoom))entryPending=false;
   },
   step(dt){
+   if(vacantClosePending)closeVacant();
    if(target===1&&entryPending&&clear()){target=0;entryPending=false;}
    if(target===0&&phase>0&&!clear()){target=1;entryPending=!!poses?.some(inRoom);}
    const d=Number.isFinite(dt)?Math.max(0,Math.min(.12,dt))*1.70:0;phase+=Math.min(d,Math.max(-d,target-phase));return phase;
   },
-  toggle(p){if(!canToggle(p))return false;target=1-target;entryPending=false;return true;},
-  closeVacant(){if(!clear()||opaque())return false;target=0;entryPending=false;return true;},
+  toggle(p){if(!canToggle(p))return false;target=1-target;entryPending=false;vacantClosePending=false;return true;},
+  closeVacant,
+  closeWhenVacant(){if(!closeVacant())vacantClosePending=true;},
   privateUse(p){return !!(poses&&inRoom(p)&&phase<=.04&&target===0&&nearWC(p,layout.use,.24)&&soleWcOccupant(poses,inRoom,p));}
  };
 }

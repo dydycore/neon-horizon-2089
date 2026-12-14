@@ -54,7 +54,11 @@ const rows=[
  ['ilan','b','belvedere','Accueille les promeneurs et présente les points de vue accessibles',true],
  ['uma','b','ecole','Anime une discussion pour adultes sur les technologies choisies',true]
 ];
-export const COMMUNITY_DUTIES=freeze(rows.map(([npcId,block,venueId,label,advancesCraft])=>({id:`${npcId}:${block}`,npcId,block,venueId,label,advancesCraft,interior:true})));
+// Pilot only: employment at an essential counter pays independently of a
+// resident's craft progression. Explicitly volunteer roles are unchanged.
+const SERVICE_PAYROLL=new Set(['finn:b','sora:b']);
+export const COMMUNITY_DUTIES=freeze(rows.map(([npcId,block,venueId,label,advancesCraft])=>({id:`${npcId}:${block}`,npcId,block,venueId,label,advancesCraft,interior:true,
+ ...(SERVICE_PAYROLL.has(`${npcId}:${block}`)?{servicePayroll:true}:{})})));
 // Oscar keeps his morning bakery duty, meal break and four-hour cafe shift:
 // 06:00–09:00 bakery, 09:00–10:00 break, 10:00–14:00 cafe. A 10:00 arrival
 // therefore has a real scheduled host, without adding work or a second worker.
@@ -75,7 +79,7 @@ export function getServicePlan(npcId,minute,profile){
  const local=mod(minute-profile.shift),block=local<180?'a':local>=240&&local<480?'b':null;
  if(!block)return null;
  const duty=getCommunityDuty(npcId,block);
- return duty?{place:duty.venueId,label:duty.label,stage:`service-${block}`,dutyId:duty.id,serviceInterior:true,communityDuty:true,advancesCraft:duty.advancesCraft}:null;
+ return duty?{place:duty.venueId,label:duty.label,stage:`service-${block}`,dutyId:duty.id,serviceInterior:true,communityDuty:true,advancesCraft:duty.advancesCraft,...(duty.servicePayroll?{servicePayroll:true}:{})}:null;
 }
 const clock=minute=>{const m=Math.floor(mod(minute));return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;};
 function plannedWindows(roster){
@@ -148,7 +152,7 @@ export function getVenueServiceStatus(venueId,{minute,catalog,residents=[],resid
   if(!scheduled)continue;
   if(n.walking||n.route?.length){arriving.push(n.id);continue;}
   if(!inRoom)continue;
-  if(n.held||(venueId==='cafe'&&n.id==='oscar'&&n.plan.foodDuty==='wash'))busy.push(n.id);else present.push(n.id);
+  if(n.held||n.plan?.waterDuty===true||(venueId==='cafe'&&(loc.serviceMoving===true||n.id==='oscar'&&n.plan.foodDuty==='wash')))busy.push(n.id);else present.push(n.id);
  }
  const deskOpen=present.length>0,status=venue.automated?'automated':deskOpen?'open':busy.length?'busy':expected.length?'delayed':'closed';
  let nextOpeningMinute=null;
@@ -159,7 +163,7 @@ export function getVenueServiceStatus(venueId,{minute,catalog,residents=[],resid
  const scheduledOpen=cityVenueOpenAt(catalog,venueId,minute);
  const requiresStaff=!venue.automated&&venueId!=='place';
  const venueOpen=scheduledOpen&&(!requiresStaff||present.length+busy.length>0);
- const label=!scheduledOpen?`Lieu fermé${nextLabel?' · prochaine ouverture '+nextLabel:''}`:!venueOpen?'Fermé pour le moment · aucun membre du personnel sur place':venue.automated?'Consigne automatique disponible 24 h/24':deskOpen?'Accueil ouvert · personnel présent':status==='busy'?'Accueil momentanément occupé':status==='delayed'?'Permanence prévue · accueil pas encore disponible':`Guichet fermé${nextLabel?' · prochaine permanence '+nextLabel:''}`;
+ const label=!scheduledOpen?`Lieu fermé${nextLabel?' · prochaine ouverture '+nextLabel:''}`:!venueOpen?(arriving.length?'Fermé pour le moment · personnel en route':'Fermé pour le moment · aucun membre du personnel sur place'):venue.automated?'Consigne automatique disponible 24 h/24':deskOpen?'Accueil ouvert · personnel présent':status==='busy'?'Accueil momentanément occupé':status==='delayed'?'Permanence prévue · accueil pas encore disponible':`Guichet fermé${nextLabel?' · prochaine permanence '+nextLabel:''}`;
  return {venueId,status,venueOpen,scheduledOpen,requiresStaff,automated:venue.automated,deskOpen,staffPresentIds:present,staffBusyIds:busy,staffExpectedIds:expectedIds,staffArrivingIds:arriving,nextOpeningMinute,label,hours:venue.hours,access:venue.access,campaignAccess:venue.campaignAccess,alwaysAvailable:[...venue.alwaysAvailable],fictional:true};
 }
 // A staffed Cantine can be open with a cook inside but with no cashier

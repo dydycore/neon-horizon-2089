@@ -58,3 +58,57 @@ test('Alba: actual spoken invitation, free slot after a shift and distinct prese
  assert.deepEqual(restored.snapshot(),daybook.snapshot());
  assert.equal(restored.recordMeeting(events.at(-1)),false,'no duplicate receipt after reload');
 });
+
+test('an outing offer withdraws the spoken acceptance if the venue closes during the invitation',()=>{
+ const [a,b]=['alba','vega'].map((id,i)=>({...characters.find(n=>n.id===id),
+  x:i*.74,z:0,plan:{...free},route:[],energy:86,hunger:24,toilet:31,social:i?63:14}));
+ const people=[a,b],events=[],spoken=[];
+ let open=true;
+ const outings=createCityOutings({residents:people,planAt:()=>free,places:{place:{}},motivated:true,
+  relation:()=>({love:65,friendship:63}),isOpen:()=>open,onAction:r=>events.push(r)});
+ const ambient=createNeighbourLife({residents:people,outings,realTime:true,groundedOnly:true,
+  onHeardLine:e=>{spoken.push(e.text);if(/Ça te dirait/.test(e.text))open=false;}});
+ const loc=()=>({type:'venue',venueId:'place',buildingId:'b1'});
+ for(let i=0;i<180;i++)ambient.advance({minute:1020,visibleRoom:'b1:place',visibleActors:people,locate:loc,time:i*.25});
+ assert.ok(spoken.some(l=>/Ça te dirait/.test(l)),'the change happened after a real spoken offer');
+ assert.doesNotMatch(spoken.join(' '),/je te retrouve là-bas|m’arrange pour y être|on se rejoint là-bas/i);
+ assert.match(spoken.join(' '),/je ne peux plus confirmer ce créneau/i);
+ assert.deepEqual(events,[],'no appointment or attendance when the offer could not be confirmed');
+});
+
+test('if an accepted outing becomes impossible before the closing line, neither the dialogue nor the agenda confirms it',()=>{
+ const people=['alba','vega'].map((id,i)=>({...characters.find(n=>n.id===id),
+  x:i*.74,z:0,plan:{...free},route:[],energy:86,hunger:24,toilet:31,social:i?63:14}));
+ const events=[],spoken=[];
+ let open=true;
+ const outings=createCityOutings({residents:people,planAt:()=>free,places:{place:{}},motivated:true,
+  relation:()=>({love:65,friendship:63}),isOpen:()=>open,onAction:r=>events.push(r)});
+ const ambient=createNeighbourLife({residents:people,outings,realTime:true,groundedOnly:true,
+  onHeardLine:e=>{spoken.push(e.text);if(/m’arrange pour y être/.test(e.text))open=false;}});
+ const loc=()=>({type:'venue',venueId:'place',buildingId:'b1'});
+ for(let i=0;i<95;i++)ambient.advance({minute:1020,visibleRoom:'b1:place',visibleActors:people,locate:loc,time:i*.25});
+ assert.ok(spoken.some(l=>/m’arrange pour y être/.test(l)));
+ assert.doesNotMatch(spoken.join(' '),/on se rejoint là-bas/i);
+ assert.match(spoken.join(' '),/Ne m’attends pas là-bas/i);
+ assert.deepEqual(events,[]);
+});
+
+test('an off-camera indoor invitation cannot book through a wall even if both agendas are free',()=>{
+ function run(visibility){
+  const people=['alba','vega'].map((id,i)=>({...characters.find(n=>n.id===id),
+   x:i*.74,z:0,plan:{...free},route:[],energy:86,hunger:24,toilet:31,social:i?63:14}));
+  const heard=[],events=[];let time=0;
+  const outings=createCityOutings({residents:people,planAt:()=>free,places:{place:{}},motivated:true,
+   relation:()=>({love:65,friendship:63}),onAction:r=>events.push(r)});
+  const ambient=createNeighbourLife({residents:people,outings,realTime:true,groundedOnly:true,purposefulSpeech:true,
+   allowDistantSpeech:true,autonomousPublicTalk:p=>p==='place',distantTalkWitness:()=>visibility(time),onHeardLine:e=>heard.push(e.text)});
+  for(time=0;time<45;time+=.25)ambient.advance({time,minute:1020+time/60,visibleRoom:'elsewhere:cafe',visibleActors:[],locate:()=>present('place')});
+  return {events,heard};
+ }
+ assert.equal(run(()=>true).events[0]?.status,'planned');
+ assert.deepEqual(run(()=>false).events,[]);
+ const interrupted=run(t=>t<5);
+ assert.ok(interrupted.heard.length>=1);
+ assert.doesNotMatch(interrupted.heard.join(' '),/on se rejoint là-bas|je m’arrange pour y être/i);
+ assert.deepEqual(interrupted.events,[]);
+});

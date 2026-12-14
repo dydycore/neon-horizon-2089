@@ -191,17 +191,26 @@ test('a relayed invitation is not an arrival: only the available recipient and a
  const body=source.slice(source.indexOf('function handleContactHelp('),source.indexOf('function phoneIntent('));
  const npcs=[{id:'zara',name:'Zara'},{id:'leon',name:'Léon'}],life={get:id=>npcs.find(n=>n.id===id),minute:780};
  const notes=[],cityPhone=createCityPhone(undefined,{known:id=>!!life.get(id)});
- let availability='busy',bookings=0,atWork=false;
+ let availability='busy',bookings=0,atWork=false,seenHere=false,withinReach=true,paused=false,saves=0;
  const cityRequests=createCityPlayerRequests({residents:npcs,relation:()=>50,isOpen:()=>true,
   planAt:()=>({kind:atWork?'work':'leisure'}),onEvent:()=>bookings++});
  const env={life,explore:{current:{venueId:'cafe'}},PUBLIC_MEETING_VENUES:['cafe'],formatWorldTime:()=> '13 h 20',
-  phoneAvailability:()=>availability,observedResidentHere:()=>null,cityRequests,contactHelpIntent,willingToRelay,
+  phoneAvailability:()=>availability,observedResidentHere:()=>seenHere?{here:true,place:'cafe'}:null,cityRequests,contactHelpIntent,willingToRelay,
   phoneTemperament:()=>({tone:'plain',sociability:72}),npcs,npcName:id=>life.get(id)?.name,
   citySocial:{relation:()=>({friendship:65})},getRelationship:()=>({trust:67}),relationships:{},cityPhone,
-  phoneNow:()=>({open:true,minute:life.minute,availability:()=>availability}),residentWithinReach:()=>true,
-  shopPhoneGesture:new Map(),saveLife:()=>{},recordResidentLine:(_n,_t,l)=>notes.push(l)};
+  phoneNow:()=>({open:true,paused,minute:life.minute,availability:()=>availability}),residentWithinReach:()=>withinReach,
+  shopPhoneGesture:new Map(),saveLife:()=>saves++,recordResidentLine:(_n,_t,l)=>notes.push(l)};
  const handle=new Function(...Object.keys(env),body+'\nreturn handleContactHelp;')(...Object.values(env));
  const ask=()=>handle(npcs[0],'Demande à Léon de venir nous rejoindre.');
+ seenHere=true;withinReach=false;
+ assert.equal(ask(),true);assert.match(notes.at(-1),/Rapproche-toi/);
+ withinReach=true;paused=true;
+ assert.equal(ask(),true);assert.match(notes.at(-1),/pause/);
+ paused=false;
+ assert.equal(ask(),true);assert.match(notes.at(-1),/Léon est déjà ici/);
+ assert.deepEqual(cityPhone.history(),[],'do not send an invitation to someone already beside the speaker');assert.equal(saves,0);
+ assert.equal(bookings,0);
+ seenHere=false;
  assert.equal(ask(),true);assert.match(notes.at(-1),/envoyé l’invitation.*ne sais pas/);assert.equal(bookings,0);
  life.minute=790;availability='available';atWork=true;
  assert.equal(ask(),true);assert.match(notes.at(-1),/ne sais pas/);assert.equal(bookings,0);

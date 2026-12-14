@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {ARRIVAL_MARK,ARRIVAL_RECORDER,ARRIVAL_TRACE,ARRIVAL_TRACE_LANDED,arrivalBeatsBetween,ARRIVAL_SPAWN,arrivalCanStand,arrivalFocus,drawArrivalRoom,moveInArrival,arrivalFxFrame,drawArrivalFx,createArrivalOpening,needsArrivalOpening} from '../public/arrival-opening.js';
-import {ARRIVAL_NOTE} from '../public/survival.js';
+import {ARRIVAL_MARK,ARRIVAL_RECORDER,ARRIVAL_TRACE,ARRIVAL_TRACE_LANDED,arrivalBeatsBetween,ARRIVAL_SPAWN,arrivalCanStand,arrivalFocus,arrivalNextStep,drawArrivalRoom,moveInArrival,arrivalFxFrame,drawArrivalFx,createArrivalOpening,isSeuilWakePosition,needsArrivalOpening} from '../public/arrival-opening.js';
+import {ARRIVAL_NOTE,STARTER_CREDITS,createSurvival,STARTER_POINT} from '../public/survival.js';
 
 test('a new opening requires both an equipped bag choice and the release lever, not a quest solution',()=>{
  const s=createArrivalOpening();
@@ -57,25 +57,45 @@ test('game wiring uses the city 3D camera, motion and threshold; existing saves 
  assert.match(html,/<section id="arrivalOpening"/);
  assert.doesNotMatch(html,/<dialog id="arrivalOpening"|id="arrivalExit"/);
  const start=game.indexOf('const arrivalHud='),code=game.slice(start,game.indexOf("addEventListener('keydown'",start));
- function install(stored,{allowed=true,invalid=false,qa=false,params=''}={}){
-  const map=new Map(),writes=[],notices=[];
+ function install(stored,{allowed=true,invalid=false,qa=true,params='',resumeNotice=null}={}){
+  const map=new Map(),writes=[],notices=[];let acquisitions=0,traceReads=0;const bed={x:-4.25,z:-8.43};
+  let location=stored?.exploration?.location;const survival=createSurvival(stored?.exploration?.survival);
   const $=id=>{if(id==='dialog[open]')return null;if(!map.has(id))map.set(id,{dataset:{},style:{},hidden:true,setAttribute(){},append(){}});return map.get(id);};
   const query=new URLSearchParams(params),cafeTrial=qa&&query.get('cafeTrial')==='1';
-  const ctx={$,stored,cafeTrial,avenuePrismPreviewPose:()=>null,query,localSaveInvalid:invalid,createArrivalOpening,needsArrivalOpening,ARRIVAL_MARK,ARRIVAL_NOTE,ARRIVAL_SPAWN,acquireWorld:async()=>allowed,
-   cityObserver:{startSession(){}},cafeAurores:{load(){}},explore:{restoreLocation:()=>writes.push('location'),equipArrivalBag:()=>{writes.push('bag');return true;},arrivalCityHint:({hasBag})=>hasBag?'Premier chemin confirmé':'Sans bagage',campaignView:{loreClues:[]}},
+  const ctx={$,stored,cafeTrial,avenuePrismPreviewPose:()=>null,query,localSaveInvalid:invalid,createArrivalOpening,isSeuilWakePosition,needsArrivalOpening,ARRIVAL_MARK,ARRIVAL_NOTE,ARRIVAL_TRACE,STARTER_CREDITS,ARRIVAL_SPAWN,moveInArrival,acquireWorld:async()=>{acquisitions++;return allowed;},
+   cityObserver:{startSession(){}},cafeAurores:{load(){}},explore:{carryArrivalTrace:()=>++traceReads===1,locationResumeNotice:resumeNotice,room:{openingBed:{stand:bed}},snapshot:()=>({location}),enterAtSeuilForOpening:()=>{location={type:'venue',venueId:'seuil',...bed};writes.push('laboratory');return true;},jumpToPlace:id=>writes.push(id),restoreLocation:()=>{writes.push('location');return !!stored?.exploration?.location;},equipArrivalBag:()=>{writes.push('bag');survival.act({type:'collect',pointId:STARTER_POINT.id},{type:'street',authorized:true,x:STARTER_POINT.x,z:STARTER_POINT.z});return true;},claimArrivalCredits:()=>{survival.claimArrivalCredits();return survival.view.credits;},arrivalCityHint:({hasBag})=>hasBag?'Premier chemin confirmé':'Sans bagage',campaignView:{loreClues:[]}},
    groundCourts:new Map(),restoreAirRoof(){},syncCitySound(){},graphics:{effects:true,sound:false,volume:0},toast:text=>notices.push(text),discoverClue(){},fx:null,gl:null,reducedMotion:false,
-   refreshLifeUI(){},saveLife:()=>writes.push('save'),canvas:{focus(){}},qaMode:qa,storageAvailable:false};
-  const api=new Function(...Object.keys(ctx),'let last,started=false,keys,joy,drag;'+code+'return {interactArrival,enterWorld};')(...Object.values(ctx));
-  return {$,writes,notices,allow(){allowed=true;},...api};
+   refreshLifeUI(){},saveLife:()=>writes.push('save'),canvas:{focus(){}},prologueReplay:false,qaMode:qa,storageAvailable:false};
+  const api=new Function(...Object.keys(ctx),'let last,started=false,keys,joy,drag,airRoof=null,airGroundResidence=null,seuilWakeActive=false,restoringOpeningScene=false;'+code+'return {interactArrival,enterWorld,moveArrivalPlayer,walkFrom:()=>Object.assign(arrivalPlayer,{x:0,z:-5.40,yaw:0}),holdForward:down=>{keys.KeyW=down}};')(...Object.values(ctx));
+  return {$,writes,notices,survival,get traceReads(){return traceReads;},get acquisitions(){return acquisitions;},allow(){allowed=true;},...api};
  }
- const fresh=install(null,{params:'laboTrial=1'}),f=fresh.$;f('#start').onclick();
+ const fresh=install(null),f=fresh.$;f('#start').onclick();
  assert.equal(f('#arrivalOpening').hidden,false);assert.deepEqual(fresh.writes,[]);assert.equal(await fresh.enterWorld(true),false);
  f('#arrivalRead').onclick();assert.equal(f('#arrivalPaper').hidden,true);
- for(const action of ['bag','inspect','power'])fresh.interactArrival({action});
+ fresh.interactArrival({action:'bag'});
+ assert.equal(fresh.survival.snapshot().credits,40,'paid in the lab, before enabling the door');
+ assert.equal(f('#arrivalWallet').hidden,false);assert.match(f('#arrivalWallet').textContent,/40 crédits/);
+ fresh.interactArrival({action:'bag'});assert.equal(fresh.survival.snapshot().credits,40);
+ for(const action of ['inspect','power'])fresh.interactArrival({action});
  // Do not read before crossing: the real inventory still gets the bag.
  assert.equal(f('#arrivalPaper').hidden,true);assert.equal(await fresh.enterWorld(true),true);assert.equal(await fresh.enterWorld(true),false);
  assert.equal(f('#arrivalOpening').hidden,true);assert.deepEqual(fresh.writes,['location','bag','save']);
+ assert.equal(fresh.survival.snapshot().credits,40,'street handoff can only add the provisions now');
+ assert.equal(createSurvival(fresh.survival.snapshot()).snapshot().credits,40);
  assert.deepEqual(fresh.notices,['Premier chemin confirmé']);
+ // The QA-only café shortcut must not bypass the actual public opening.
+ const regular=install(null,{qa:false,params:'cafeTrial=1'});
+ regular.$('#start').onclick();await Promise.resolve();
+ assert.equal(regular.$('#arrivalOpening').hidden,false);
+ assert.deepEqual(regular.writes,[],'a fresh normal visit starts the original opening without writing the save');
+ const lab=install(null,{params:'laboTrial=1'});
+ lab.$('#start').onclick();await Promise.resolve();
+ assert.deepEqual(lab.writes,['laboratory','bag','save']);
+ assert.match(lab.notices[0],/Laboratoire du Seuil/);
+ const preview=install(null,{params:'cafeTrial=1'});
+ preview.$('#start').onclick();await Promise.resolve();
+ assert.deepEqual(preview.writes,['location','cafe','save']);
+
  // EXT-96: the clue is reachable from the physical bag, never before it.
  const search=install(null),ui=search.$;
  ui('#start').onclick();
@@ -90,8 +110,18 @@ test('game wiring uses the city 3D camera, motion and threshold; existing saves 
  search.interactArrival({action:'inspect'});search.interactArrival({action:'power'});
  assert.equal(await search.enterWorld(true),true);
  assert.deepEqual(search.writes,['location','bag','save']);
+ const trace=install(null);trace.$('#start').onclick();
+ trace.interactArrival({action:'trace'});
+ assert.equal(trace.traceReads,1);
+ assert.match(trace.$('#arrivalStatus').textContent,/ajouté à ton inventaire/);
+ trace.interactArrival({action:'trace'});
+ assert.doesNotMatch(trace.$('#arrivalStatus').textContent,/ajouté à ton inventaire/);
+ assert.equal(trace.survival.snapshot().credits,0);
+ assert.equal(await trace.enterWorld(true),false);
  const previous=install({version:1,exploration:{location:{type:'street'}}});
  previous.$('#start').onclick();await Promise.resolve();assert.deepEqual(previous.writes,['location','save']);
+ const resuming=install({version:1,exploration:{location:{type:'venue',venueId:'cafe'}}},{resumeNotice:'Tu reprends devant son entrée. Café fermé.'});
+ resuming.$('#start').onclick();await Promise.resolve();assert.deepEqual(resuming.notices,['Tu reprends devant son entrée. Café fermé.']);
  const blocked=install(null,{allowed:false});blocked.$('#start').onclick();
  for(const action of ['bag','inspect','power'])blocked.interactArrival({action});
  blocked.$('#worldSessionStatus').textContent='Cet onglet a une ancienne partie en mémoire. Recharge pour reprendre la dernière sauvegarde.';
@@ -105,6 +135,22 @@ test('game wiring uses the city 3D camera, motion and threshold; existing saves 
  assert.equal(await blocked.enterWorld(true),true);
  assert.equal(await blocked.enterWorld(true),false);
  assert.deepEqual(blocked.writes,['location','bag','save']);
+
+ const held=install(null,{allowed:false});
+ held.$('#start').onclick();
+ for(const action of ['bag','inspect','power'])held.interactArrival({action});
+ held.$('#worldSessionStatus').textContent='C’est déjà ouvert dans un autre onglet.';
+ held.walkFrom();held.holdForward(true);
+ for(let frame=0;frame<150;frame++){held.moveArrivalPlayer(.04,true);await Promise.resolve();}
+ assert.equal(held.acquisitions,1,'one push at a locked threshold must not retry every time it walks back to the door');
+ assert.deepEqual(held.writes,[]);
+ assert.equal(held.survival.view.credits,40);
+ assert.equal(held.$('#arrivalOpening').hidden,false);
+ held.allow();held.holdForward(false);held.moveArrivalPlayer(.04,true);held.holdForward(true);
+ for(let frame=0;frame<30&&!held.$('#arrivalOpening').hidden;frame++){held.moveArrivalPlayer(.04,true);await Promise.resolve();}
+ assert.equal(held.acquisitions,2);
+ assert.deepEqual(held.writes,['location','bag','save']);
+ assert.equal(held.survival.view.credits,40);
 });
 test('an arrival and a lever press have distinct visible effects; no flashing or delayed crossing in reduced motion',()=>{
  const as=(elapsed,opts={})=>arrivalFxFrame({elapsed,...opts});
@@ -244,7 +290,31 @@ test('walk from the actual arrival spawn to the bag, locked door, lever, then cr
  assert.equal(flow.act('exit'),true);assert.equal(flow.act('exit'),false);
 });
 
-test('a confirmed normal restart goes directly to the original prologue',async()=>{
- const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
- assert.ok(game.includes('if(showArrival&&!qaMode&&stored?.exploration?.arrivalPending===true)queueMicrotask(openArrivalRoom);'));
+test('the opening shows a durable next step without granting evidence or skipping the original door',async()=>{
+ const source=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ assert.match(source,/if\(!arrivalHintUntil&&arrivalElapsed>=3\.15\)/);
+ assert.match(source,/if\(status\.textContent!==next\)status\.textContent=next/);
+ const opening=createArrivalOpening();
+ assert.match(arrivalNextStep(opening.view()),/feuille.*mallette/);
+ assert.equal(opening.act('exit'),false);
+ opening.act('bag');
+ assert.match(arrivalNextStep(opening.view()),/panneau.*F/);
+ opening.act('inspect');
+ assert.match(arrivalNextStep(opening.view()),/levier rouge/);
+ opening.act('power');
+ assert.match(arrivalNextStep(opening.view()),/franchis la porte/);
+ opening.act('exit');
+ assert.equal(arrivalNextStep(opening.view()),'');
+});
+
+test('unlocking before taking the bag gives a door landmark without assuming which way Cindy faces',()=>{
+ const opening=createArrivalOpening();
+ opening.act('inspect');opening.act('power');
+ assert.equal(opening.view().ready,false);
+ assert.match(arrivalNextStep(opening.view()),/levier.*déjà.*mallette/);
+ opening.act('bag');
+ assert.equal(opening.view().ready,true);
+ const guide=arrivalNextStep(opening.view());
+ assert.match(guide,/tourne-toi vers la porte de service.*levier rouge/i);
+ assert.doesNotMatch(guide,/tout droit/i);
 });

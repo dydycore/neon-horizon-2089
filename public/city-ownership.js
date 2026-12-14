@@ -40,9 +40,10 @@ const streetSites={
 const byName=(a,b)=>a.name.localeCompare(b.name,'fr')||a.npcId.localeCompare(b.npcId);
 const copyBlocks=blocks=>(blocks||[]).map(b=>({...b}));
 
-export function createCityOwnership({residents=[],serviceCatalog={},interiorCatalog,expansion}={}){
+export function createCityOwnership({residents=[],serviceCatalog={},interiorCatalog,expansion,administrator=null}={}){
  const cast=new Map(residents.map(n=>[n.id,n])),buildings=new Map((interiorCatalog?.buildings||[]).map(b=>[b.id,b]));
  const managed=new Map(),legacy=new Map();
+ const administration=administrator==='echo'?{administratorId:'echo',administratorName:'Écho'}:{};
  const person=(npcId,blocks=[])=>({npcId,name:cast.get(npcId)?.name||npcId,blocks:copyBlocks(blocks)});
  const cloneVenue=v=>{
   const actual=serviceCatalog[v.id];if(!actual)return {...v,employees:[...v.employees],staff:v.staff.map(p=>({...p,blocks:copyBlocks(p.blocks)}))};
@@ -58,7 +59,7 @@ export function createCityOwnership({residents=[],serviceCatalog={},interiorCata
   const ownerId=operatorId&&item.ownerId?operatorId:null;
   const operatorName=cast.get(operatorId)?.name??null,buildingId=interiorCatalog?.venueBuilding?.[id]??null;
   const staff=(service.roster||[]).filter(p=>cast.has(p.npcId)).map(p=>person(p.npcId,p.blocks)).sort(byName);
-  const v={id,name:service.name||id,kind:item.kind,operatorId,ownerId,operatorName,operatorLabel:item.operatorLabel,
+  const v={...administration,id,name:service.name||id,kind:item.kind,operatorId,ownerId,operatorName,operatorLabel:item.operatorLabel,
    employees:staff.filter(p=>p.npcId!==operatorId).map(p=>p.npcId),staff,buildingId,
    floor:buildings.get(buildingId)?.roomFloors?.venues?.[id]??null,hours:service.hours||null,
    access:service.access||'public',automated:!!service.automated,scope:VENUE_MANDATES[id]||'Coordonne le fonctionnement du lieu et répond aux demandes publiques dans les limites de son rôle.'};
@@ -68,14 +69,14 @@ export function createCityOwnership({residents=[],serviceCatalog={},interiorCata
  }
  for(const [id,data] of Object.entries(streetSites)){
   const m=VENUE_OPERATORS[id],operatorId=cast.has(m.operatorId)?m.operatorId:null;
-  const v={...data,id,kind:m.kind,operatorId,ownerId:null,operatorName:cast.get(operatorId)?.name??null,operatorLabel:m.operatorLabel,
+  const v={...data,...administration,id,kind:m.kind,operatorId,ownerId:null,operatorName:cast.get(operatorId)?.name??null,operatorLabel:m.operatorLabel,
    staff:[],employees:[],buildingId:null,floor:null,hours:'Plein air · pas de permanence au comptoir',access:'public',automated:false,scope:VENUE_MANDATES[id]};
   legacy.set(id,v);if(operatorId){if(!managed.has(operatorId))managed.set(operatorId,[]);managed.get(operatorId).push(v);}
  }
  function growth(outlet){
   const operatorId=outlet?.founder;if(outlet?.stage!==3||!cast.has(operatorId))return null;
   const employees=cast.has(outlet.hire)&&outlet.hire!==operatorId?[outlet.hire]:[];
-  return {id:outlet.id,name:outlet.name,kind:'commerce',operatorId,ownerId:operatorId,
+  return {...administration,id:outlet.id,name:outlet.name,kind:'commerce',operatorId,ownerId:operatorId,
    operatorName:cast.get(operatorId).name,operatorLabel:operatorLabels.commerce,employees,
    staff:[operatorId,...employees].map(npcId=>person(npcId)),buildingId:null,floor:null,hours:null,
    access:'public',automated:false,expanded:true,ready:!!outlet.ready,scope:'Gère son commerce lorsque le comptoir est opérationnel; l’équipe et les stocks dépendent de l’activité réelle.'};

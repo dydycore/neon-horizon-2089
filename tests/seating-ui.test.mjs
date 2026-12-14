@@ -329,7 +329,7 @@ test('a new café visit leads from the entrance to a real reversible action, wit
  const sounds=[],f=setup({}, {chairMoveIssue,onCityActionCue:id=>sounds.push(id)});
  try{
   enter(f,'cafe');
-  assert.match(f.toasts.at(-1),/Café des Aurores.*F pour une chaise/);
+  assert.match(f.toasts.at(-1),/bouton « Piste ».*repères facultatifs.*Oscar/);
   const {player}=f.host,chair=[...f.explore.seats].sort((a,b)=>Math.hypot(a.approach.x-player.x,a.approach.z-player.z)-Math.hypot(b.approach.x-player.x,b.approach.z-player.z))[0];
   assert.ok(chair&&!chair.movable);
   f.explore.openSeat(chair.id);
@@ -798,7 +798,7 @@ test('opening clues are physically reachable from their room entrances using col
  }finally{f.finish();}
 });
 
-test('both main routes reach the final decision with physical interaction at every clue',async()=>{
+test('both main routes confirm the final decision after physical interaction at every clue',async()=>{
  const {LOCATIONS,CAMPAIGN_PUBLIC_COPIES}=await import('../campaign.mjs');
  for(const route of ['route_gentle','route_collective']){
   const f=setup();try{
@@ -819,6 +819,13 @@ test('both main routes reach the final decision with physical interaction at eve
     assert.ok(f.explore.snapshot().campaign.inspected.includes(goal.pointId));reads++;
    }
    assert.equal(f.explore.campaignView.mission.index,9);assert.ok(reads>=15);assert.equal(f.explore.campaignView.completed,false);
+   const ending=f.explore.campaignView.actions.find(a=>a.id===(route==='route_gentle'?'return_home':'stay_in_aurora'));
+   assert.ok(ending);
+   f.explore.openMissions();click(panel(f),ending.label);
+   assert.equal(f.explore.campaignView.completed,false,'the result cannot precede confirmation');
+   click(panel(f),'Confirmer · '+ending.label);
+   assert.equal(f.explore.campaignView.progress.completed,9);
+   assert.equal(f.explore.campaignView.result.id,ending.id);
   }finally{f.finish();}
  }
 });
@@ -957,7 +964,18 @@ test('10:00 opening: follow the storefront prompt from the street, enter the caf
   const walked=walkToPrompt(f,door,/F · Ouvrir · Café des aurores/i,2,{street:true,max:3.2});
   assert.equal(f.explore.current?.venueId,'cafe');
   assert.ok(f.explore.canMove(f.host.player.x,f.host.player.z));
-  walkToPrompt(f,f.explore.room.exit,/Sortir dans la rue|Sortir par la devanture/i,walked.seconds);
+  assert.match(f.toasts.at(-1),/bouton « Piste ».*repères facultatifs.*Oscar/);
+  assert.equal(f.explore.snapshot().campaign.inspected.length,0);
+  let seconds=walked.seconds;
+  for(const [id,pattern] of [['arrival_map',/Plan près de l’entrée/],['welcome_record',/Messages d’accueil/]]){
+   const at=f.explore.room.narrativeAnchors[id];
+   assert.ok(f.explore.canMove(at.x,at.z),'the projection does not block the aisle');
+   seconds=walkToClue(f,at,pattern,seconds).seconds;
+   assert.equal(f.explore.snapshot().campaign.inspected.filter(x=>x===id).length,1);
+  }
+  assert.equal(f.explore.campaignView.mission.index,2);
+  assert.match(f.explore.campaignView.journal.map(x=>x.text).join(' '),/Témoignage public d’Oscar.*Archives.*relevé du ciel/);
+  walkToPrompt(f,f.explore.room.exit,/Sortir dans la rue|Sortir par la devanture/i,seconds);
   assert.equal(f.explore.current,null);
   assert.ok(f.host.isStreetPositionSafe(f.host.player.x,f.host.player.z,.26));
  }finally{f.finish();}
@@ -1000,5 +1018,363 @@ test('the café waits for the threshold transition in both directions and still 
   const leave=cross;cross=null;assert.equal(leave(),true);
   assert.equal(f.explore.current,null);assert.equal(f.host.player.x,outside.x);
   assert.equal(f.host.player.z,outside.z);
+ }finally{f.finish();}
+});
+
+test('morning investigation stays playable when the instrument room is closed, without opening it or skipping the evidence',async()=>{
+ const {CAMPAIGN_PUBLIC_COPIES}=await import('../campaign.mjs');
+ let saved;
+ const f=setup({}, {streetFrontages:true});
+ try{
+  f.sim.minute=600;f.setService('seuil',{scheduledOpen:false,venueOpen:false});f.setService('cafe',{scheduledOpen:true,venueOpen:true});f.setService('archives',{scheduledOpen:true,venueOpen:true});f.setService('observatoire',{scheduledOpen:true,venueOpen:true});f.setService('atelier',{scheduledOpen:true,venueOpen:true});f.setService('place',{scheduledOpen:true,venueOpen:true});
+  const lab=f.explore.catalog.venueBuilding.seuil;
+  assert.equal(f.explore.enter(lab,{type:'venue',venueId:'seuil'}),false);
+  f.explore.openMissions();
+  assert.equal(findButton(f,'Rejoindre le hall public'),undefined,'no early recommendation or copied evidence');
+  panel(f).close();
+  let seconds=2;
+  for(let turn=0;turn<45&&!f.explore.campaignView.completed;turn++){
+   const view=f.explore.campaignView;
+   const point=view.objectives.find(o=>!o.done&&o.pointId&&view.inspectables.some(p=>p.id===o.pointId));
+   if(!point){
+    const choice=view.actions.find(a=>['trace_local','route_gentle','validate_return','stay_in_aurora'].includes(a.id));
+    assert.ok(choice,'reachable choice at '+view.mission.index);
+    f.explore.openMissions();click(panel(f),choice.label);
+    if(choice.requiresConfirmation){assert.equal(f.explore.campaignView.completed,false);click(panel(f),'Confirmer · '+choice.label);}
+    panel(f).close();continue;
+   }
+   const original=view.inspectables.find(p=>p.id===point.pointId);
+   const copy=CAMPAIGN_PUBLIC_COPIES[point.pointId];
+   const destination=copy?.hall?'hall':point.venue==='jardin'?'place':point.venue;
+   if(destination==='hall'){
+    const before={...f.host.player},stamp=f.sim.minute;
+    f.explore.openMissions();assert.ok(findButton(f,'Rejoindre le hall public'));
+    click(panel(f),'Rejoindre le hall public');
+    assert.deepEqual([f.host.player.x,f.host.player.z],[before.x,before.z]);
+    assert.equal(f.sim.minute,stamp);assert.equal(f.explore.enter(lab,{type:'venue',venueId:'seuil'}),false);
+    if(f.explore.current?.type!=='lobby'||f.explore.current.buildingId!==lab)assert.ok(f.explore.enter(lab,{type:'lobby'}));
+   }else if(f.explore.current?.venueId!==destination)enter(f,destination);
+   const target=destination==='hall'||destination!==point.venue?copy:f.explore.room.narrativeAnchors?.[original.id]||original.interiorAnchor;
+   const label=destination==='hall'||destination!==point.venue?copy.label:original.label;
+   const exact={test:text=>text==='Examiner · '+label,toString:()=>label};
+   seconds=walkToClue(f,target,exact,seconds).seconds;
+   assert.equal(f.explore.snapshot().campaign.inspected.filter(id=>id===point.pointId).length,1);
+   f.sim.minute+=2; // estimated play pace, not a player-controlled time skip
+  }
+  assert.equal(f.explore.campaignView.progress.completed,9);
+  assert.equal(f.explore.campaignView.completed,true);
+  assert.ok(f.sim.minute<650);
+  saved=JSON.parse(JSON.stringify(f.explore.snapshot()));
+ }finally{f.finish();}
+ const restored=setup(saved);
+ try{assert.equal(restored.explore.campaignView.completed,true);assert.equal(restored.explore.campaignView.progress.completed,9);}
+ finally{restored.finish();}
+});
+
+test('the mission guides to the real Archives door from its own landing without leaving or granting a clue',async()=>{
+ const {createCampaignState,advanceCampaign,LOCATIONS}=await import('../campaign.mjs');
+ let campaign=createCampaignState();
+ for(const pointId of ['arrival_map','welcome_record'])campaign=advanceCampaign(campaign,{type:'inspect',pointId});
+ const f=setup({campaign});
+ try{
+  const buildingId=f.explore.catalog.venueBuilding.archives,b=f.explore.catalog.buildings.find(row=>row.id===buildingId),floor=b.roomFloors.venues.archives;
+  f.setService('archives',{venueOpen:true,scheduledOpen:true});
+  assert.ok(f.explore.enter(buildingId,{type:'landing',floor}));
+  f.explore.tick(2,true);
+  const bar=descendants(f.document.querySelector('#hud')).find(n=>n.className==='room-bar');
+  assert.match(bar.children[0].textContent,/Palier ·.*Archives des voix/i,'an address on the floor is not the current room');
+  assert.ok(buttons(bar).some(x=>x.textContent==='Piste : entrer aux Archives'));
+  const door=f.explore.room.hotspots.find(p=>p.selection?.venueId==='archives');
+  assert.ok(door);
+  const pos={...f.host.player},before=f.explore.snapshot().campaign;
+  f.explore.openMissions();click(panel(f),'Rejoindre la prochaine piste');
+  assert.equal(panel(f).open,false);assert.match(f.toasts.at(-1),/bon étage.*porte.*F/i);
+  assert.equal(f.explore.current.type,'landing');
+  assert.deepEqual([f.host.player.x,f.host.player.z],[pos.x,pos.z]);
+  assert.equal(f.host.player.yaw,Math.atan2(door.x-pos.x,pos.z-door.z));
+  assert.deepEqual(f.explore.snapshot().campaign,before);
+  f.explore.openMissions();const stale=findButton(f,'Rejoindre la prochaine piste');assert.ok(stale);
+  f.setService('archives',{venueOpen:false,scheduledOpen:false});stale.onclick();
+  assert.equal(f.explore.current.type,'landing');assert.equal(panel(f).open,true);
+  assert.match(panel(f).textContent,/Archives des voix.*Fermé/is);
+  f.setService('archives',{venueOpen:true,scheduledOpen:true});panel(f).close();
+  const walked=walkToPrompt(f,door,/Archives des voix/,4);
+  assert.equal(f.explore.current.venueId,'archives');
+  f.explore.tick(walked.seconds+1,true);
+  assert.doesNotMatch(bar.children[0].textContent,/Palier/);
+  assert.ok(buttons(bar).some(x=>x.textContent==='Piste : lire le calendrier civil'));
+  const calendar=LOCATIONS.find(x=>x.id==='civic_clock');
+  walkToClue(f,calendar.interiorAnchor,/Calendrier civil/,walked.seconds);
+  assert.ok(f.explore.snapshot().campaign.inspected.includes('civic_clock'));
+ }finally{f.finish();}
+});
+
+test('mission street guide points round an obstruction without walking or changing the destination',async()=>{
+ const {createCampaignState,advanceCampaign}=await import('../campaign.mjs');
+ let campaign=createCampaignState();
+ for(const pointId of ['arrival_map','welcome_record','civic_clock','sky_register','threshold_plate','maintenance_scan','trace_ledger'])
+  campaign=advanceCampaign(campaign,{type:'inspect',pointId});
+ campaign=advanceCampaign(campaign,{type:'choose',choiceId:'trace_local'});
+ for(const pointId of ['phase_coupler','thermal_balance'])campaign=advanceCampaign(campaign,{type:'inspect',pointId});
+ const boxes=[];
+ const f=setup({campaign},{streetFrontages:true,streetExactObstacles:()=>boxes,streetRoutingObstacles:()=>boxes});
+ try{
+  f.sim.minute=609;f.setService('observatoire',{venueOpen:true,scheduledOpen:true});
+  const b=f.explore.catalog.buildings.find(x=>x.id===f.explore.catalog.venueBuilding.observatoire);
+  const {x,z,yaw}=b.door,normal={x:-Math.sin(yaw),z:Math.cos(yaw)};
+  const start={x:x+normal.x*8,z:z+normal.z*8};
+  Object.assign(f.host.player,start,{yaw:0,pitch:.1});
+  boxes.push({id:'test-facade-obstacle',x:x+normal.x*5.5,z:z+normal.z*5.5,w:1.6,d:1.6});
+  f.host.isStreetPositionSafe=(x,z,r=.31)=>![...f.explore.catalog.buildings,...boxes].some(b=>Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+r);
+  const before=f.explore.snapshot().campaign;
+  f.explore.openMissions();click(panel(f),'Rejoindre la prochaine piste');
+  assert.match(f.toasts.at(-1),/À pied vers .*observatoire.*trottoir.*Missions/i);
+  assert.deepEqual({x:f.host.player.x,z:f.host.player.z},start);
+  assert.ok(Math.abs(Math.sin(f.host.player.yaw-yaw))>.15,'faces a real detour rather than the blocked straight line');
+  assert.deepEqual(f.explore.snapshot().campaign,before);
+  assert.equal(f.sim.minute,609);
+  boxes.length=0;
+  f.explore.openMissions();click(panel(f),'Rejoindre la prochaine piste');
+  assert.doesNotMatch(f.toasts.at(-1),/trottoir/);
+  assert.ok(Math.abs(Math.sin(f.host.player.yaw-yaw))<.001,'faces the access directly when the lane is clear');
+ }finally{f.finish();}
+});
+
+test('mission 8 uses two distinct read-only Hall 114 controls without opening the Chamber or choosing an ending',async()=>{
+ const {createCampaignState,advanceCampaign,CAMPAIGN_PUBLIC_COPIES}=await import('../campaign.mjs');
+ const {buildServiceCatalog,getVenueServiceStatus}=await import('../services.mjs');
+ const {LIFE_PROFILES}=await import('../simulation.mjs');
+ const catalog=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES}),minute=614;
+ const status=id=>getVenueServiceStatus(id,{minute,catalog});
+ for(const [route,routePoints] of [['route_gentle',['quiet_bridge','garden_cells']],['route_collective',['grid_council','grid_reroute']]]){
+  let campaign=createCampaignState();
+  const read=pointId=>{campaign=advanceCampaign(campaign,{type:'inspect',pointId});assert.equal(campaign.lastEvent.accepted,true,pointId);};
+  for(const id of ['arrival_map','welcome_record','civic_clock','sky_register','threshold_plate','maintenance_scan','trace_ledger'])read(id);
+  campaign=advanceCampaign(campaign,{type:'choose',choiceId:'trace_local'});
+  for(const id of ['phase_coupler','thermal_balance','stellar_phase','boot_log','split_record','case_review'])read(id);
+  campaign=advanceCampaign(campaign,{type:'choose',choiceId:route});
+  const f=setup({campaign},{getServiceState:status});try{
+   f.sim.minute=minute;
+   const id=f.explore.catalog.venueBuilding.seuil;
+   assert.equal(status('seuil').venueOpen,false);
+   assert.equal(f.explore.enter(id,{type:'lobby'}),true);
+   f.explore.openMissions();
+   assert.doesNotMatch(panel(f).textContent,/Ancre d’origine · affichage de contrôle au hall|Contrôle croisé · rapport indépendant au hall/);
+  }finally{f.finish();}
+  routePoints.forEach(read);
+  const g=setup({campaign},{getServiceState:status});try{
+   g.sim.minute=minute;
+   const id=g.explore.catalog.venueBuilding.seuil;
+   g.explore.openMissions();assert.ok(findButton(g,'Rejoindre le hall public'));panel(g).close();
+   assert.equal(g.explore.enter(id,{type:'venue',venueId:'seuil'}),false);
+   assert.equal(g.explore.enter(g.explore.catalog.venueBuilding.cafe,{type:'lobby'}),true);
+   g.explore.openMissions();
+   assert.equal(findButton(g,'Examiner · Ancre d’origine · affichage de contrôle au hall'),undefined);
+   panel(g).close();
+   assert.equal(g.explore.enter(id,{type:'lobby'}),true);
+   let seconds=2;
+   for(const [index,pointId] of ['origin_viewer','return_check'].entries()){
+    const point=CAMPAIGN_PUBLIC_COPIES[pointId],pattern=index?/Contrôle croisé · rapport indépendant au hall/:/Ancre d’origine · affichage de contrôle au hall/;
+    seconds=walkToClue(g,point,pattern,seconds).seconds;
+    assert.ok(g.explore.snapshot().campaign.inspected.includes(pointId));
+    assert.equal(g.explore.campaignView.mission.index,8);
+    assert.equal(g.explore.campaignView.actions.some(x=>x.id==='validate_return'),index===1);
+   }
+   g.explore.openMissions();findButton(g,'Valider les deux contrôles').onclick();
+   assert.equal(g.explore.campaignView.mission.index,9);
+   assert.equal(g.explore.snapshot().campaign.ending,null);
+   assert.equal(g.explore.current.type,'lobby');
+   assert.equal(g.sim.minute,614);
+   assert.equal(g.explore.enter(id,{type:'venue',venueId:'seuil'}),false);
+  }finally{g.finish();}
+ }
+});
+
+test('collective route: both source interactions can be reached on foot at 10:14 and survive reload',async()=>{
+ const {createCampaignState,advanceCampaign}=await import('../campaign.mjs');
+ const {buildServiceCatalog,getVenueServiceStatus}=await import('../services.mjs');
+ const {LIFE_PROFILES}=await import('../simulation.mjs');
+ const minute=614,catalog=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
+ const status=id=>{
+  const expected=getVenueServiceStatus(id,{minute,catalog}).staffExpectedIds;
+  return getVenueServiceStatus(id,{minute,catalog,
+   residents:expected.map(npcId=>({id:npcId,plan:{kind:'work',place:id},route:[]})),
+   residentLocations:Object.fromEntries(expected.map(npcId=>[npcId,{type:'venue',venueId:id}]))});
+ };
+ let campaign=createCampaignState(),saved;
+ for(const id of ['arrival_map','welcome_record','civic_clock','sky_register','threshold_plate','maintenance_scan','trace_ledger','trace_local','phase_coupler','thermal_balance','stellar_phase','boot_log','split_record','case_review']){
+  campaign=advanceCampaign(campaign,id==='trace_local'?{type:'choose',choiceId:id}:{type:'inspect',pointId:id});
+  assert.equal(campaign.lastEvent.accepted,true,id);
+ }
+ const f=setup({campaign},{getServiceState:status});
+ try{
+  f.sim.minute=minute;
+  for(const id of ['place','atelier'])for(const npcId of status(id).staffPresentIds)f.putStaff(npcId,id);
+  assert.equal(f.explore.campaignView.mission.index,7);
+  const pointIds=['grid_council','grid_reroute'];
+  assert.ok(pointIds.every(id=>!f.explore.campaignView.inspectables.some(p=>p.id===id)));
+  f.explore.openMissions();click(panel(f),'Préparer une route collective');panel(f).close();
+  let seconds=2;
+  for(const id of pointIds){
+   const point=f.explore.campaignView.inspectables.find(p=>p.id===id);
+   assert.ok(point,id);
+   assert.equal(status(point.venue).venueOpen,true,point.venue);
+   assert.equal(f.explore.enter(f.explore.catalog.venueBuilding[point.venue],{type:'venue',venueId:point.venue}),true,point.venue+': '+f.toasts.at(-1));
+   const anchor=f.explore.room.narrativeAnchors?.[point.id]||point.interiorAnchor;
+   const before=f.explore.snapshot().campaign;
+   f.explore.openMissions();click(panel(f),'Rejoindre la prochaine piste');
+   assert.deepEqual(f.explore.snapshot().campaign,before,'directions do not grant the clue');
+   const exact={test:text=>text==='Examiner · '+point.label,toString:()=>point.label};
+   seconds=walkToClue(f,anchor,exact,seconds).seconds;
+   assert.equal(f.explore.snapshot().campaign.inspected.filter(x=>x===id).length,1);
+   assert.equal(f.explore.campaignView.mission.index,id==='grid_council'?7:8);
+  }
+  assert.equal(f.sim.minute,minute);
+  saved=JSON.parse(JSON.stringify(f.explore.snapshot()));
+ }finally{f.finish();}
+ const g=setup(saved,{getServiceState:status});
+ try{
+  assert.equal(g.explore.campaignView.mission.index,8);
+  assert.equal(g.explore.snapshot().campaign.ending,null);
+  assert.ok(['grid_council','grid_reroute'].every(id=>g.explore.snapshot().campaign.inspected.includes(id)));
+ }finally{g.finish();}
+});
+
+test('a mission guide reroutes after a new fixture blocks its straight path without reopening Missions',async()=>{
+ const {createCampaignState,advanceCampaign}=await import('../campaign.mjs');
+ let campaign=createCampaignState();
+ for(const pointId of ['arrival_map','welcome_record','civic_clock','sky_register','threshold_plate','maintenance_scan','trace_ledger'])
+  campaign=advanceCampaign(campaign,{type:'inspect',pointId});
+ campaign=advanceCampaign(campaign,{type:'choose',choiceId:'trace_local'});
+ for(const pointId of ['phase_coupler','thermal_balance'])campaign=advanceCampaign(campaign,{type:'inspect',pointId});
+ let boxes=[];
+ const f=setup({campaign},{streetFrontages:true,streetExactObstacles:()=>boxes,streetRoutingObstacles:()=>boxes});
+ try{
+  f.sim.minute=609;f.setService('observatoire',{venueOpen:true,scheduledOpen:true});
+  const {door}=f.explore.catalog.buildings.find(x=>x.id===f.explore.catalog.venueBuilding.observatoire);
+  const normal={x:-Math.sin(door.yaw),z:Math.cos(door.yaw)};
+  const start={x:door.x+normal.x*8,z:door.z+normal.z*8};
+  Object.assign(f.host.player,start,{yaw:door.yaw,pitch:.1});
+  f.host.isStreetPositionSafe=(x,z,r=.31)=>![...f.explore.catalog.buildings,...boxes].some(b=>Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+r);
+  const before=f.explore.snapshot().campaign;
+  f.explore.openMissions();click(panel(f),'Rejoindre la prochaine piste');
+  const guide=f.document.querySelector('#missionStreetGuide');
+  f.explore.tick(1,true);assert.match(guide.textContent,/Devant toi/);
+  boxes=[{id:'closing-trottoir',x:door.x+normal.x*5.5,z:door.z+normal.z*5.5,w:1.6,d:1.6}];
+  f.explore.tick(2,true);
+  assert.match(guide.textContent,/Vers la (gauche|droite)/);
+  assert.deepEqual([f.host.player.x,f.host.player.z],[start.x,start.z]);
+  assert.deepEqual(f.explore.snapshot().campaign,before);
+  boxes=[];
+  f.explore.tick(3,true);assert.match(guide.textContent,/Devant toi/);
+  boxes=[{x:door.x+normal.x*1.5,z:door.z+normal.z*1.5,w:6,d:6}];
+  f.explore.tick(4,true);assert.match(guide.textContent,/Pas de trajet à pied confirmé/);
+  boxes=[];
+  f.explore.tick(5,true);assert.match(guide.textContent,/Devant toi/);
+ }finally{f.finish();}
+});
+
+test('the street shows the first clue without a menu or forced movement, and switches to the open copy',()=>{
+ const f=setup({}, {streetFrontages:true});
+ try{
+  f.sim.minute=600;
+  const start={...f.host.player,yaw:.34,pitch:.16};Object.assign(f.host.player,start);
+  const before=f.explore.snapshot(),guide=f.document.querySelector('#missionStreetGuide');
+  f.setService('cafe',{venueOpen:true});
+  f.setService('place',{venueOpen:true});
+  f.explore.tick(2,true);
+  assert.equal(guide.hidden,false,'the first playable scene already gives a direction');
+  assert.match(guide.textContent,/Café des Aurores.*m jusqu’à l’entrée/i);
+  assert.match(guide.textContent,/Lis le plan près de l’entrée/i);
+  assert.deepEqual(f.host.player,start);assert.equal(panel(f).open,false);
+  assert.deepEqual(f.explore.snapshot(),before);assert.equal(f.saves,0);assert.equal(f.sim.minute,600);
+
+  f.setService('cafe',{venueOpen:false});
+  f.explore.tick(3,true);
+  assert.equal(guide.hidden,false);
+  assert.match(guide.textContent,/Maison des possibles.*Lis le plan près de l’entrée/);
+  assert.doesNotMatch(guide.textContent,/Café des Aurores/i);
+  f.setService('place',{venueOpen:false});
+  f.explore.tick(4,true);
+  assert.equal(guide.hidden,true,'no direction toward a confirmed closed door');
+  assert.deepEqual(f.host.player,start);
+ }finally{f.finish();}
+});
+
+
+test('the sheet read in the original lab becomes an optional rereadable document, not money or a campaign clue',()=>{
+ const f=setup();let stored;
+ try{
+  f.explore.openInventory();assert.equal(findButton(f,'Relire · Relevé du laboratoire'),undefined);
+  const before=f.explore.snapshot(),minute=f.sim.minute;
+  assert.equal(f.explore.carryArrivalTrace(),true);
+  assert.equal(f.explore.carryArrivalTrace(),false);
+  stored=f.explore.snapshot();
+  assert.deepEqual(stored,{...before,arrivalTrace:true});assert.equal(f.sim.minute,minute);
+ }finally{f.finish();}
+ const reopened=setup(stored);
+ try{
+  reopened.explore.openInventory();
+  assert.equal(buttons(panel(reopened)).filter(n=>n.textContent.includes('Relire · Relevé du laboratoire')).length,1);
+  findButton(reopened,'Relire · Relevé du laboratoire').onclick();
+  assert.match(panel(reopened).textContent,/Deux signaux ont la même heure/);
+  findButton(reopened,'Retour à l’inventaire').onclick();
+  assert.ok(findButton(reopened,'Relire · Relevé du laboratoire'));
+ }finally{reopened.finish();}
+});
+
+test('a closed venue resume never places Cindy inside a blocked street frontage',async()=>{
+ const {streetDoorFor}=await import('../interiors.mjs');
+ const {createCampaignState,advanceCampaign}=await import('../campaign.mjs');
+ const initialCampaign=advanceCampaign(createCampaignState(),{type:'inspect',pointId:'arrival_map'});
+ let saved;
+ const f=setup({campaign:initialCampaign}, {streetFrontages:true});
+ try{
+  f.setService('cafe',{venueOpen:true,scheduledOpen:true});
+  enter(f,'cafe');saved=f.explore.snapshot();
+  assert.ok(saved.campaign.inspected.includes('arrival_map'));
+ }finally{f.finish();}
+ for(const variant of ['side-walkable','entire-frontage-blocked']){
+  const f=setup(saved,{streetFrontages:true});
+  try{
+   f.setService('cafe',{venueOpen:false,scheduledOpen:false});
+   const b=f.explore.catalog.buildings.find(b=>b.id===f.explore.catalog.venueBuilding.cafe);
+   const door=streetDoorFor(b,'cafe'), before={x:f.host.player.x,z:f.host.player.z},safe=f.host.isStreetPositionSafe;
+   f.host.isStreetPositionSafe=(x,z,r)=>{
+    const side=(x-door.x)*Math.cos(door.yaw)+(z-door.z)*Math.sin(door.yaw),dist=Math.hypot(x-door.x,z-door.z);
+    return !(dist<5&&(variant==='entire-frontage-blocked'||Math.abs(side)<.62))&&safe(x,z,r);
+   };
+   const campaign=f.explore.snapshot().campaign;
+   assert.equal(f.explore.restoreLocation(),false,'never reopen the closed room');
+   assert.equal(f.explore.current,null);
+   const {x,z}=f.host.player;
+   assert.ok(f.host.isStreetPositionSafe(x,z,.32),'placement must be genuinely walkable');
+   if(variant==='side-walkable'){
+    assert.ok(Math.hypot(x-door.x,z-door.z)<5);
+    assert.match(f.explore.locationResumeNotice,/Tu reprends devant son entrée/);
+   }else{
+    assert.deepEqual({x,z},before);
+    assert.match(f.explore.locationResumeNotice,/L’entrée est encombrée/);
+   }
+   assert.deepEqual(f.explore.snapshot().campaign,campaign);
+  }finally{f.finish();}
+ }
+});
+
+test('the first mission guides to the copy in the current room even when the café is open',()=>{
+ const f=setup({}, {streetFrontages:true});
+ try{
+  f.sim.minute=605;
+  f.setService('cafe',{venueOpen:true,scheduledOpen:true});
+  f.setService('place',{venueOpen:true,scheduledOpen:true});
+  const id=f.explore.catalog.venueBuilding.place;
+  assert.ok(f.explore.enter(id,{type:'venue',venueId:'place'}));
+  const position=[f.host.player.x,f.host.player.z];
+  f.explore.openMissions();
+  click(panel(f),'Rejoindre la prochaine piste');
+  assert.equal(f.explore.current?.venueId,'place');
+  assert.deepEqual([f.host.player.x,f.host.player.z],position);
+  assert.match(f.toasts.at(-1),/piste est dans cette pièce.*appuie sur F/i);
+  assert.equal(f.explore.snapshot().campaign.inspected.includes('arrival_map'),false);
  }finally{f.finish();}
 });

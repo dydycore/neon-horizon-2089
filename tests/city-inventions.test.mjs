@@ -40,6 +40,14 @@ test('a banana is only added after real supplies, time, and a return to the corr
  assert.deepEqual(createCityInventions({residents:[iris],saved:city.snapshot()}).objectsAt('jardin'),city.objectsAt('jardin'));
  assert.equal(city.takeProduce('banane',0),false);
  assert.equal(city.takeProduce('banane',4),false);
+ const [first,second]=city.objectsAt('jardin');
+ assert.equal(city.takeProduce('banane',1,second.id),false);
+ assert.equal(city.overview().stock.banane,3);
+ const exact=createCityInventions({residents:[iris],saved:city.snapshot()});
+ assert.equal(exact.takeProduce('banane',1,first.id),true);
+ assert.equal(exact.takeProduce('banane',1,first.id),false);
+ assert.equal(exact.objectsAt('jardin')[0].id,second.id);
+
  assert.equal(city.takeProduce('banane',2),true);
  assert.equal(city.overview().stock.banane,1);
  assert.equal(city.objectsAt('jardin').length,1);

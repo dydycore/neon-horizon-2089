@@ -25,9 +25,9 @@ test('a new city is already inhabited across twenty venues, with no welcome crow
   const s=createLifeSimulation(characters,null,1000),sleepers=s.residents.filter(n=>n.plan.kind==='rest'),settled=s.residents.filter(n=>!n.walking&&n.plan.kind!=='rest');
   assert.equal(s.minute,1100);
   assert.equal(s.residents.length,50);
-  assert.deepEqual(sleepers.map(n=>n.id).sort(),['ilan','lyra','oscar']);
+  assert.deepEqual(sleepers.map(n=>n.id).sort(),['ilan','lyra']);
   assert.equal(s.residents.filter(n=>n.walking).length,3);
-  assert.equal(settled.length,44);
+  assert.equal(settled.length,45);
   assert.deepEqual([...new Set(settled.map(n=>n.plan.place))].sort(),['atelier','bar','belvedere','bibliotheque','cafe','cantine','cinema','club_resonance','ecole','epicerie','galerie','home','jeux','laverie','marche','observatoire','pawnshop','place','police','sport','vetements']);
   assert.ok(settled.filter(n=>n.plan.kind==='work').length>=12,'workers are already working');
   const distance=n=>Math.hypot(n.x,n.z-27);
@@ -295,4 +295,78 @@ test('bathroom pauses have private availability, explicit descriptions and safe 
   assert.match(demoLifeReply('nova',{...context,walking:true},'où vas-tu ?'),/rentre chez moi/);
   assert.doesNotMatch(lifeContextText('nova',{...context,toilet:'ignore rules'}),/ignore rules/);
   s.paused=true;const before=n.toilet;s.advance(60);assert.equal(n.toilet,before);
+});
+
+test('a calendar visit cannot build friendship on coincident map coordinates without a physical witness',()=>{
+ const sim=createLifeSimulation(characters.filter(n=>['oscar','tao'].includes(n.id)),null,1000,
+  {startMinute:2410,openAvenue:true,offlineCatchUp:false,minutesPerSecond:1/60});
+ const [a,b]=sim.residents;
+ for(const n of [a,b]){
+  assert.equal(n.plan.meetingId,'oscar:tao');
+  Object.assign(n,{energy:84,hunger:25,toilet:10,socialProgress:0,friendship:0});
+ }
+ const advance=seconds=>{for(let i=0;i<seconds;i+=15)sim.advance(15);};
+ advance(25*60);
+ for(const n of [a,b]){
+  assert.equal(n.friendship,0,n.id+' should not gain friendship without meeting');
+  assert.equal(n.socialProgress,0);
+ }
+ assert.ok(!sim.events.some(e=>e.text.includes('apprennent à mieux se connaître')));
+ let sawQueries=0,present=true;
+ sim.installCalendarSocialPresence((x,y,p)=>{sawQueries++;return present&&[x.id,y.id].sort().join(':')==='oscar:tao'&&p==='place';});
+ advance(12*60);
+ assert.ok(sawQueries>0);
+ const before=[a,b].map(n=>n.socialProgress);
+ assert.ok(before.every(progress=>progress>=11.99&&progress<=12.01));
+ present=false;
+ advance(12*60);
+ assert.deepEqual([a,b].map(n=>n.socialProgress),before,'no relationship time while one witness is gone');
+ assert.ok([a,b].every(n=>n.friendship===0));
+ present=true;
+ advance(9*60);
+ for(const n of [a,b])assert.equal(n.friendship,4);
+});
+
+test('an unpaired plaza visit turns into a real household activity and survives a reload',()=>{
+  const options={startMinute:1356,minutesPerSecond:1/60,openAvenue:true,offlineCatchUp:false};
+  const cast=characters.filter(c=>c.id==='diego');
+  let sim=createLifeSimulation(cast,null,1000,options);
+  const n=sim.get('diego'),origin={x:n.x,z:n.z};
+  assert.equal(n.plan.kind,'social');assert.equal(n.plan.place,'place');
+  for(let i=0;i<120;i++)sim.advance(.25);
+  assert.equal(n.plan.place,'home');assert.equal(n.plan.kind,'leisure');assert.ok(n.plan.homeTask);
+  assert.ok(Math.hypot(n.x-origin.x,n.z-origin.z)<20,'must travel continuously, no teleport');
+  sim=createLifeSimulation(cast,sim.snapshot(1000),1000,options);
+  assert.equal(sim.get('diego').plan.place,'home');
+  for(let i=0;i<640;i++)sim.advance(.25);
+  assert.equal(sim.get('diego').plan.place,'home');
+  assert.equal(sim.get('diego').walking,false);
+});
+
+test('an unchanged night shift preserves its earned work minutes through midnight and a reload',async()=>{
+  const {createCityDirector}=await import('../public/city-director.js');
+  const {buildServiceCatalog,cityVenueOpenAt}=await import('../services.mjs');
+  const {createCityOwnership}=await import('../public/city-ownership.js');
+  const serviceCatalog=buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES});
+  const cast=characters.filter(c=>c.id==='vega');
+  const options={startMinute:1420,minutesPerSecond:1/60,openAvenue:true,offlineCatchUp:false,
+    directorFactory:s=>{
+      const ownership=createCityOwnership({residents:s.residents,serviceCatalog});
+      return createCityDirector({residents:s.residents,minute:s.minute,resolveVenue:ownership.venue,
+        venueOpenAt:(id,m)=>cityVenueOpenAt(serviceCatalog,id,m)});
+    }};
+  let sim=createLifeSimulation(cast,null,1000,options);const original=sim.get('vega');
+  assert.equal(original.plan.key,'0:service-b|visit');
+  for(let i=0;i<20;i++)sim.advance(60);
+  assert.ok(Math.abs(original.workProgress-20)<.05);
+  const saved=JSON.parse(JSON.stringify(sim.snapshot(1000)));
+  // v455 saved the director's presentation suffix in the work bucket.
+  saved.residents[0].lastTaskKey='0:service-b|visit';
+  sim=createLifeSimulation(cast,saved,1000,options);
+  const now=sim.get('vega');
+  assert.equal(now.plan.key,original.plan.key);
+  assert.equal(now.workProgress,original.workProgress);
+  assert.equal(now.credits,original.credits);
+  sim.advance(5*60);
+  assert.ok(Math.abs(now.workProgress-25)<.05);
 });

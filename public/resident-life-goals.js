@@ -148,7 +148,19 @@ export function createResidentLifeGoals({residents=[],places={},saved,baseAt,ven
  }
  function advance({minute:m,locate,station,paused=false}={}){
   if(paused||!Number.isFinite(m)||m<0||m>maxMinute||typeof locate!=='function'){sample.clear();clock=null;return;}
-  if(clock!==null&&m>=clock&&m-clock<1)return;
+  if(clock!==null&&m>=clock&&m-clock<1){
+   // Keep the slow accrual cadence, but do not bridge a short interruption
+   // between its samples. Only already active proofs are checked here.
+   for(const [id,proof] of sample){
+    const n=cast.get(id),p=n?.plan;
+    if(!settled(n)||!eligibleActivity(p)||p.key!==proof.planKey||p.place!==proof.venue||
+       venueOpen?.(proof.venue,m)===false){sample.delete(id);continue;}
+    const at=locate(n);
+    if(at?.type!=='venue'||at.buildingId!==proof.building||at.venueId!==proof.venue||
+       proof.kind==='practice'&&station?.(n,at)!==true)sample.delete(id);
+   }
+   return;
+  }
   const dt=clock!==null&&m>clock&&m-clock<=4?m-clock:0;clock=m;
   if(!dt)sample.clear();
   for(const n of cast.values()){
@@ -162,7 +174,7 @@ export function createResidentLifeGoals({residents=[],places={},saved,baseAt,ven
    const key=n.plan.key+':'+at.buildingId+':'+s.track+':'+s.step,old=sample.get(n.id);
    const elapsed=old?.key===key?old.elapsed+dt:0;
    if(elapsed>=(s.kind==='practice'?6:2))mark(n.id,s,m);
-   else sample.set(n.id,{key,elapsed,track:s.track,step:s.step});
+   else sample.set(n.id,{key,elapsed,planKey:n.plan.key,building:at.buildingId,venue:at.venueId,kind:s.kind});
   }
  }
  function graduate(e){

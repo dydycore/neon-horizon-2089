@@ -175,3 +175,86 @@ test('the finite Val-des-Serres shelf keeps its received lot after the bounded s
  while(shop.kitchenOffer())shop.takeKitchen(shop.kitchenOffer().id,settle,{clerk:'ines',minute:m});
  assert.equal(readBanana(shop).stock,0);assert.equal(shop.snapshot().bananaReceipt,undefined);
 });
+
+test('the counter replacement is named on both receipts for a local banana lot',()=>{
+ let clerk='ines',pay=0;
+ const shop=createPlayerShopOrders({isClerkAtCounter:(v,id)=>v==='epicerie'&&id===clerk,
+  payRegional:()=>{pay++;return false;},
+  localBananas:()=>({grower:'iris',quantity:2}),
+  settleLocalBananas:decision=>{assert.equal(decision.clerk,'finn');return {paid:decision.total};}});
+ const tick=minute=>shop.advance({minute,active:true,getClerks:()=>[clerk]});
+ assert.ok(shop.request({...banana,minute:600}).ok);
+ tick(600);clerk='finn';tick(601);tick(602);
+ assert.equal(readBanana(shop).stock,2);
+ assert.equal(pay,0);
+ assert.deepEqual(shop.journal().filter(e=>e.type.startsWith('local_')).map(e=>[e.type,e.clerk]),
+  [['local_purchase','finn'],['local_delivered','finn']]);
+});
+
+test('Écho terminal records the article, credits and stock atomically, but does not open supplier orders',async()=>{
+ const {createSurvival,createSurvivalState}=await import('../public/survival.js');
+ const closed=createSurvivalState(),one=createSurvival({...closed,credits:40});
+ let open=false;
+ const spec={known:()=>false,terminalOpen:()=>open,settlePurchase:r=>one.buyRetailItem(r.item,r.quantity,r.total,()=>true)};
+ const shop=createPlayerShopOrders(spec),sale={venue:'marche',item:'terre_toit',clerk:'echo',minute:650};
+ const before=shop.snapshot();
+ assert.equal(shop.buy(sale).reason,'counter');
+ assert.deepEqual(shop.snapshot(),before);
+ open=true;
+ assert.equal(shop.request(sale).reason,'counter');
+ const token=shop.checkoutConfirmation();
+ assert.equal(shop.buy({...sale,confirmation:token}).ok,true);
+ assert.equal(one.inventoryCount(sale.item),1);
+ assert.equal(one.view.credits,36);
+ assert.equal(shop.buy({...sale,confirmation:token}).replayed,true);
+ assert.equal(one.inventoryCount(sale.item),1);
+ assert.equal(validatePlayerShopOrders(shop.snapshot(),()=>false),true);
+ assert.equal(createPlayerShopOrders({...spec,saved:shop.snapshot()}).latestReceipt('marche').clerk,'echo');
+
+ const full=createSurvival({...closed,credits:40,inventory:{...closed.inventory,terre_toit:24}});
+ const g=createPlayerShopOrders({terminalOpen:()=>true,settlePurchase:r=>full.buyRetailItem(r.item,r.quantity,r.total,()=>true)});
+ const shelf=g.snapshot().stock;
+ assert.equal(g.buy(sale).ok,false);
+ assert.deepEqual(g.snapshot().stock,shelf);
+ assert.equal(full.view.credits,40);
+});
+
+test('local bakery bread cannot materialize from a phone order; only baked batches reach the shelf',()=>{
+ const saved=createPlayerShopOrders().snapshot();
+ saved.stock['boulangerie:pain']=0;
+ let orders=0,purchases=0;
+ const shop=createPlayerShopOrders({saved,localOvenBread:true,isClerkAtCounter:()=>true,terminalOpen:()=>true,
+  authorizeSupplier:()=>{orders++;return true;},settlePurchase:()=>{purchases++;return true;}});
+ const order={venue:'boulangerie',item:'pain',clerk:'leon',minute:600};
+ const row=()=>shop.catalogue('boulangerie','pain')[0];
+ assert.equal(row().canOrder,false);
+ assert.equal(row().restock,'oven');
+ assert.deepEqual(shop.request(order),{ok:false,reason:'oven'});
+ for(let minute=600;minute<=640;minute++)shop.advance({minute,active:true,getClerks:()=>['leon']});
+ assert.equal(row().stock,0);
+ assert.equal(orders,0);
+ assert.deepEqual(shop.buy({...order,clerk:'echo',minute:641}),{ok:false,reason:'stock'});
+ assert.equal(purchases,0);
+ assert.equal(shop.shelveBakeryBread(3),true);
+ assert.equal(shop.buy({...order,clerk:'echo',minute:642}).ok,true);
+ assert.equal(purchases,1);
+ assert.equal(row().stock,2);
+});
+
+test('switching to the oven does not charge an old unpaid request or debit a paid delivery twice',()=>{
+ const bread={venue:'boulangerie',item:'pain',clerk:'leon',minute:600},saved=createPlayerShopOrders().snapshot();
+ saved.stock['boulangerie:pain']=0;
+ const opts={isClerkAtCounter:()=>true,authorizeSupplier:()=>true};
+ const old=createPlayerShopOrders({...opts,saved});assert.ok(old.request(bread).ok);
+ const unpaid=old.snapshot();old.advance({minute:600,active:true});old.advance({minute:601,active:true});
+ const paid=old.snapshot();
+ for(const [snapshot,quantity] of [[unpaid,0],[paid,6]]){
+  let billed=0;
+  const migrated=createPlayerShopOrders({...opts,saved:snapshot,localOvenBread:true,authorizeSupplier:()=>{billed++;return true;}});
+  for(let minute=602;minute<=640;minute++)migrated.advance({minute,active:true,getClerks:()=>['leon']});
+  assert.equal(billed,0);
+  assert.equal(migrated.catalogue('boulangerie','pain')[0].stock,quantity);
+  assert.equal(migrated.catalogue('boulangerie','pain')[0].order,null);
+  assert.equal(validatePlayerShopOrders(migrated.snapshot()),true);
+ }
+});

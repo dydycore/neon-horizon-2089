@@ -3,7 +3,7 @@ const DAY=1440;
 export function storefrontClosureLines(state,minute){
  if(state?.venueOpen!==false||state.status==='unknown'||state.automated||
     state.access==='invitation'||!Number.isFinite(minute))return null;
- if(state.scheduledOpen)return ['FERMÉ','Personnel pas encore arrivé'];
+ if(state.scheduledOpen)return ['FERMÉ',state.staffArrivingIds?.length?'Personnel en route':'Personne en poste'];
  const next=state.nextOpeningMinute;
  if(!Number.isFinite(next)||next<=minute)return ['FERMÉ','Aucune ouverture annoncée'];
  const time=Math.floor(next)%DAY;

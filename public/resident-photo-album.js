@@ -137,7 +137,7 @@ export function createResidentPhotoAlbum(saved,{onTake,onDeposit}={}){
  function deposit(id,{minute,curator,venue,present,photographerPresent,buildingId}={}){
   const p=rows.find(r=>r.id===id);
   if(!p||p.published||!minuteOK(minute)||minute<p.minute||curator!=='remy'||venue!=='bibliotheque'||present!==true||!(photographerPresent===true||p.drop?.buildingId===buildingId&&!!p.drop&&minute>=p.drop.at))return false;
-  p.published={at:minute,curator,place:venue};revision++;onDeposit?.(view(p));return true;
+  p.published={at:minute,curator,place:venue};revision++;onDeposit?.(view(p),{photographerPresent:photographerPresent===true});return true;
  }
  return Object.freeze({canTake,take,leaveAtTerminal,transmitFromGallery,deposit,list:()=>rows.map(view),published:()=>rows.filter(p=>p.published!==null).map(view),
   read:id=>{const p=rows.find(p=>p.id===id);return p?view(p):null;},get revision(){return revision;},snapshot:()=>({version:1,rows:rows.map(view)})});

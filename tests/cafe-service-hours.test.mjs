@@ -91,3 +91,17 @@ test('reset at 1AM jumps to 10AM without replaying the intervening hours',()=>{
  assert.equal(next.minute,2040);
  assert.deepEqual(next.residents,state.residents);
 });
+
+test('Oscar qui circule à l’intérieur ne ferme pas le Café et ne débite rien au comptoir',()=>{
+ const oscar={id:'oscar',plan:{kind:'work',place:'cafe'},walking:false,route:[]};
+ const loc={buildingId:'cafe-real',type:'venue',venueId:'cafe'};
+ const read=(minute,place)=>getVenueServiceStatus('cafe',{minute,catalog,residents:[oscar],
+  residentLocations:{oscar:place}});
+ const moving=read(600,{...loc,serviceMoving:true});
+ assert.equal(moving.venueOpen,true);assert.equal(moving.deskOpen,false);assert.equal(moving.status,'busy');
+ assert.deepEqual(moving.staffBusyIds,['oscar']);assert.deepEqual(moving.staffPresentIds,[]);
+ assert.equal(read(600,loc).deskOpen,true);
+ assert.equal(read(600,{...loc,type:'street',serviceMoving:true}).venueOpen,false);
+ assert.equal(read(599,{...loc,serviceMoving:true}).venueOpen,false);
+ assert.equal(read(840,{...loc,serviceMoving:true}).venueOpen,false);
+});

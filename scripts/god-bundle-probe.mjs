@@ -55,7 +55,7 @@ assert.equal(advise.status,400);assert.equal(outbound,0);
 // Preflight for automatic save continuation, against modules present in the
 // same verified build. These are synthetic bytes; no real profile or save.
 const {readFile}=await import('node:fs/promises');
-for(const path of ['release-checkpoint.js','cargo-prototype.js','city-equipment.js','save-transfer.js','game-bootstrap.js','storefront-closures.js']){
+for(const path of ['release-checkpoint.js','cargo-prototype.js','city-equipment.js','save-transfer.js','game-bootstrap.js','storefront-closures.js','resident-emotions.js']){
  const loaded=await call('/'+path);
  assert.equal(loaded.status,200);
  assert.equal(await loaded.text(),await readFile(new URL('../public/'+path,import.meta.url),'utf8'));

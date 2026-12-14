@@ -217,3 +217,12 @@ test('pending arrival survives export/import without treating a destination as a
  for(const rows of [[row,row],[{...row,x:66}],[{...row,destination:'confirme'}],[{...row,id:'intrus'}]])
   rejects({...save,exploration:{version:1,pendingStreetArrivals:rows}});
 });
+
+test('a bounded pending departure survives transfer and never duplicates an arrival',()=>{
+ const row={id:'kael',planKey:'leisure:840',x:1.25,z:-7};
+ const save={...baseSave(),exploration:{version:1,pendingStreetDepartures:[row]}};
+ assert.deepEqual(roundTrip(save).exploration.pendingStreetDepartures,[row]);
+ for(const rows of [[row,row],[{...row,x:66}],[{...row,planKey:''}],[{...row,id:'intrus'}]])
+  rejects({...save,exploration:{version:1,pendingStreetDepartures:rows}});
+ rejects({...save,exploration:{...save.exploration,pendingStreetArrivals:[{id:'kael',destination:'building-12:venue:police',x:1.25,z:-7}]}});
+});

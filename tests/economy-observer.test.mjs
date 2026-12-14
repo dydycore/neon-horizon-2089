@@ -87,3 +87,12 @@ test('stocks and accounts are newly projected objects, not references to authori
  assert.equal(original.wares.lampe,1);assert.equal(report.credits,40);
  assert.equal(v.balances.wallets,1);assert.equal(v.balances.walletTotal,null);
 });
+
+test('salary arrears keep the payer in the economy ledger',()=>{
+ const director=fake([
+  row('wage','sacha',4,120,'Rattrapage de salaire · Quart réglé par Noor · Sert les boissons'),
+  row('wage','noor',3,119,'Rattrapage de salaire · Bloc de travail accompli : Accueil.')
+ ]);
+ const result=createEconomyView({director,residents:people,minute:125});
+ assert.deepEqual(result.ledger.map(r=>[r.from.id,r.to.id]),[['noor','sacha'],['city-treasury','noor']]);
+});

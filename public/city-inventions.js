@@ -1,13 +1,17 @@
 // An idea is not a world action. Only an authored, affordable recipe reaches
 // production; actual output is finite, and exists only after on-site work.
 const MAX_MINUTE=1e8, MAX_DREAMS=24, MAX_BATCHES=3, MIN_BATCH_GAP=1440, FINISH_PAUSE=180;
-const STAPLES='cereales-serre';
+const STAPLES='cereales-serre',MILL='farine-jardin';
 const RENEWABLE_CROPS=new Set([STAPLES,'banane']);
 const recipes=Object.freeze({
  [STAPLES]:Object.freeze({name:'Céréales de la serre',item:'céréales des serres',yields:16,minutes:1440,cost:5,reserve:0,food:0,materials:0,
   places:Object.freeze(['jardin']),actors:Object.freeze(['iris','nami']),
   plan:'Sème un bac de céréales et contrôle son eau. Il faut une journée de croissance.',
   finish:'Récolte 16 unités mûres. Elles entrent dans le stock de la serre.'}),
+ [MILL]:Object.freeze({name:'Farine du Jardin',item:'farine du Jardin',yields:16,minutes:12,cost:0,reserve:0,food:0,materials:0,
+  places:Object.freeze(['jardin']),actors:Object.freeze(['nami']),
+  plan:'Charge un lot entier de céréales mûres au moulin. Il n’y a pas encore de farine disponible.',
+  finish:'Récupère les seize mesures de farine du moulin. Elles sont en réserve au Jardin, pas au fournil.'}),
  banane:Object.freeze({name:'Bananes de la serre',item:'banane',yields:3,minutes:2880,cost:8,reserve:12,food:2,materials:1,
   places:Object.freeze(['jardin']),actors:Object.freeze(['iris','finn','nami','hana']),
   plan:'Entretenir un bananier déjà en fruits : eau, tuteur et deux jours pour finir la maturation.',
@@ -68,7 +72,7 @@ export function validateCityInventions(saved,known){
    !Array.isArray(saved.dreams)||saved.dreams.length>MAX_DREAMS)return false;
  const perRecipe=new Map(),dreamKeys=new Set(),counts=new Map();
  for(const r of saved.projects){
-  if(!exact(r,'actor,finishedAt,minute,recipe')||!known(r.actor)||!owns(recipes,r.recipe)||!validMinute(r.minute))return false;
+  if(!(r?.recipe===MILL?exact(r,'actor,finishedAt,minute,recipe,source'):exact(r,'actor,finishedAt,minute,recipe'))||!known(r.actor)||!owns(recipes,r.recipe)||!validMinute(r.minute))return false;
   const recipe=recipes[r.recipe],prior=perRecipe.get(r.recipe)||[];
   if(!recipe.actors.includes(r.actor)||prior.length>=MAX_BATCHES||prior.length&&(
    prior.at(-1).minute+MIN_BATCH_GAP>r.minute||prior.at(-1).finishedAt===null||prior.at(-1).finishedAt+FINISH_PAUSE>r.minute)||
@@ -76,6 +80,13 @@ export function validateCityInventions(saved,known){
   prior.push(r);perRecipe.set(r.recipe,prior);
   if(r.finishedAt!==null)counts.set(r.recipe,(counts.get(r.recipe)||0)+recipe.yields);
  }
+ const milling=perRecipe.get(MILL)||[],harvests=perRecipe.get(STAPLES)||[];
+ if(milling.length>1||milling.some(p=>{
+  if(typeof p.source!=='string'||!/^cereales-serre:(0|[1-9][0-9]{0,8}):0$/.test(p.source))return true;
+  const source=Number(p.source.split(':')[1]),row=harvests.find(h=>h.minute===source);
+  return source+recipes[STAPLES].minutes>p.minute||(!row?!(harvests[0]?.minute>source):
+   row.finishedAt===null||row.finishedAt>p.minute||(saved.uses?.[STAPLES]||0)<recipes[STAPLES].yields);
+ }))return false;
  for(const d of saved.dreams){
   if(!exact(d,'actor,idea,minute')||!known(d.actor)||!owns(imaginations,d.idea)||!validMinute(d.minute))return false;
   const key=d.actor+':'+bucket(d.minute);
@@ -87,7 +98,7 @@ export function validateCityInventions(saved,known){
  }
  return true;
 }
-export function createCityInventions({residents=[],saved,invest,onAction,needsOutput,storeOutput,wantStaples,investStaples}={}){
+export function createCityInventions({residents=[],saved,invest,onAction,needsOutput,storeOutput,wantStaples,investStaples,canMill,atMill}={}){
  const cast=new Map(residents.map(n=>[n.id,n]));
  const safe=validateCityInventions(saved,id=>cast.has(id))?saved:null;
  const projects=(safe?.projects||[]).map(r=>({...r})),dreams=(safe?.dreams||[]).map(r=>({...r})),blocked=new Map();
@@ -103,9 +114,25 @@ export function createCityInventions({residents=[],saved,invest,onAction,needsOu
  const canRotate=(id,prior)=>RENEWABLE_CROPS.has(id)&&prior.length===MAX_BATCHES&&
   prior[0]?.finishedAt!==null&&(uses[id]||0)>=recipes[id].yields;
  const atCrop=(actor,locate)=>{const p=actor&&locate?.(actor);return actor?.plan?.kind==='work'&&p?.type==='venue'&&p.venueId==='jardin';};
+ function millTask(minute){
+  const at=norm(minute);
+  if(at===null)return null;
+  const p=projects.find(x=>x.recipe===MILL);
+  if(p)return p.finishedAt===null?{actor:p.actor,ready:p.minute+recipes[MILL].minutes,source:p.source}:null;
+  const lot=stapleOffer(at);
+  return lot&&canMill?.(lot,at)===true?{actor:'nami',ready:at,source:lot.id}:null;
+ }
+ function startMill(actor,at){
+  const task=millTask(at);
+  if(!task||task.actor!==actor.id||task.ready>at||projects.some(p=>p.recipe===MILL)||atMill?.(actor)!==true)return false;
+  if(!reserveStapleLot(task.source,at,()=>true))return false;
+  projects.push({actor:actor.id,recipe:MILL,minute:at,finishedAt:null,source:task.source});
+  publish(actor.id,MILL,at,'projet');return true;
+ }
  function propose(npcId,recipeId,{minute,locate}={}){
   const at=norm(minute),actor=cast.get(npcId),recipe=owns(recipes,recipeId)?recipes[recipeId]:null;
   if(at===null||!actor||!recipe||!recipe.actors.includes(npcId)||!canUsePlace(actor,recipe,locate))return false;
+  if(recipeId===MILL)return startMill(actor,at);
   if(recipe.stockOutput&&needsOutput?.(recipeId)!==true)return false;
   const staples=recipeId===STAPLES;
   if(staples&&(settlingStaples||wantStaples?.()!==true||!atCrop(actor,locate)))return false;
@@ -142,7 +169,8 @@ export function createCityInventions({residents=[],saved,invest,onAction,needsOu
   for(const p of projects){
    if(p.finishedAt!==null)continue;
    const e=recipes[p.recipe];
-   if(at>=p.minute+e.minutes&&canUsePlace(cast.get(p.actor),e,locate)&&(p.recipe!==STAPLES||atCrop(cast.get(p.actor),locate))){
+   if(at>=p.minute+e.minutes&&canUsePlace(cast.get(p.actor),e,locate)&&(p.recipe!==STAPLES||atCrop(cast.get(p.actor),locate))&&
+      (p.recipe!==MILL||atMill?.(cast.get(p.actor))===true)){
     if(e.stockOutput){
      if(storeOutput?.(cast.get(p.actor),e.item,e.yields,at)!==true)continue;
      uses[p.recipe]=(uses[p.recipe]||0)+e.yields;
@@ -168,7 +196,7 @@ export function createCityInventions({residents=[],saved,invest,onAction,needsOu
  const projectView=r=>{const e=recipes[r.recipe];return {...r,label:e.name,item:e.item,quantity:r.finishedAt===null?0:e.yields,
   place:e.places[0],note:r.finishedAt===null?e.plan:e.finish,readyAfter:r.minute+e.minutes,cost:e.cost,food:e.food,materials:e.materials};};
  function overview(){
-  const stock=Object.fromEntries(Object.keys(recipes).filter(k=>k!==STAPLES||wantStaples||projects.some(p=>p.recipe===STAPLES)).map(k=>[k,0]));
+  const stock=Object.fromEntries(Object.keys(recipes).filter(k=>k===STAPLES?wantStaples||projects.some(p=>p.recipe===k):k!==MILL||projects.some(p=>p.recipe===k)).map(k=>[k,0]));
   for(const p of projects)if(p.finishedAt!==null)stock[p.recipe]+=recipes[p.recipe].yields;
   for(const [id,n] of Object.entries(uses))stock[id]-=n;
   return {projects:projects.map(projectView),stock};
@@ -180,11 +208,28 @@ export function createCityInventions({residents=[],saved,invest,onAction,needsOu
  }
  // Use only after the caller has checked its own access/location/transaction.
  // No output can be withdrawn before it has materialized at the right site.
- function takeProduce(id,quantity=1){
-  if(!owns(recipes,id)||id===STAPLES&&settlingStaples||!Number.isInteger(quantity)||quantity<1)return false;
+ function takeProduce(id,quantity=1,expectedUnit=null){
+  if(!owns(recipes,id)||id===MILL||id===STAPLES&&settlingStaples||!Number.isInteger(quantity)||quantity<1)return false;
   const produced=projects.filter(p=>p.finishedAt!==null&&p.recipe===id).length*recipes[id].yields;
   if(produced-(uses[id]||0)<quantity)return false;
+  if(expectedUnit!==null){
+   if(quantity!==1||typeof expectedUnit!=='string')return false;
+   const first=objectsAt(recipes[id].places[0]).find(x=>x.recipe===id);
+   if(first?.id!==expectedUnit)return false;
+  }
   uses[id]=(uses[id]||0)+quantity;revision++;return true;
+ }
+ function millBagOffer(minute){
+  const at=norm(minute),p=projects.find(p=>p.recipe===MILL&&p.finishedAt!==null);
+  if(at===null||!p||p.finishedAt>at)return null;
+  const used=uses[MILL]||0;
+  if(used!==0)return null; // first bag only; later consignments need independent receipts
+  return {id:MILL+':'+p.minute+':0',source:p.source,quantity:2};
+ }
+ function takeMillBag(id,quantity,minute){
+  const offer=millBagOffer(minute);
+  if(!offer||offer.id!==id||quantity!==offer.quantity)return false;
+  uses[MILL]=quantity;revision++;return true;
  }
  function stapleOffer(minute){
   const at=norm(minute),quantity=recipes[STAPLES].yields;
@@ -204,7 +249,7 @@ export function createCityInventions({residents=[],saved,invest,onAction,needsOu
    return true;
   }finally{settlingStaples=false;}
  }
- return Object.freeze({advance,propose,imagine,overview,objectsAt,takeProduce,stapleOffer,reserveStapleLot,get revision(){return revision;},
+ return Object.freeze({advance,propose,imagine,overview,objectsAt,takeProduce,millTask,millBagOffer,takeMillBag,stapleOffer,reserveStapleLot,get revision(){return revision;},
   report:id=>({blocked:blocked.has(id)?{...blocked.get(id)}:null,projects:projects.filter(p=>p.actor===id).map(projectView),thoughts:dreams.filter(d=>d.actor===id).map(d=>({minute:d.minute,text:imaginations[d.idea]}))}),
   snapshot:()=>({version:1,projects:projects.map(p=>({...p})),dreams:dreams.map(d=>({...d})),...(Object.keys(uses).length?{uses:{...uses}}:{})})
  });

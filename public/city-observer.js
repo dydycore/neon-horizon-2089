@@ -33,13 +33,27 @@ export function spokenObservation(row){
  const {thoughts,turnThoughts,...spoken}=row;
  return spoken.lines?.length||spoken.outcome==='action'?spoken:null;
 }
-export function buildCityObserver({dialog,source,training,people,places,onGo,onJump,onProfile,onThoughts,onResidentTexts,clock,defaultView=false,spokenOnly=false}){
+export function standaloneThoughtObservation(row){
+ if(!row||row.outcome!=='thought'||row.lines?.length||row.people?.length!==1||
+  row.place==='home'||row.place==='seuil'||isPrivateObservation(row))return null;
+ const [owner]=row.people,thoughts=row.thoughts?.filter(([id,text])=>id===owner&&text?.trim());
+ return thoughts?.length?{minute:row.minute,place:row.place,people:[owner],outcome:'thought',lines:[],thoughts,
+  ...(row.context?{context:row.context.filter(c=>c.id===owner)}:{}),...(row.origin==='openai'?{origin:'openai'}:{})}:null;
+}
+// Opening the reading panel hides bubbles but must not remove the actual
+// player position used for already-grounded nearby exchanges.
+export function observerAllowsNearby({reading=false,started=false,ownsWorld=false,paused=false,hidden=false,airborne=false,directChat=false}={}){
+ return reading===true&&started===true&&ownsWorld===true&&!paused&&!hidden&&!airborne&&!directChat;
+}
+export function buildCityObserver({dialog,source,training,people,places,onGo,onJump,onProfile,onThoughts,onMobility,onResidentTexts,clock,defaultView=false,spokenOnly=false,thoughtView=false}){
  const names={'terminal-ecole':'Terminal de l’école',...Object.fromEntries(people.map(n=>[n.id,n.name]))};
  const venues={street:'Dans la rue',...Object.fromEntries(Object.entries(places).map(([id,p])=>[id,p.name]))};
  const keys={...names,...venues},list=dialog.querySelector('.observer-list'),count=dialog.querySelector('.observer-count'),
   person=dialog.querySelector('#obsPerson'),other=dialog.querySelector('#obsOther'),town=dialog.querySelector('#obsPlace'),day=dialog.querySelector('#obsDay'),search=dialog.querySelector('#obsSearch'),more=dialog.querySelector('.observer-more');
  const kind=dialog.querySelector('#obsKind');
  const aiButton=dialog.querySelector('.observer-openai');
+ const thoughtButton=thoughtView?dialog.querySelector('.observer-solo-thoughts'):null;
+ if(thoughtView)kind.append(option('thought','Pensées non dites'));
  kind.append(option('openai-talk','Discussions parlées · OpenAI'));
  if(training)kind.append(option('lesson','Formations'));
  const nowButton=dialog.querySelector('.observer-current'),archiveButton=dialog.querySelector('.observer-archive'),tools=dialog.querySelector('.observer-tools'),
@@ -50,6 +64,17 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
  const mainActions=defaultView?dialog.querySelector('.observer-feed-actions'):null;
  if(mainActions)mainActions.append(refresh);else exportButton.after(refresh);
  exportButton.textContent='Exporter cette vue';
+ const mobility=dialog.querySelector('.observer-mobility'),mobilityList=dialog.querySelector('.observer-mobility-list');
+ if(mobility&&mobilityList&&onMobility){
+  const refreshMobility=()=>{
+   if(!mobility.open)return;
+   const rows=onMobility();
+   mobilityList.replaceChildren(...(rows.length?rows.map(r=>el('li',formatTime(r.minute)+' · '+(names[r.id]||'Habitant')+' · '+r.place+' · '+r.label)):
+    [el('li','Aucune pause ni difficulté de déplacement observée dans la rue en ce moment.')]));
+  };
+  mobility.addEventListener('toggle',refreshMobility);
+  dialog.querySelector('.observer-mobility-refresh')?.addEventListener('click',refreshMobility);
+ }
  const residentTexts=dialog.querySelector('.observer-resident-texts'),textList=dialog.querySelector('.observer-resident-texts-list');
  const refreshTexts=()=>{
   if(!residentTexts?.open||!textList||!onResidentTexts)return;
@@ -63,10 +88,11 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   residentTexts.addEventListener('toggle',refreshTexts);
   dialog.querySelector('.observer-resident-texts-refresh')?.addEventListener('click',refreshTexts);
  }
- if(defaultView)kind.value='openai-talk';
+ if(defaultView)kind.value='dialogue';
+ const recentKind=()=>kind.value==='openai-talk'||defaultView&&kind.value==='dialogue';
  const sorter=new Intl.Collator('fr');
  for(const n of [...people].sort((a,b)=>sorter.compare(a.name,b.name))){person.append(option(n.id,n.name));other.append(option(n.id,n.name));}
- let revision=-1, snapshot=null, page=30, choicesStamp='', inputStamp='', awaitingFirstAI=false;
+ let revision=-1, snapshot=null, page=30, choicesStamp='', inputStamp='', awaitingFirstConversation=false;
  let mode='archives', startLabel='', queueCursor=null, queueStamp=-1, queued=[], missed=0, shown=[], shownStamp=0, renderedLive=0;
  const waitingRows=new Set();
  const offsets=new Map();
@@ -129,10 +155,11 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
  function setPanels(){
   const live=mode==='courant';
   tools.hidden=retention.hidden=live;nextBar.hidden=!live;
-  nowButton.setAttribute('aria-pressed',String(live));archiveButton.setAttribute('aria-pressed',String(!live&&kind.value!=='openai-talk'));
+  nowButton.setAttribute('aria-pressed',String(live));archiveButton.setAttribute('aria-pressed',String(!live&&!recentKind()&&kind.value!=='thought'));
+  thoughtButton?.setAttribute('aria-pressed',String(!live&&kind.value==='thought'));
   aiButton?.setAttribute('aria-pressed',String(!live&&kind.value==='openai-talk'));
   if(live){clockNode.textContent='Depuis ton arrivée · '+startLabel;more.hidden=true;}
-  else clockNode.textContent=defaultView?(kind.value==='openai-talk'?'Conversations récentes':'Archives'):'Archives · '+clock();
+  else clockNode.textContent=defaultView?(kind.value==='openai-talk'?'Discussions OpenAI':kind.value==='thought'?'Pensées non dites':recentKind()?'Conversations récentes':'Archives'):'Archives · '+clock();
  }
  function options(){
   const stamp=JSON.stringify([...new Set(snapshot.rows.map(r=>r.place))].sort())+'|'+[...new Set(snapshot.rows.map(r=>Math.floor(r.minute/1440)+1))].join(',');
@@ -147,7 +174,7 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
  const archiveRevision=()=>source.archiveVersion+'|'+(training?.revision?.()??'');
  function pin(){
   const base=source.archive();
-  snapshot={...base,rows:[...base.rows,...trainingArchiveRows(training?.events?.())].map(projection).filter(Boolean).sort((a,b)=>a.minute-b.minute)};
+  snapshot={...base,rows:[...base.rows,...trainingArchiveRows(training?.events?.())].map(thoughtView&&kind.value==='thought'?standaloneThoughtObservation:projection).filter(Boolean).sort((a,b)=>a.minute-b.minute)};
   revision=archiveRevision();
   options();if(!defaultView)clockNode.textContent='Vue de lecture · '+clock();
  }
@@ -155,6 +182,8 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   if(!dialog.open)return;
   if(force)setPanels();
   if(mode==='courant'){
+   if(!refresh.hidden)refresh.hidden=true;
+   if(!refresh.disabled)refresh.disabled=true;
    scanQueue();
    // Load the very first page if it was empty at arrival. Once there is
    // something to read, the text only changes in response to a click.
@@ -173,20 +202,21 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   }
   if(snapshot===null)pin();
   let pending=archiveRevision()!==revision;
-  // An empty unfiltered OpenAI view has nothing to pin for reading yet.
-  if(!force&&pending&&awaitingFirstAI&&kind.value==='openai-talk'&&[person,other,town,day,search].every(c=>!c.value)){pin();pending=false;}
+  // An empty unfiltered conversation view has nothing to pin for reading yet.
+  if(!force&&pending&&awaitingFirstConversation&&(recentKind()||thoughtView&&kind.value==='thought')&&[person,other,town,day,search].every(c=>!c.value)){pin();pending=false;}
   if(refresh.disabled!==!pending)refresh.disabled=!pending;
-  if(defaultView)refresh.hidden=!pending;
+  const hideRefresh=defaultView&&!pending;
+  if(refresh.hidden!==hideRefresh)refresh.hidden=hideRefresh;
   const stamp='archives|'+revision+'|'+page+'|'+JSON.stringify(params());
   if(!force&&stamp===inputStamp)return;inputStamp=stamp;
   const found=filterArchive(snapshot.rows,params(),keys).reverse();
-  awaitingFirstAI=kind.value==='openai-talk'&&!found.length;
-  const thoughts=found.filter(r=>r.outcome==='thought').length,actions=found.filter(r=>r.outcome==='action').length,talks=found.length-thoughts-actions;
-  count.textContent=talks+' échange'+(talks===1?'':'s')+(thoughts?' · '+thoughts+' pensée'+(thoughts===1?'':'s'):'')+(actions?' · '+actions+' action'+(actions===1?'':'s'):'')+' · '+snapshot.rows.length+' entrées en tout'+
+  awaitingFirstConversation=(recentKind()||thoughtView&&kind.value==='thought')&&!found.length;
+  const thoughts=found.filter(r=>r.outcome==='thought').length,actions=found.filter(r=>r.outcome==='action').length,lessons=found.filter(r=>r.outcome==='lesson').length,talks=found.length-thoughts-actions-lessons;
+  count.textContent=talks+' échange'+(talks===1?'':'s')+(thoughts?' · '+thoughts+' pensée'+(thoughts===1?'':'s'):'')+(actions?' · '+actions+' action'+(actions===1?'':'s'):'')+(lessons?' · '+lessons+' formation'+(lessons===1?'':'s'):'')+' · '+snapshot.rows.length+' entrées en tout'+
    (snapshot.omitted?' · '+snapshot.omitted+' plus ancien(s) hors archive':'');
-  replaceCards(found.slice(0,page),kind.value==='openai-talk'?(defaultView&&!person.value&&!other.value&&!town.value&&!day.value&&!search.value?'Aucune conversation à lire pour l’instant. Les nouveaux échanges apparaîtront ici.':'Aucune conversation ne correspond à ces filtres.'):snapshot.rows.length?(spokenOnly?'Aucun échange ne correspond à ces filtres.':'Aucun échange ni pensée ne correspond à ces filtres.'):(spokenOnly?'Aucun échange audible pour l’instant. Utilisez « Afficher les nouveautés » pour actualiser la lecture.':'Aucun échange ni pensée dans cette vue. La ville continue de vivre : utilisez « Afficher les nouveautés » pour actualiser la lecture.'));
+  replaceCards(found.slice(0,page),thoughtView&&kind.value==='thought'?'Aucune pensée non dite dans cette vue.':kind.value==='openai-talk'?'Aucune discussion OpenAI ne correspond à cette vue. Les échanges locaux se trouvent dans « Toutes les archives ».':recentKind()?(defaultView&&!person.value&&!other.value&&!town.value&&!day.value&&!search.value?'Aucune conversation à lire pour l’instant. Les nouveaux échanges apparaîtront ici.':'Aucune conversation ne correspond à ces filtres.'):snapshot.rows.length?(spokenOnly?'Aucun échange ne correspond à ces filtres.':'Aucun échange ni pensée ne correspond à ces filtres.'):(spokenOnly?'Aucun échange audible pour l’instant. Utilisez « Afficher les nouveautés » pour actualiser la lecture.':'Aucun échange ni pensée dans cette vue. La ville continue de vivre : utilisez « Afficher les nouveautés » pour actualiser la lecture.'));
   more.hidden=found.length<=page;
-  if(defaultView)refresh.hidden=!pending;
+  more.textContent=thoughtView&&kind.value==='thought'?'Afficher les pensées précédentes':'Afficher les conversations précédentes';
  }
  function makeCards(rows){
   return rows.map(row=>{
@@ -216,7 +246,7 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
    }
    if(row.context?.length){
     const box=el(defaultView?'details':'section');box.className='observer-context';
-    box.append(el(defaultView?'summary':'h4','Au début de l’échange'));
+    box.append(el(defaultView?'summary':'h4',row.outcome==='thought'?'À ce moment-là':'Au début de l’échange'));
     for(const c of row.context){
      const detail=el('p');
      detail.append(el('strong',(names[c.id]||c.id)+' : '),document.createTextNode(observedActivity(c,venues)));
@@ -285,7 +315,7 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
  }
  nowButton.onclick=()=>{if(queueCursor===null)startSession();if(mode==='courant')render(true);else setMode('courant');collapseOptions();};
  archiveButton.onclick=()=>{
-  if(kind.value==='openai-talk')kind.value='';
+  if(recentKind()||thoughtView&&kind.value==='thought')kind.value='';
   if(mode==='archives'){page=30;pin();render(true);}else setMode('archives');
   if(optionsBox)optionsBox.open=true;
  };
@@ -296,6 +326,12 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   collapseOptions();
   list.scrollTop=dialog.scrollTop=0;
  };
+ if(thoughtButton)thoughtButton.onclick=()=>{
+  person.value=other.value=town.value=day.value=search.value='';
+  kind.value='thought';page=30;
+  if(mode==='archives'){pin();render(true);}else setMode('archives');
+  list.scrollTop=dialog.scrollTop=0;
+ };
  nextButton.onclick=()=>{
   const nextIndex=shown.length;
   if(mode!=='courant'||!nextBatch())return;
@@ -304,8 +340,9 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
  };
  function reset(){page=30;render(true);}
- for(const c of [person,other,town,day,kind])c.addEventListener('change',reset);search.addEventListener('input',reset);
- dialog.querySelector('.observer-reset').onclick=()=>{person.value=other.value=town.value=day.value=search.value=kind.value='';reset();};
+ for(const c of [person,other,town,day])c.addEventListener('change',reset);
+ kind.addEventListener('change',()=>{if(thoughtView)pin();reset();});search.addEventListener('input',reset);
+ dialog.querySelector('.observer-reset').onclick=()=>{person.value=other.value=town.value=day.value=search.value=kind.value='';if(thoughtView)pin();reset();};
  function loadOlder(){
   if(!dialog.open||mode!=='archives'||more.hidden||!snapshot)return;
   if(!defaultView){page+=30;render(true);return;}
@@ -321,17 +358,18 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   const watchMore=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))loadOlder();},{root:dialog,rootMargin:'0px 0px 140px 0px'});
   watchMore.observe(more);
  }
- refresh.onclick=()=>{if(dialog.open&&archiveRevision()!==revision){pin();render(true);list.scrollTop=dialog.scrollTop=0;}};
+ refresh.onclick=()=>{if(dialog.open&&mode==='archives'&&archiveRevision()!==revision){pin();render(true);list.scrollTop=dialog.scrollTop=0;}};
  exportButton.onclick=()=>{
   if(!snapshot)return;
   const rows=filterArchive(snapshot.rows,params(),keys).reverse();
   if(!rows.length){count.textContent=spokenOnly?'Aucun échange à exporter pour ces filtres.':'Aucun échange ni pensée à exporter pour ces filtres.';return;}
   const asText=entries=>entries.map(([id,t])=>(names[id]||id)+' : '+t).join('\n');
+  const onlyThoughts=thoughtView&&kind.value==='thought';
   const body=rows.map(r=>{
    const title='Jour '+(Math.floor(r.minute/1440)+1)+' · '+formatTime(r.minute)+' | '+(venues[r.place]||r.place)+' | '+labels[r.outcome]+(r.origin==='openai'?' · OpenAI':'')+
     (r.subject?'\nSujet : '+r.subject:'')+
     (r.resume?'\nReprise · jour '+(Math.floor(r.resume.minute/1440)+1)+' · '+(venues[r.resume.place]||r.resume.place)+'\nSujet : '+r.resume.topic+(r.resume.question?'\nDernière question : '+r.resume.question:''):'')+
-    (r.context?.length?'\n\nAu début de l’échange\n'+asText(r.context.map(c=>[c.id,observedActivity(c,venues)])):'');
+    (r.context?.length?'\n\n'+(r.outcome==='thought'?'À ce moment-là':'Au début de l’échange')+'\n'+asText(r.context.map(c=>[c.id,observedActivity(c,venues)])):'');
    if(r.group)return title+' · '+groupHeading(r)+'\n\n'+r.lines.map(([id,txt],i)=>{
     const turn=r.group.turns[i],thought=r.turnThoughts?.[i];return (names[id]||id)+' → '+(names[turn.to]||turn.to)+'\n'+(thought?'Pensée : '+thought+'\n':'')+'Parole : '+txt+' [entendu par '+turn.heardBy.map(id=>names[id]||id).join(', ')+']';
    }).join('\n')+(r.group.left.length?'\nDépart avant la fin : '+r.group.left.map(id=>names[id]||id).join(', '):'');
@@ -340,8 +378,8 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
    if(r.turnThoughts)return title+'\n\n'+r.lines.map(([id,txt],i)=>(names[id]||id)+'\n'+(r.turnThoughts[i]?'Pensée : '+r.turnThoughts[i]+'\n':'')+'Parole : '+txt).join('\n\n');
    return title+(r.thoughts?.length?'\n\nPensées (fiction)\n'+asText(r.thoughts):'')+(r.lines.length?'\n\nParoles\n'+asText(r.lines):'');
   }).join('\n\n');
-  const url=URL.createObjectURL(new Blob(['Observatoire · Néon Horizon\n'+(spokenOnly?'Paroles et faits correspondant aux filtres de la vue de lecture':'Échanges et pensées correspondant aux filtres de la vue de lecture')+'\n\n'+body],{type:'text/plain; charset=utf-8'}));
-  const a=el('a');a.href=url;a.download='neon-horizon-conversations.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),8000);
+  const url=URL.createObjectURL(new Blob(['Observatoire · Néon Horizon\n'+(onlyThoughts?'Pensées fictives, non prononcées':spokenOnly?'Paroles et faits correspondant aux filtres de la vue de lecture':'Échanges et pensées correspondant aux filtres de la vue de lecture')+'\n\n'+body],{type:'text/plain; charset=utf-8'}));
+  const a=el('a');a.href=url;a.download=onlyThoughts?'neon-horizon-pensees.txt':'neon-horizon-conversations.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),8000);
  };
  const jump=dialog.querySelector('.observer-jump');if(jump)jump.onclick=()=>{
   if(person.value){dialog.close();onJump?.(person.value);}else count.textContent='Choisissez un habitant dans le premier filtre.';
@@ -351,7 +389,7 @@ export function buildCityObserver({dialog,source,training,people,places,onGo,onJ
   open(){
    if(dialog.open)return;
    if(defaultView){
-    mode='archives';person.value=other.value=town.value=day.value=search.value='';kind.value='openai-talk';page=30;
+    mode='archives';person.value=other.value=town.value=day.value=search.value='';kind.value='dialogue';page=30;
     if(optionsBox)optionsBox.open=false;
    }
    dialog.showModal();if(mode==='archives')pin();render(true);redrawThoughts();refreshTexts();list.scrollTop=dialog.scrollTop=0;

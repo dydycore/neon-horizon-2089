@@ -89,3 +89,37 @@ test('context treats trust and attested experiences as local, not debt or omnisc
   assert.match(context,/pas davantage de certitude/);assert.match(context,/"state":"tired"/);
   assert.match(context,/1 à 2 phrases/);
 });
+
+test('only a currently visible arrival outfit gets spontaneous comments, and repeated contacts vary',async()=>{
+ const {arrivalWardrobeRemark}=await import('../lore.mjs');
+ const state={playerLook:'arrival'};
+ const first=arrivalWardrobeRemark('zara',state),tease=arrivalWardrobeRemark('enzo',state);
+ assert.ok(first);assert.ok(tease);assert.notEqual(first,tease);
+ assert.equal(arrivalWardrobeRemark('oscar',state),'');
+ assert.equal(arrivalWardrobeRemark('zara',{playerLook:'aurora'}),'');
+ assert.equal(arrivalWardrobeRemark('zara',{}),'');
+ const important='nova',line=arrivalWardrobeRemark(important,state);
+ const history=[{role:'assistant',content:line}];
+ assert.equal(arrivalWardrobeRemark(important,{...state,history}),'');
+ history.push(user('Je cherche le Café.'),user('Où est la rue?'),user('Merci.'));
+ const follow=arrivalWardrobeRemark(important,{...state,history});
+ assert.ok(follow);assert.notEqual(follow,line);
+ history.push({role:'assistant',content:follow});
+ assert.equal(arrivalWardrobeRemark(important,{...state,history}),'');
+ const reply=getDemoDialogue({npcId:'zara',message:'Qu’est-ce que tu penses de ma tenue?',playerLook:'aurora'}).reply;
+ assert.match(reply,/passe bien dans le quartier/);
+ const context=getOpenAIContext({npcId:'zara',message:'Salut',playerLook:'aurora'});
+ assert.match(context,/actuellement une tenue locale/);
+ assert.doesNotMatch(context,/porte une tenue de son époque/);
+ const later=getDemoDialogue({npcId:'sora',message:'Je viens du passé.',playerLook:'aurora'});
+ assert.doesNotMatch(later.reply,/tes vêtements|ta tenue/);
+});
+
+test('old job wording gets specific reactions without erasing Axel’s actual job',()=>{
+ const message='Je cherche un mécanicien automobile.';
+ const talk=(npcId)=>getDemoDialogue({npcId,message,playerLook:'aurora'});
+ assert.equal(talk('axel').topic,'archaic_language');
+ assert.match(talk('axel').reply,/rails suspendus/);
+ assert.notEqual(talk('enzo').reply,talk('oscar').reply);
+ assert.equal(talk('oscar').perception.hasHeardPastClaim,false);
+});

@@ -35,7 +35,7 @@ The orange fixtures and reflective surfaces carry the café’s design into a sp
 The avenue and taxi views are captured in the game engine. The café views are renders of the actual room geometry, not concept art. The redesigned taxis are included in this repository; not every other production asset is bundled.
 
 
-See the [changelog](CHANGELOG.md) for current public changes and differences from the private playtest.
+The current public source preview is based on v544. See the [changelog](CHANGELOG.md) for current public changes and differences from the private playtest.
 
 ### December 5 update: resident reactions
 
@@ -133,6 +133,6 @@ The key is read by the local Node.js server only. This mode is loopback-only and
 
 ### Status and scope
 
-The public snapshot passed its build, bundle check, and **23 focused tests** on the current branch. The broader private v301 regression run recorded **2,283 passes, 13 known failures, and one skipped case**. Those are not results for the public snapshot’s full suite; some tests depend on private assets.
+The public source preview passes the build, bundle check and focused tests in `npm run verify:public`. The broader private v301 regression run recorded **2,283 passes, 13 known failures, and one skipped case**. Those are not results for the public snapshot’s full suite; some tests depend on private assets.
 
 This repository is separate from the private playable build. It does not contain production credentials, personal saves, or private PDF files. It uses procedural resident models instead of assets whose public redistribution rights have not been confirmed. Existing third-party assets retain their own terms. Public access to this repository is not an open-source license grant.

@@ -164,3 +164,14 @@ test('a richer starting network seeds varied familiar faces without overwriting 
  const reloaded=createCitySocial({...options,saved});
  assert.deepEqual(reloaded.relation(ta.id,os.id),city.relation(ta.id,os.id));
 });
+
+test('resident conversations name the supply centre, not an active railway station',()=>{
+ const residents=cast(),tao=named(residents,'tao'),oscar=named(residents,'oscar');
+ for(const n of [tao,oscar])n.plan.place='gare';
+ for(const extended of [false,true]){
+  const city=createCitySocial({residents,extended,saved:{version:1,pairs:[['oscar:tao',0,0,20,'couple',0]]}});
+  const lines=Array.from({length:12},(_,day)=>city.scene(tao,oscar,context(day,'gare'))?.lines||[]).flat();
+  assert.doesNotMatch(lines.join(' '),/\b(?:la|à la) gare\b/i);
+  if(!extended)assert.match(lines.join(' '),/le centre d’approvisionnement/i);
+ }
+});

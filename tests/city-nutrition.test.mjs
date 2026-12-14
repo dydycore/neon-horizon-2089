@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {characters} from '../characters.mjs';
 import {createLifeSimulation} from '../simulation.mjs';
+import {applySurvivalAction,createSurvivalState,SURVIVAL_PRODUCTS} from '../public/survival.js';
 import {CITY_NUTRITION_LIMITS,createCityNutrition,validateCityNutrition} from '../public/city-nutrition.js';
 const raw=(id='nova')=>({id,height:1,x:0,z:0,plan:{key:'rest',kind:'rest',place:'home'},lastMealKey:'',route:[],walking:false});
 function fixture({actors=[raw()],saved}={}){
@@ -108,4 +109,23 @@ test('All 50 residents have independent profiles and persist observed progress t
  assert.ok(Object.values(snapshot.npcs).every(r=>r.refs.length>0));
  assert.ok(Object.values(snapshot.npcs).every(r=>r.minutes>=0&&r.minutes<360));
  assert.equal(validateCityNutrition(snapshot,characters),true);
+});
+
+test('every edible inventory product counts once in the fictional meal log, including roof fruit and Café snacks',()=>{
+ const model=createCityNutrition();
+ for(const product of SURVIVAL_PRODUCTS){
+  const itemId=product.id, start=createSurvivalState();
+  start.inventory[itemId]=1;start.needs.food=10;
+  const use=applySurvivalAction(start,{type:'consume',itemId});
+  assert.equal(use.ok,true,`can consume ${itemId}`);
+  assert.equal(use.state.inventory[itemId],0);
+  const food=product.effects.food>0;
+  const before=model.snapshot().player.refs.length,eventId='consume:'+itemId;
+  assert.equal(model.recordPlayerIntake({eventId,itemId}),food,`intake for ${itemId}`);
+  assert.equal(model.recordPlayerIntake({eventId,itemId}),false,'same event is not counted twice');
+  assert.equal(model.snapshot().player.refs.length,before+Number(food));
+ }
+ assert.equal(model.recordPlayerIntake({eventId:'seed',itemId:'semence_baie_azur'}),false);
+ assert.equal(model.recordPlayerIntake({eventId:'metal',itemId:'ferraille'}),false);
+ assert.equal(model.report().changeKg,0,'one snack does not immediately change a body');
 });

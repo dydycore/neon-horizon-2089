@@ -59,3 +59,35 @@ test('subsequent instructions target a different safe location and obligations c
  assert.equal(dirs.ask(residents[1],'away',options).reason,'duty');
  assert.equal(dirs.plan(residents[0],residents[1].plan,780),null,'a new required duty preempts a request');
 });
+
+test('asking again during a temporary interruption does not delete the valid accepted route',()=>{
+ const actor={id:'hugo',name:'Hugo',plan:{key:'leisure',kind:'leisure',day:0},walking:false,route:[]};
+ const dirs=createResidentDirections({residents:[actor]});
+ const view={kind:'street',position:{x:0,z:0}},life={get:()=>actor,minute:780,paused:false};
+ const original=dirs.ask(actor,'home',{minute:780,view,near:true});
+ assert.ok(original.ok);
+ const source=game.slice(game.indexOf('function concreteMoveRequest('),game.indexOf('let lastDirectionWitness='));
+ const replies=[],arrivals=[];
+ const call=new Function('life','residentDirections','readResidentMoveRequest','document','airRoofGuests','airRiders','escort','explore','residentWithinReach','recordResidentLine','airVenue','cityVenueOpenAt','serviceCatalog','recordDirectionArrival',source+';return concreteMoveRequest;')(
+  life,dirs,readResidentMoveRequest,{hidden:false},new Set(),new Set(),{},{
+   residentLocator:()=>view,current:null
+  },()=>true,(_n,_q,t)=>replies.push(t),()=>true,()=>true,{},r=>arrivals.push(r));
+ actor.plan={key:'urgent',kind:'hygiene',day:0};life.minute=781;
+ assert.equal(call(actor,'ok vas y maintenant'),true);
+ assert.deepEqual(dirs.get(actor.id),original.row);
+ assert.match(replies.at(-1),/reprendre|pas terminé|pause/i);
+ assert.equal(dirs.plan(actor,actor.plan,781),null);
+ actor.plan={key:'recovered',kind:'leisure',day:0};
+ assert.equal(dirs.plan(actor,actor.plan,782).key,dirs.key(original.row));
+ actor.plan=dirs.plan(actor,actor.plan,782);
+ view.kind='room';view.loc={type:'apartment',residentId:'hugo'};life.minute=782;
+ assert.equal(call(actor,'ok vas y maintenant'),true);
+ assert.equal(dirs.get(actor.id).arrived,782);
+ assert.match(replies.at(-1),/déjà fini/i);
+ assert.equal(call(actor,'ok vas y maintenant'),true);
+ assert.equal(arrivals.length,1);
+ life.minute=801;
+ assert.equal(call(actor,'ok vas y maintenant'),false);
+ life.minute=779;
+ assert.equal(call(actor,'ok vas y maintenant'),false);
+});

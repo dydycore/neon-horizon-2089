@@ -2,9 +2,9 @@ import {godObservationReason} from './god-workshop.js';
 // Versioned supervisor for local, read-only specialists. It cannot write to
 // world state, publish code, or accept written dialogue as evidence.
 const domains=Object.freeze({
- navigation:{label:'Navigation',proofs:{trajet:'moved_same_goal',escorte:'guide_arrival'}},
+ navigation:{label:'Navigation',proofs:{trajet:'moved_same_goal',circulation:'flow_reobserved',escorte:'guide_arrival'}},
  scene:{label:'Scène et objets',proofs:{catalogue:'event_album_visible',mediasuivi:'exhibit_handoff',assise:'seat_pose',cinema:'screen_frames',lumiere:'light_pixels',machine:'machine_effect',activite:'activity_seen',promesse:'projection_frames'}},
- service:{label:'Services et dialogues',proofs:{approvisionnement:'water_stock_real',coherence:'coherent_reply',dialogue:'reply_json',dispatch:'patrol_contact'}}
+ service:{label:'Services et dialogues',proofs:{approvisionnement:'water_stock_real',nutrition:'meal_access_reobserved',coherence:'coherent_reply',dialogue:'reply_json',dispatch:'patrol_contact'}}
 });
 const key=s=>typeof s==='string'&&/^[a-z0-9:_-]{1,180}$/i.test(s);
 const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e8;
@@ -13,7 +13,7 @@ const domainOf=kind=>Object.keys(domains).find(id=>Object.hasOwn(domains[id].pro
 // demand. No profile can acquire shell access or choose its own permissions.
 const observerNames={
  approvisionnement:'Réserves et approvisionnement',
- trajet:'Circulation et passages',escorte:'Guides et accompagnements',assise:'Sièges et postures',
+ trajet:'Circulation et passages',circulation:'Files et seuils',nutrition:'Accès aux repas',escorte:'Guides et accompagnements',assise:'Sièges et postures',
  cinema:'Cinéma et grands écrans',lumiere:'Éclairage et rendu',machine:'Machines et commandes',
  activite:'Gestes et objets',promesse:'Promesses de projection',dialogue:'Réponses des habitants',
  dispatch:'Accueil et rendez-vous',coherence:'Souvenirs et paroles publiques',catalogue:'Contenus et catalogue du lieu',mediasuivi:'Remises d’œuvres'};
@@ -227,6 +227,13 @@ export function createGodTeam(saved,{release,reads,active=()=>false,onChange}={}
 }
 
 
+// A verified dossier can outlive the release or resident cycle that
+// ran it. Match the actual recorded result, not just the case or its topic.
+export function verifiedGodMissionFor(row,history){
+ if(row?.state!=='verified'||!row.proof)return null;
+ return history.find(m=>m.state==='verified'&&m.kind===row.kind&&m.target===row.target&&
+  m.first===row.first&&m.minute===row.last&&m.proof===row.proof)||null;
+}
 // Read model for the dashboard. A signal, suggestion or test report is
 // never promoted to a result. Previous sessions cannot be active work.
 export function summarizeGodActivity({rows=[],archivedRows=[],view={},tasks=[],release,cycle=1,running=false,filter='open'}={}){
@@ -241,12 +248,14 @@ export function summarizeGodActivity({rows=[],archivedRows=[],view={},tasks=[],r
   const verified=r.state==='verified'&&!!r.proof;
   const status=task?.stale?'archive':verified?'verified':r.state==='cancelled'?'cancelled':r.state==='suspended'?'suspended':
    task?.stage||mission?.state||(past?'archive':'observed');
-  return {...r,status,verified:status==='verified',agent:mission?.label||'God',analysis:mission?.analysis&&mission.analysis.signal===mission.signal?mission.analysis.note:null};
+  const attribution=verified?verifiedGodMissionFor(r,history):mission;
+  return {...r,status,verified:status==='verified',agent:attribution?.label||'God',analysis:mission?.analysis&&mission.analysis.signal===mission.signal?mission.analysis.note:null};
  }).sort((a,b)=>b.last-a.last);
  const open=cases.filter(r=>!['archive','cancelled','verified'].includes(r.status));
  const archived=filter==='open'?[]:archivedRows.map(r=>{
-  const m=history.find(m=>m.kind===r.kind&&m.target===r.target&&m.first===r.first&&m.proof===r.proof&&m.minute===r.last);
   const verified=r.state==='verified'&&!!r.proof;
+  const m=verified?verifiedGodMissionFor(r,history):
+   history.find(m=>m.kind===r.kind&&m.target===r.target&&m.first===r.first&&m.proof===r.proof&&m.minute===r.last);
   return {...r,archived:true,status:verified?'verified':'archive',verified,agent:m?.label||'God',analysis:null};
  });
  const selected=filter==='verified'?[...cases,...archived].filter(r=>r.verified):filter==='all'?[...cases,...archived]:open;

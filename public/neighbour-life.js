@@ -4,6 +4,7 @@ import {buildRelationContinuity,livingThreadIndex,validLivingThread,validSharedM
 import {longTalkInfo,longNeighbourScene,isAvailableForTalk} from './long-neighbour-scenes.js';
 import {chapterInfo,closeNeighbourScene} from './close-neighbour-scenes.js';
 import {AMBIENT_EXCHANGES} from './ambient-dialogue.js';
+import {residentDrives} from './city-outings.js';
 import {concreteNeighbourTopics,groundedEverydayLines,shortNeighbourDeferral,stageNeighbourMeeting,contextualNeighbourLines,civilianDrive,neighbourSubject} from './neighbour-topics.js';
 
 export const SOCIAL_MAX_TIES=96;
@@ -17,11 +18,98 @@ const MAX_PER_ROOM=2, MAX_ACTIVE=12;
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const hash=str=>{let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
 const keyFor=(a,b)=>a<b?a+':'+b:b+':'+a;
+const calendarFriendKey=key=>typeof key==='string'&&key.length<=90&&/^\d+:friend-[a-z]+:[a-z]+(?:\|visit)?(?:\|agenda-[a-z_]+)?$/.test(key);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function socialScene(location){
  if(!location)return 'street';
  if(location.type!=='venue'||!location.buildingId||!location.venueId)return null;
  return location.buildingId+':'+location.venueId;
+}
+// Two actual station witnesses in a public room, never a plan alone.
+const witnessedFriendVenue=Object.freeze({'axel:orion':'epicerie','lyra:selene':'observatoire','oscar:tao':'place'});
+export function scheduledFriendMeetingWitness(a,b,place,witness,clear){
+ if(!a?.id||!b?.id||a.id===b.id)return false;
+ const key=keyFor(a.id,b.id);
+ const relocated=a.plan?.calendarVenue===place&&b.plan?.calendarVenue===place;
+ if((!Object.hasOwn(witnessedFriendVenue,key)||witnessedFriendVenue[key]!==place)&&!relocated||
+    a.plan?.meetingId!==key||b.plan?.meetingId!==key||a.plan.kind!=='social'||b.plan.kind!=='social'||
+    a.plan.companionId!==b.id||b.plan.companionId!==a.id||a.plan.place!==place||b.plan.place!==place||a.plan.key!==b.plan.key)return false;
+ const x=witness(a.id),y=witness(b.id);
+ if(!x?.actor||!y?.actor||!x.layout||!y.layout||x.view.loc?.venueId!==place||y.view.loc?.venueId!==place||
+   x.view.loc.buildingId!==y.view.loc.buildingId||x.view.floor!==y.view.floor||x.actor.plan?.key!==a.plan.key||y.actor.plan?.key!==b.plan.key||
+   x.actor.activityStationId===y.actor.activityStationId||Math.hypot(x.actor.x-y.actor.x,x.actor.z-y.actor.z)>1.7)return false;
+ if(![x,y].every(w=>w.layout.activityStations.some(s=>s.id===w.actor.activityStationId&&s.kinds.includes('friend-chat')&&
+   Math.hypot(s.x-w.actor.x,s.z-w.actor.z)<=.28)))return false;
+ return clear(x.actor,y.actor,x.layout.colliders)===true;
+}
+export function groceryFriendMeetingWitness(a,b,place,witness,clear){return place==='epicerie'&&scheduledFriendMeetingWitness(a,b,place,witness,clear);}
+// Local first conversations for real, reciprocal calendar visits. Longer
+// subjects do not claim that an idea was completed or grant items/rewards.
+const friendDialogue=Object.freeze({
+ 'lyra:selene':{place:'observatoire',scenes:[
+  ['Une pause à l’Observatoire','selene',[
+   'Ça te va si on reste ici un peu sans parler de boulot ?',
+   'Oui. J’avais envie de te voir, pas de faire un autre relevé.',
+   'Tant mieux. Moi, quand j’ai la tête pleine, j’ai tendance à me remettre à dessiner au lieu de décrocher.',
+   'On peut juste prendre une pause. Si t’as envie de me montrer un dessin un autre jour, j’aimerais ça.'
+  ]]
+ ]},
+ 'axel:orion':{place:'epicerie',scenes:[
+  ['Les repères du dépôt','axel',[
+   'Sur les chariots, j’écoute ce qui change d’une roue à l’autre. Toi, à l’arrivée d’un taxi, c’est quoi ton premier repère ?',
+   'Le balisage. Si deux lumières se confondent de loin, je ralentis plutôt que de deviner.',
+   'Ça fait du sens. Un bruit qui change me dit plus de choses qu’un bruit juste plus fort.',
+   'C’est pareil pour moi : j’ai besoin d’un repère qui se distingue du reste.'
+  ]],
+  ['Une liaison entre les tours','orion',[
+   'J’aimerais rouvrir une liaison entre les tours pour ceux qui finissent tard. Pas seulement pour gagner du temps.',
+   'Commence par une seule traversée. Après une nuit de travail, je veux savoir où attendre sans devoir chercher.',
+   'Je dessine des animaux sur de vieilles cartes pour le plaisir. Faudrait que mes plans de navette soient aussi faciles à lire.',
+   'Teste le plan avec quelqu’un qui ne connaît pas le trajet. Filmer la navette ne te dira pas où cette personne hésite.',
+   'Bonne idée. Je lui demande où elle irait avant de lui expliquer le plan.',
+   'Et moi, je garde mon obsession des vibrations pour les chariots. On n’a pas besoin de régler les deux d’un coup.'
+  ]]
+ ]},
+ 'jade:nova':{place:'cafe',scenes:[
+  ['Une maison pour les souvenirs','nova',[
+   'J’aimerais ouvrir une maison des mémoires. Quand quelqu’un entre, il n’est pas obligé de raconter quoi que ce soit.',
+   'Fais une entrée où deux personnes peuvent se croiser sans se frôler. Sur une passerelle, ça change tout.',
+   'C’est pour ça que j’aime dessiner à partir des souvenirs. Le passage des Lucioles vient d’un rendez-vous sous la pluie.',
+   'Moi, je voudrais relier deux terrasses isolées. Ce qui me plaît, c’est quand un détour ne s’impose plus à personne.',
+   'Sur ma première maquette, je vais laisser une place pour regarder sans avoir à se mêler aux autres.',
+   'Et je marcherais dans la maquette avant de choisir le revêtement. Si on bloque au seuil, le reste n’aidera pas.'
+  ]]
+ ]},
+ 'oscar:tao':{place:'place',scenes:[
+  ['Après le quart','tao',[
+   'Tu prends une minute avec moi ou tu rentres tout de suite ?',
+   'Je reste un peu. Ça me fait du bien de plus être derrière le comptoir.',
+   'Moi aussi. On peut se jaser sans décider du menu de demain.'
+  ]],
+  ['Un café à la portée du quartier','tao',[
+   'Je rêve d’un repas de quartier sans gaspillage. Si je fais une grosse recette, je veux savoir qui va vraiment en manger.',
+   'Moi, je voudrais que mon café soit accessible même à quelqu’un qui ne peut pas se payer une deuxième tasse.',
+   'Dans ce cas je testerais de petites quantités. Une portion claire vaut mieux qu’un menu immense qu’on ne peut pas refaire.',
+   'J’aime essayer une mouture juste pour le goût. Mais je change seulement la mouture, pas l’eau en même temps.',
+   'Garde une tasse de référence. Si on change tout, on ne sait jamais ce qui a rendu le café meilleur.',
+   'Oui. Et avant de faire joli, je veux être capable de dire le prix sans hésiter.'
+  ]]
+ ]},
+ 'ada:freya':{place:'bibliotheque',scenes:[
+  ['Les traces de l’ancienne gare','ada',[
+   'J’aimerais reconstituer la mémoire de l’ancienne gare. Je ne veux pas remplir les trous juste pour faire une belle histoire.',
+   'Tu peux montrer ce qui manque. Quand j’explique le climat, une année sans mesure n’est pas une année sans changement.',
+   'C’est peut-être ce qui me plaît dans les archives : deux souvenirs d’un même lieu ne se contredisent pas toujours.',
+   'Je ferais deux colonnes : ce que la personne se rappelle et ce qu’on peut dater.',
+   'Je veux essayer avec une seule histoire, avant de demander du temps à tout le quartier.',
+   'Je peux lire la première fiche. Si je dois relire pour savoir ce qui est certain, c’est le texte qu’on reprend.'
+  ]]
+ ]}
+});
+export function conversationInitiative(n){
+ const trait=String(n?.personality||n?.profile?.personality||'').normalize('NFD').replace(/\p{M}/gu,'');
+ const drive=residentDrives(n);
+ return clamp(drive.sociability+(/bavard|sociab|extravert|affable/i.test(trait)?10:0)-(/reserv|introvert|discret/i.test(trait)?18:0),0,100);
 }
 const contextKind=new Set(['moving','meal','meal_break','work','work_slot','social','leisure','errand','present']);
 const contextPlace=p=>typeof p==='string'&&/^[a-z_]{1,40}$/.test(p);
@@ -35,7 +123,7 @@ function contextAtStart(n,place){
    p.kind==='work'&&!atTask?'work_slot':contextKind.has(p.kind)?p.kind:'present';
  // Not being in transit is not enough to claim that a planned task is
  // happening. Only display the task when the person is at its actual place.
- const detail=atTask&&!meal&&!moving?contextText(p.label,82):'';
+ const detail=atTask&&!meal&&!moving&&!npcOverseerReference(p.label)?contextText(p.label,82):'';
  return {id:n.id,kind,at:place,target:moving?target:'',detail};
 }
 function eligible(n){
@@ -74,6 +162,16 @@ function idleSocialReady(n){
   !['entering','arriving','moving','leaving','exiting','queued-entry','queued-exit','settling'].includes(n.motionPhase)&&
   !['entering','arriving','moving','leaving','exiting','queued-entry','queued-exit','settling'].includes(n.streetTransitionPhase)&&!urgent(n);
 }
+function canChatBetweenTasks(n,place){
+ const p=n.plan;
+ return eligible(n)&&p.kind==='work'&&p.place===place&&
+  !p.serviceInterior&&!p.communityDuty&&!p.foodDuty&&!p.waterDuty&&!p.expansionSite&&!p.careerDuty&&
+  !n.walking&&!n.route?.length&&!n.motionQueued&&!stuckWorkPhase(n)&&!urgent(n);
+}
+function stuckWorkPhase(n){
+ return ['entering','arriving','moving','leaving','exiting','queued-entry','queued-exit','settling'].includes(n.motionPhase)||
+  ['entering','exiting'].includes(n.streetTransitionPhase)||n.trafficWait>.3||n.detourCooldown>0;
+}
 function initiativeFor(n){
  const temperament={curiosity:.30,initiative:.24,observation:.10,reserve:-.10}[civilianDrive(n)];
  return temperament+(n.plan.kind==='social'?.14:0)+(n.energy<42?-.12:0)+(n.social<42?.08:0);
@@ -90,6 +188,114 @@ export function publicChatInterest(a,b,{place,clear=true,relation,tie,distance:g
  const chance=clamp(.31+Math.max(ia,ib)+Math.min(ia,ib)*.5+familiarity-tension+(gap<=2?.08:0),.04,.94);
  const first=ia===ib?null:ia>ib?a.id:b.id;
  return {first,chance};
+}
+// Local, low-stakes dialogue about where both residents actually are.
+// These replies express a preference, not a purchase, promise or event.
+const nearbyTopics={
+ street:[
+  ['Tu préfères marcher par la grande avenue ou prendre les petites rues ?','Les petites rues. J’aime mieux avancer sans avoir à me faufiler.','Moi, c’est sur l’avenue que je me repère le mieux.'],
+  ['Tu trouves qu’il y a assez d’endroits pour faire une pause dehors ?','Pas toujours. J’aime mieux quand on peut s’arrêter sans bloquer le passage.','Oui. Une place où on peut se parler sans gêner personne, ça change tout.']],
+ cafe:[
+  ['Tu prends ton café pour le goût ou surtout pour la pause ?','Pour la pause. J’aime mieux le boire tranquillement.','Moi, c’est l’odeur du café qui me donne envie de rester.'],
+  ['Tu préfères une table un peu à l’écart ou près de l’entrée ?','À l’écart, si je veux prendre le temps de parler.','Oui, près de l’entrée, je regarde tout le monde passer.']],
+ public:[
+  ['Quand t’as quelques minutes de libre, tu préfères rester ici ou te promener ?','Ça dépend. Des fois, rester sur place fait vraiment du bien.','Je comprends. On n’a pas toujours besoin de remplir la pause.'],
+  ['Tu trouves ça plus facile de parler quand on marche ou quand on s’arrête ?','Quand on s’arrête. Je peux vraiment écouter.','Moi, je trouve mes mots plus facilement en marchant.']]
+};
+// Each row is a small public moment. Replies may decline, joke, disagree,
+// or simply end it. None of these turns commits a meeting or action.
+const CASUAL_SOCIAL=[
+ {topic:'La fin de semaine',say:['Tu fais quoi de bon en fin de semaine ?', 'Rien de prévu. J’irais bien marcher, si ça te tente.', 'Peut-être. Ça dépend à quelle heure je sors du lit.']},
+ {topic:'Une pause dehors',say:['Un tour dehors après ? Juste pour prendre l’air.', 'Bof, pas ce soir. J’ai envie de rentrer tôt.', 'Correct. Une autre fois.']},
+ {topic:'Le café',place:'cafe',say:['Tu prends toujours ton café noir ?', 'Seulement quand j’ai oublié de demander du lait.', 'Ah. Moi qui te pensais fidèle à tes principes.']},
+ {topic:'Choisir un film',say:['Si tu choisis le film, pas un de trois heures, hein.', 'Deux heures cinquante-neuf, ça compte ?', 'Non.']},
+ {topic:'Un détour',say:['Je prendrais bien le chemin long pour rentrer.', 'Le chemin long, toi ? T’essaies pas juste de repousser le ménage ?', 'Les deux peuvent être vrais.']},
+ {topic:'Un moment tranquille',say:['Ça fait du bien de rien avoir à dire deux secondes.', 'Ouais.']},
+ {topic:'Un jeu entre amis',say:['Un petit jeu après, ça te tente ?', 'Pas si tu comptes les points sur tout.', 'Même pas les miens.']},
+ {topic:'Une chanson en tête',say:['T’as déjà eu un refrain pris dans la tête sans savoir d’où il vient ?', 'Oui, pis des fois le pire c’est que j’aime même pas la chanson.', 'Voilà. C’est exactement ça.']},
+ {topic:'La dernière bouchée',place:'cantine',say:['Toi aussi tu gardes la meilleure bouchée pour la fin ?', 'Non. J’ai pas cette patience-là.', 'C’est honnête.']},
+ {topic:'Le jour de congé',say:['Une matinée sans alarme, c’est sous-estimé.', 'Tu dis ça comme si t’avais l’intention de répondre à mon texto demain matin.', 'Demain matin, c’est un bien grand mot.']},
+ {topic:'Un peu de lecture',place:'bibliotheque',say:['Tu finis même les livres que t’aimes pas ?', 'Plus maintenant. J’ai déjà assez de choses à finir.']},
+ {topic:'Marcher sans but',say:['Tu préfères te promener sans but ou savoir où tu vas ?', 'Sans but, tant que c’est pas toi qui décides quand on fait demi-tour.', 'D’accord, je garde ça pour moi.']}
+];
+// Small ordinary topics for a real repeat visit, with no claimed object,
+// event, purchase or future commitment. Keep the last few visits distinct.
+const REPEAT_FRIEND_TOPICS=CASUAL_SOCIAL.filter(r=>
+ ['La fin de semaine','Choisir un film','Un moment tranquille','Une chanson en tête','Marcher sans but'].includes(r.topic));
+const BONDED_SOCIAL={
+ couple:[
+  {topic:'Le souper',say:['On fait quoi pour souper ?', 'Quelque chose qui salit juste une casserole.', 'Ça me va.'],linger:['Si ça reste simple, j’aurai encore un peu de jus après.', 'Tant mieux. On n’est pas obligés de remplir la soirée.']},
+  {topic:'Une soirée à deux',say:['Ça te tente de rester tranquilles ce soir ?', 'Oui. Pas besoin de faire un programme avec ça.', 'Parfait.']},
+  {topic:'Un rythme à deux',say:['T’as l’air d’avoir besoin d’une pause.', 'Un peu. Reste avec moi deux minutes ?', 'Bien sûr.']},
+  {topic:"Un peu de calme",move:"boundary",say:["J’ai la tête pleine. Ça te dérange si on se parle plus tard ?", "Non. Prends ton temps."]},
+  {topic:"Choisir pour deux",move:"disagree",say:["Pas encore un film choisi à deux où juste toi décides.", "OK, à ton tour. Je garde mon droit de grimacer."]},
+  {topic:"Prendre deux minutes",move:"offer",say:["Tu veux que je reste ou tu veux être tranquille ?", "Reste, mais laisse-moi décrocher un peu."]}],
+ close_friends:[
+  {topic:'Les vieilles habitudes',say:['Je te laisse choisir le chemin, mais pas les raccourcis.', 'Tu vas me reparler de ça combien de temps ?', 'Aussi longtemps que ça me fait rire.']},
+  {topic:'Sans se forcer',say:['Je suis pas de grande conversation aujourd’hui.', 'Parfait, moi non plus. On n’est pas obligés de se divertir.']},
+  {topic:'Le film de trop',say:['Pas un autre film que tu vas m’expliquer avant la fin.', 'Je peux attendre le générique.', 'T’as pas dit que t’allais te retenir.'],linger:['Bon, pis si je me tais, tu veux qu’on en parle après ?', 'Oui. C’est le fun de comparer, juste pas pendant le film.']},
+  {topic:"Le droit de chialer",move:"offer",say:["Tu veux mon avis ou juste chialer deux minutes ?", "Juste chialer. Après, tu peux rire de moi."]},
+  {topic:"Ne pas insister",move:"boundary",say:["Là, t’insistes. Laisse-moi finir.", "OK. Je t’écoute."]},
+  {topic:"Le choix du film",move:"tease",say:["Je veux choisir le film au complet cette fois.", "Même le bout où tu t’endors ?", "Surtout ce bout-là."]}],
+ dating:[
+  {topic:'Une autre fois',move:'invite',say:['Un tour dehors ensemble, ça te dirait un de ces jours ?', 'Oui, mais là je prendrais un peu de temps pour moi.']},
+  {topic:'Pas de pression',move:'boundary',say:['On peut garder ça simple, hein ?', 'Oui. Ça m’arrange aussi.']},
+  {topic:'Un film, peut-être',move:'casual',say:['J’aurais envie de voir un film pas trop sérieux.', 'Ah, moi aussi. Juste pas un truc d’horreur.']}],
+ familiar:[
+  {topic:'Des envies différentes',say:['Tu serais plus cinéma ou marche, ce soir ?', 'Marche. J’ai déjà assez regardé des écrans.', 'Ouais, je comprends.'],linger:['Je prendrais une rue tranquille, pas la grande avenue.', 'Ça, ça me tente déjà plus.']},
+  {topic:'Garder ça simple',say:['Un truc tranquille, ça me dirait.', 'Pareil. Pas besoin d’organiser la soirée au complet.']},
+  {topic:"Un truc improvisé",move:"invite",say:["Je ferais bien un tour dehors. Tu viens ?", "Pas tout de suite. J’ai besoin de cinq minutes."]},
+  {topic:"Une recommandation",move:"offer",say:["Si tu veux une suggestion de film, j’en ai une.", "Tant que c’est pas trois heures de suite."]},
+  {topic:"Pas le même avis",move:"disagree",say:["Pour moi, marcher ici le soir, c’est mieux.", "Moi je trouve qu’on voit rien. Donne-moi le matin."]}],
+ colleague:[
+  {topic:'Après le quart',say:['Quand tu sors d’ici, t’as encore de l’énergie pour voir du monde ?', 'Ça dépend des jours. Aujourd’hui, je pense que non.', 'Même affaire.']},
+  {topic:'Une vraie pause',say:['On se donne deux minutes sans parler du boulot ?', 'Oui. Une vraie pause, pour une fois.']},
+  {topic:"Décrocher",move:"boundary",say:["On peut parler de n’importe quoi sauf du boulot ?", "Oui. Même de la pluie."]},
+  {topic:"Un raccourci possible",move:"offer",say:["Si tu reprends la grande avenue, je peux te montrer un autre chemin.", "Pas aujourd’hui, mais retiens l’idée."]}],
+ acquaintance:[
+  {topic:'Le coin tranquille',say:['Ça te dérange si je reste ici un peu ?', 'Non, vas-y.']},
+  {topic:'Prendre son temps',say:['On dirait que je suis pas la seule personne qui avait besoin d’une pause.', 'Non, pas pantoute.']},
+  {topic:"Un passage libre",move:"offer",say:["Je te laisse passer.", "Merci, c’est fin."]},
+  {topic:"Pas très bavard",move:"boundary",say:["Excuse-moi, j’ai la tête ailleurs.", "Pas de souci. À la prochaine."]},
+  {topic:"La place à côté",move:"notice",say:["Tu cherches un endroit tranquille, toi aussi ?", "Oui, juste pour souffler un peu."]}],
+ strained:[
+  {topic:'Garder ses distances',say:['Je vais rester de ce côté, ça va être plus simple.', 'Oui. Fais ça.']},
+  {topic:'Pas maintenant',say:['On peut laisser ça de côté pour aujourd’hui ?', 'Oui. J’ai pas envie d’en reparler.']},
+  {topic:"Rester civil",move:"boundary",say:["On peut se parler sans recommencer le débat ?", "On peut surtout le laisser là."]},
+  {topic:"Un espace à partager",move:"practical",say:["Tu peux me laisser le passage ?", "Oui. Passe."]}]
+};
+export function socialBondForDialogue(relation={},tie={}){
+ relation??={};tie??={};
+ if((relation.enmity||0)>=23||(relation.rivalry||0)>=38||relation.status==='rivalité'||(tie.affinity||0)<=-4)return 'strained';
+ if(relation.status==='couple')return 'couple';
+ if(relation.status==='rendez-vous')return 'dating';
+ if(relation.status==='proche'||(relation.friendship||0)>=58)return 'close_friends';
+ if((relation.friendship||0)>=30||(relation.familiarity||0)>=35)return 'familiar';
+ if(relation.colleagueVenue||(relation.colleague||0)>=18)return 'colleague';
+ return 'acquaintance';
+}
+const PERSONAL_SUBJECTS=new Set(['Ce qui les passionne','Un projet qui leur tient à cœur','Conversation sociale',...CASUAL_SOCIAL.map(r=>r.topic),...Object.values(BONDED_SOCIAL).flatMap(rows=>rows.map(r=>r.topic))]);
+function personalPause(a,b,minute,previous,place,relation,toneKey='',tie){
+ const used=new Set(previous.slice(-8).map(r=>r.subject));
+ const closeness=Math.max(relation?.friendship||0,relation?.familiarity||0,relation?.professional||0);
+ const bond=socialBondForDialogue(relation,tie);
+ const distinct=BONDED_SOCIAL[bond]||[];
+ const signature=distinct.filter(r=>!used.has(r.topic));
+ const neutral=CASUAL_SOCIAL.filter(r=>!r.place||r.place===place).filter(r=>!used.has(r.topic));
+ const preferred=signature.length?signature:(['couple','close_friends','familiar'].includes(bond)?neutral:[]);
+ if(!preferred.length)return null;
+ const key=keyFor(a.id,b.id),offset=hash(key+':'+Math.floor(minute/44)+toneKey)%preferred.length;
+ const contextual=preferred.find(r=>r.place===place);
+ const row=contextual&&hash(key+toneKey)%3===0?contextual:preferred[offset];
+ const delta=conversationInitiative(a)-conversationInitiative(b);
+ const ids=Math.abs(delta)>=8?(delta>0?[a,b]:[b,a]):hash(key+':'+minute)%2?[a,b]:[b,a];
+ const terse=personality(ids[1])==='soft'&&ids[1].energy<58||
+  closeness<22&&personality(ids[1])==='direct'&&hash(key)%3===0;
+ const longer=!terse&&row.linger&&place!=='street'&&
+  ids.every(n=>['leisure','social'].includes(n.plan.kind)&&n.energy>=56&&n.hunger<55)&&
+  hash(key+':lingering:'+Math.floor(minute/15))%3!==0;
+ const say=terse?row.say.slice(0,2):longer?[...row.say,...row.linger]:row.say;
+ return {subject:row.topic,bond,socialMove:row.move||'casual',lines:say.map((text,i)=>({speakerId:ids[i%2].id,listenerId:ids[1-i%2].id,text}))};
 }
 const PASSING='Salut au passage';
 const passingWords={
@@ -116,7 +322,8 @@ export function passingGreeting(a,b,{minute,distance:gap,relation,tie,emotionFor
  const chance=clamp((more?.46:.26)+Math.max(wa,wb)+Math.min(wa,wb)*.35+familiar*.004+(tie?.count>0?.10:0),.05,.86);
  if(hash(key+':pass:'+day+':'+Math.floor(minute/(more?6:20)))%100>=100*chance)return null;
  const hour=Math.floor(minute%1440/60),rows=passingWords[hour<11?'morning':hour<18?'day':'evening'];
- const texts=rows[hash(key+':words:'+day)%rows.length];
+ const variant=hash(key+':words:'+day),close=relation?.status==='couple'||relation?.status==='proche'||(relation?.friendship||0)>=52;
+ const texts=close&&variant%3===0?['Hé, ça me fait plaisir de te voir !','Moi aussi. Bonne journée !']:rows[variant%rows.length];
  return {delta:0,lines:[
   {speakerId:who.id,listenerId:other.id,text:texts[0]},
   {speakerId:other.id,listenerId:who.id,text:texts[1]}
@@ -199,7 +406,7 @@ function dialogue(a,b,tie,catalogue,minute,place,past,relation,today,canPause,gr
  return staged(lines,tie.affinity>=4?2:1);
 }
 
-export function createNeighbourLife({residents=[],saved,storyDialogue,canInteract,social,marketScene,worldScene,styleScene,polishScene,generateScene,allowDistantSpeech=false,busierPublicLife=false,preferSoloThought,canGreet,thoughtFor,emotionFor,observeAction,propScene,moveProp,realTime=false,groundedOnly=false,streetGrounding=false,purposefulSpeech=false,foreground,canStopHere,memory,outings,serveBar,onConversation,onConsulted,onHire,onGoalContact,allowClose,allowLongTalk}={}){
+export function createNeighbourLife({residents=[],saved,storyDialogue,canInteract,social,marketScene,worldScene,styleScene,polishScene,generateScene,allowDistantSpeech=false,autonomousPublicTalk,generatePublicSocial,workplaceSocialBreak,busierPublicLife=false,preferSoloThought,canGreet,passingWitness,canNearbyTalk,distantTalkWitness,scheduledFriendWitness,thoughtFor,emotionFor,observeAction,propScene,moveProp,realTime=false,groundedOnly=false,streetGrounding=false,purposefulSpeech=false,foreground,canStopHere,memory,outings,serveBar,onConversation,onHeardLine,onConsulted,onHire,onGoalContact,allowClose,allowLongTalk}={}){
  const cast=new Map(residents.map(n=>[n.id,n]));
  const authored=new Map(AMBIENT_EXCHANGES.filter(e=>e.members.every(id=>cast.has(id))).map(e=>[e.edgeId,e]));
  const ties=new Map(), active=new Map(), recent=new Map(), roomUse=new Map(), pairs=new Map();
@@ -247,6 +454,16 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
  if(saved?.version===1&&Array.isArray(saved.log))for(const [position,row] of saved.log.slice(-SOCIAL_MAX_HISTORY).entries()){
   if(validSocialLog(row,id=>cast.has(id))&&![row.subject,row.action?.text,...row.lines.map(l=>l[1]),...(row.thoughts||[]).map(l=>l[1]),...(row.turnThoughts||[])].some(npcOverseerReference)){
    const copy=copyLog(row);
+   // Do not let legacy topic metadata seed a metagame callback. Keep ordinary speech.
+   if(npcOverseerReference(copy.thread?.title))delete copy.thread;
+   for(const context of copy.context||[])if(npcOverseerReference(context.detail))context.detail='';
+   if(npcOverseerReference(copy.group?.topic))copy.group.topic='Échange de quartier';
+   if(copy.resume&&[copy.resume.topic,copy.resume.question].some(npcOverseerReference))delete copy.resume;
+   // Legacy exchanges may carry the confidence only in speech. Preserve it
+   // before a one-turn interruption could be reclassified as a solo thought.
+   if(!['thought','action'].includes(copy.outcome)&&copy.lines.some(([,line])=>marksPrivateAside(line))){
+    copy.privateAside=true;delete copy.thread;
+   }
    copy.eventId=validObservationEventId(row.eventId)?row.eventId:'nh-legacy-'+(omitted+position+1);
    if(seenEmissions.has(copy.eventId))continue;
    seenEmissions.add(copy.eventId);
@@ -263,7 +480,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
     copy.turnThoughts?.forEach((t,i)=>{if(t&&copy.lines[i])rememberThought(copy.lines[i][0],t,copy.minute);});
     if(copy.action)mark(routeSeen,routeKey(copy.people[0],copy.action.partner,copy.action.label,copy.action.text),copy.minute);
    }
-   log.push(copy.lines.length===1&&!copy.resume&&!copy.group?asThought(copy):copy);rememberChapter(copy);
+   log.push(copy.lines.length===1&&!copy.resume&&!copy.group&&!copy.privateAside&&!copy.calendarSpeech?asThought(copy):copy);rememberChapter(copy);
    if(copy.story&&copy.lines.length>=2&&copy.outcome==='complete')played.add(copy.story);
    if(copy.people.length===2&&copy.lines.length>=2){const key=keyFor(...copy.people);remember(key,copy.lines[0][1]);if(copy.lines.length>=5)remember(key,copy.lines[2][1]);if(copy.beat){recentTopics.push(copy.beat);if(recentTopics.length>12)recentTopics.shift();}}
   }
@@ -282,7 +499,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   log.push(row);retainedTurns+=row.lines.length;rememberChapter(row);archiveVersion++;
   trimLog(!!longTalkInfo(row.beat));
  }
- function makeRow(ex){return {minute:ex.minute,place:ex.place,people:[...ex.members],story:ex.story||'',...(ex.beat?{beat:ex.beat}:{}),...(ex.subject?{subject:ex.subject}:{}),...(ex.thread&&!ex.privateAside?{thread:{...ex.thread}}:{}),...(ex.resume?{resume:{...ex.resume}}:{}),...(ex.group?{group:{topic:ex.group,turns:[],left:[]}}:{}),lines:[],outcome:'active',...(ex.privateAside?{privateAside:true}:{}),...(!groundedOnly&&ex.thoughts?.length?{thoughts:ex.thoughts}:{}),...(ex.context?{context:ex.context}:{}),...(ex.origin?{origin:ex.origin}:{})};}
+ function makeRow(ex){return {minute:ex.minute,place:ex.place,people:[...ex.members],story:ex.story||'',...(ex.beat?{beat:ex.beat}:{}),...(ex.subject?{subject:ex.subject}:{}),...(ex.thread&&!ex.privateAside?{thread:{...ex.thread}}:{}),...(ex.resume?{resume:{...ex.resume}}:{}),...(ex.scheduledFriend?{calendarSpeech:true}:{}),...(ex.group?{group:{topic:ex.group,turns:[],left:[]}}:{}),lines:[],outcome:'active',...(ex.privateAside?{privateAside:true}:{}),...(!groundedOnly&&ex.thoughts?.length?{thoughts:ex.thoughts}:{}),...(ex.context?{context:ex.context}:{}),...(ex.origin?{origin:ex.origin}:{})};}
  function utter(ex,time,minute){
   if(ex.generation)return;
   const spoken=ex.lines.filter(l=>l.onset<=time-ex.start);
@@ -298,6 +515,35 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    if(!served&&purposefulSpeech)ex.serviceDeclined=true;
    if(!served&&ex.lines[3])ex.lines[3].text='Je ne peux plus valider ça. Je ne te charge rien.';
   }
+  if(ex.outing?.status==='planned'&&outings?.canComplete){
+   const answer=(ex.contentStart||0)+3;
+   if(spoken.length>answer&&!ex.outingAnswerChecked){
+    ex.outingAnswerChecked=true;
+    if(!outings.canComplete(ex.outing,{minute})){
+     ex.outingWithdrawn=true;ex.delta=0;
+     ex.lines[answer].text='Je ne peux plus confirmer ce créneau. On laisse ça en suspens ?';
+     if(ex.lines[answer+1])ex.lines[answer+1].text='Oui, on se redonne des nouvelles plutôt que de se faire attendre.';
+     if(ex.turnThoughts)ex.turnThoughts.fill('',answer);
+    }
+   }
+   if(spoken.length>answer+1&&!ex.outingWithdrawn&&!ex.outingSettled){
+    // The booking and the final spoken confirmation are one event.
+    ex.outingSettled=true;
+    if(!outings.complete(ex.outing,{minute})){
+     ex.outingWithdrawn=true;ex.delta=0;
+     ex.lines[answer+1].text='Attends, le créneau ne tient plus. Ne m’attends pas là-bas.';
+     if(ex.turnThoughts)ex.turnThoughts[answer+1]='';
+    }
+   }
+  }
+  if(onHeardLine){
+   for(let i=ex.appraisedTurns||0;i<spoken.length;i++){
+    const line=spoken[i];
+    for(const listenerId of line.heardBy||[line.listenerId])
+     if(listenerId)onHeardLine({speakerId:line.speakerId,listenerId,text:line.text,minute});
+   }
+   ex.appraisedTurns=spoken.length;
+  }
   if(spoken.length<(ex.origin==='openai'?2:ex.minimumSpoken||2)||spoken.length===ex.transcript?.lines.length)return;
   const previous=ex.transcript?.lines.length||0;
   if(!ex.privateAside&&spoken.some(l=>marksPrivateAside(l.text))){
@@ -306,7 +552,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    memory?.forgetAside?.({people:ex.members,place:ex.place,since:ex.minute});
    for(const line of spoken)heardRecently.delete(normalizeLine(line.text));
   }
-  if(!ex.memory&&!ex.passing&&!ex.privateAside)for(let i=Math.max(previous,ex.contentStart||0);i<spoken.length;i++){
+  if(!ex.memory&&!ex.passing&&!ex.casual&&!ex.privateAside)for(let i=Math.max(previous,ex.contentStart||0);i<spoken.length;i++){
    const line=spoken[i];
    if(groundedOnly)noteLine(line.text,minute);
    memory?.said?.(line,{minute,place:ex.place});
@@ -324,11 +570,11 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    if(freshThought(id,t,minute,!!sharedMove&&i<2))rememberThought(id,t,minute);
    else ex.turnThoughts[i]='';
   }
-  const turnThoughts=awaitingMove?undefined:ex.turnThoughts?.slice(0,spoken.length);
+  const turnThoughts=awaitingMove||spoken.length<2?undefined:ex.turnThoughts?.slice(0,spoken.length);
   const decision=spoken.length===3?ex.decision:null;
   const groupTurns=ex.group?spoken.map(l=>({to:l.listenerId,heardBy:[...l.heardBy]})):null;
-  if(!ex.transcript){ex.transcript={...makeRow(ex),lines,...(decision?{decision}:{}),...(turnThoughts?{turnThoughts}:{})};if(groupTurns)ex.transcript.group.turns=groupTurns;addRow(ex.transcript);if(!ex.group&&!ex.privateAside)onConversation?.(ex.transcript);}
-  else{retainedTurns+=lines.length-ex.transcript.lines.length;ex.transcript.lines=lines;if(decision)ex.transcript.decision=decision;if(groupTurns)ex.transcript.group.turns=groupTurns;if(turnThoughts)ex.transcript.turnThoughts=turnThoughts;archiveVersion++;trimLog(ex.longTalk);}
+  if(!ex.transcript){ex.transcript={...makeRow(ex),lines,...(decision?{decision}:{}),...(turnThoughts?{turnThoughts}:{})};if(groupTurns)ex.transcript.group.turns=groupTurns;addRow(ex.transcript);if(!ex.group&&!ex.privateAside&&(!ex.scheduledFriend||ex.resume||lines.length>=2))onConversation?.(ex.transcript);}
+  else{retainedTurns+=lines.length-ex.transcript.lines.length;ex.transcript.lines=lines;if(decision)ex.transcript.decision=decision;if(groupTurns)ex.transcript.group.turns=groupTurns;if(turnThoughts)ex.transcript.turnThoughts=turnThoughts;archiveVersion++;trimLog(ex.longTalk);if(ex.scheduledFriend&&!ex.resume&&!ex.privateAside&&previous===1&&lines.length>=2)onConversation?.(ex.transcript);}
  }
  function readThought(n,partner,context){
   const text=String(thoughtFor?.(n,partner,context)||'');
@@ -341,7 +587,9 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   const conversing=participants();
   let picked=null, motive='',oldest=Infinity,best=-1;
   for(const n of cast.values()){
-   if(conversing.has(n.id)||!eligible(n)||generateScene&&(!scene(n)||!allowDistantSpeech&&presented&&!presented.has(n.id)))continue;
+   const somewhere=scene(n);
+   if(conversing.has(n.id)||!eligible(n)||purposefulSpeech&&(!somewhere||somewhere.endsWith(':seuil'))||
+    generateScene&&(!somewhere||!allowDistantSpeech&&presented&&!presented.has(n.id)))continue;
    const reason=purposefulSpeech?readThought(n,null,{place:scene(n)?.split(':').at(-1),solo:true,minute}):'';
    if(purposefulSpeech&&(!reason||!freshThought(n.id,reason,minute)))continue;
    const last=reflected.get(n.id)??-Infinity,rank=hash(n.id+Math.floor(minute/6));
@@ -352,7 +600,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   const location=locate(picked),place=socialScene(location)?.split(':').at(-1)||(location?.type==='apartment'?'home':'street');
   if(purposefulSpeech){
    reflected.set(picked.id,time);rememberThought(picked.id,motive,minute);
-   addRow({minute:clamp(Math.floor(minute),0,1e8),place,people:[picked.id],story:'',lines:[],outcome:'thought',thoughts:[[picked.id,motive]]});return;
+   addRow({minute:clamp(Math.floor(minute),0,1e8),place,people:[picked.id],story:'',lines:[],outcome:'thought',context:[contextAtStart(picked,place)],thoughts:[[picked.id,motive]]});return;
   }
   if(generateScene){if(requestSoloThought(picked,minute,place,time))reflected.set(picked.id,time);return;}
   reflected.set(picked.id,time);
@@ -374,7 +622,8 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   if(!request||typeof request.then!=='function')return false;
   request.then(data=>{
    const thought=data?.lines?.[0];
-   if(pausedAt!==null||n.plan.key!==plan||n.routeGeneration!==generation||scene(n)!==room||!eligible(n)||!thought||npcOverseerReference(thought)||!freshThought(n.id,thought,lastMinute))return;
+   if(pausedAt!==null||n.plan.key!==plan||n.routeGeneration!==generation||scene(n)!==room||!eligible(n)||!thought||
+      typeof data.checkWorld==='function'&&!data.checkWorld()||npcOverseerReference(thought)||!freshThought(n.id,thought,lastMinute))return;
    const row={minute:Math.floor(lastMinute),place,people:[n.id],story:'',lines:[],outcome:'thought',origin:'openai',thoughts:[[n.id,thought]]};
    if(validSocialLog(row,id=>cast.has(id))){rememberThought(n.id,thought,lastMinute);addRow(row);}
   },()=>{});
@@ -382,8 +631,9 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
  }
  function closeTranscript(ex,outcome){
   if(ex.transcript){ex.transcript.outcome=outcome;archiveVersion++;}
-  else if(!ex.thread&&!ex.generation&&!ex.origin&&ex.lines.length&&!ex.resumeEntry&&!ex.group&&!trafficInterrupted(ex)){addRow(asThought({...makeRow(ex),lines:[[ex.lines[0].speakerId,ex.topic||ex.lines[0].text]]}));}
+  else if(!ex.thread&&!ex.generation&&!ex.origin&&ex.lines.length&&!ex.resumeEntry&&!ex.group&&!ex.privateAside&&!ex.lines.some(l=>marksPrivateAside(l.text))&&!trafficInterrupted(ex)){addRow(asThought({...makeRow(ex),lines:[[ex.lines[0].speakerId,ex.topic||ex.lines[0].text]]}));}
  }
+ let nearbyAgain=0,distantAgain=0;const distantRoomLast=new Map();
  let serial=0,lastTime=-Infinity,lastMinute=0,nextScan=0, pausedAt=null,presentedRoom=null,presented=null;
  const scene=n=>scenes.get(n.id);
  const scenes=new Map();
@@ -419,7 +669,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   const heard=ex.transcript?.lines||[],rest=ex.lines.slice(heard.length);
   // Spare live authority and private memory scenes: don't replay actions by
   // retaining a preplanned side effect or a memory transfer after context changed.
-  if(ex.origin||ex.group||ex.privateAside||heard.length<(ex.resume?1:2)||rest.length<1||ex.delta<=0||ex.story||ex.memory||ex.move||ex.service||ex.outing||
+  if(ex.origin||ex.group||ex.privateAside||heard.length<(ex.resume||ex.scheduledFriend?1:2)||rest.length<1||ex.delta<=0||ex.story||ex.memory||ex.move||ex.service||ex.outing||
     ex.consultation||ex.careerOffer||ex.goalContact||ex.reward==='transaction'||ex.report||(!ex.topic&&!ex.beat&&!ex.resume))return null;
   // Don't save « Salut, tu as une seconde ? » as the topic or the
   // unresolved question. If they never reached the subject, don't resume.
@@ -427,8 +677,8 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   const lastLine=heard.at(-1)?.[1]||'';
   const first=ex.resume?.minute??ex.minute,lastQuestion=lastLine.endsWith('?')?lastLine:'';
   return {people:[...ex.members],minute:first,interrupted:clamp(Math.floor(minute),0,1e8),place:ex.resume?.place||ex.place,
-   topic:contextText(ex.resume?.topic||chapterInfo(ex.beat)?.title||longTalkInfo(ex.beat)?.title||heard[Math.min(ex.contentStart||0,heard.length-1)][1],165),question:lastQuestion,
-   remaining:rest.map(l=>[l.speakerId,l.text]),delta:ex.delta,...(ex.beat?{beat:ex.beat}:{}),...(ex.longTalk?{longTalk:true}:{})};
+   topic:contextText(ex.resume?.topic||(ex.scheduledFriend?ex.topic:null)||chapterInfo(ex.beat)?.title||longTalkInfo(ex.beat)?.title||heard[Math.min(ex.contentStart||0,heard.length-1)][1],165),question:lastQuestion,
+   remaining:rest.map(l=>[l.speakerId,l.text]),delta:ex.delta,...(ex.scheduledFriend?{calendarKey:ex.keys[0]}:{}),...(ex.beat?{beat:ex.beat}:{}),...(ex.longTalk?{longTalk:true}:{})};
  }
  function storePaused(key,ex,minute){
   const entry=pauseEntry(ex,minute);if(!entry)return;
@@ -439,6 +689,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   if(urgent(a)||urgent(b)||pressured(a)||pressured(b)||a.walking||b.walking)return false;
   if(entry.longTalk&&(!isAvailableForTalk(a)||!isAvailableForTalk(b)||!allowLongTalk?.(a)||!allowLongTalk?.(b)))return false;
   const place=room==='street'?'street':room.split(':').at(-1),members=[...entry.people],ids=new Map([[a.id,a],[b.id,b]]);
+  if(entry.calendarKey&&!calendarContinuation(entry,a,b,place,room))return false;
   let elapsed=0;
   const lines=entry.remaining.map(([speakerId,text],i)=>{
    const onset=elapsed;elapsed+=clamp(2.0+text.length/23,3.6,7.5);
@@ -447,8 +698,8 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   serial++;
   const ex={room,members,keys:members.map(id=>ids.get(id).plan.key),start:time,end:time+elapsed,delta:entry.delta,
    lines,minute:clamp(Math.floor(minute),0,1e8),place,context:members.map(id=>contextAtStart(ids.get(id),place)),beat:entry.beat,
-   longTalk:entry.longTalk,topic:entry.topic,minimumSpoken:1,resume:{minute:entry.minute,place:entry.place,topic:entry.topic,question:entry.question}};
-  if(!prepareGenerated(ex,[a,b],time))return false;
+   longTalk:entry.longTalk,topic:entry.topic,...(entry.calendarKey?{scheduledFriend:true,subject:entry.topic.slice(0,95)}:{}),minimumSpoken:1,resume:{minute:entry.minute,place:entry.place,topic:entry.topic,question:entry.question}};
+  if(!entry.calendarKey&&!prepareGenerated(ex,[a,b],time))return false;
   pending.delete(key);active.set(key,ex);
   // If the follow-up itself is interrupted before it has entered the transcript,
   // the original remainder is still pending rather than quietly dropped.
@@ -478,6 +729,10 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    for(const id of ex.members)recent.set(id,time+5);
    return;
   }
+  if(ex.casual){
+   if(ex.transcript||!ex.autonomous)closeTranscript(ex,ex.transcript?.lines.length===ex.lines.length?'complete':'interrupted');
+   return;
+  }
   if(ex.passing){
    if(ex.transcript?.lines.length===2)closeTranscript(ex,'complete');
    return;
@@ -488,12 +743,15 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   }
   const deferredCheck=completed&&resumedCheckStillOpen(ex);
   closeTranscript(ex,completed?(ex.serviceDeclined?'deferred':ex.reward==='transaction'?'complete':deferredCheck||ex.delta===0?'deferred':ex.delta<0?'disagreement':'complete'):'interrupted');
-  for(const id of ex.members)recent.set(id,time+3+hash(id+key)%6);
+  // A consultation abandoned before a real reply is not a full social exchange.
+  // Leave a short reset without blocking a different person who has reached the room.
+  const onlyApproach=!!ex.consultation&&!completed&&!ex.transcript;
+  for(const id of ex.members)recent.set(id,time+(onlyApproach?1.1:3+hash(id+key)%6));
   enableFollowUp(ex,minute);
   if(!completed||deferredCheck||ex.serviceDeclined||!ex.transcript)return;
   if(ex.story)played.add(ex.story);
   if(ex.memory)memory?.complete(ex.memory,minute);
-  if(ex.outing)outings?.complete(ex.outing,{minute});
+  if(ex.outing&&!ex.outingSettled&&!ex.outingWithdrawn)outings?.complete(ex.outing,{minute});
   if(ex.consultation)onConsulted?.(ex.consultation,minute);
   if(ex.careerOffer)onHire?.(ex.careerOffer,minute,copyLog(ex.transcript));
   if(ex.goalContact&&ex.transcript.outcome==='complete'&&new Set(ex.transcript.lines.map(([id])=>id)).size===2)
@@ -506,6 +764,63 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   const [a,b]=ex.members.map(id=>cast.get(id));if(purposefulSpeech&&ex.outing)return;
   social?.completed(a,b,{minute,reward:ex.reward,report:ex.report,positive:ex.delta>0,disagreement:ex.delta<0,substantive:ex.lines.length>3,place:ex.place,lines:ex.lines,mood:ex.mood});
  }
+ const meetingReadiness=new Map();
+ function friendScenePresent(a,b,place,room){
+  const local=room===presentedRoom?presented:null;
+  const x=local?.get(a.id),y=local?.get(b.id);
+  return local?!!(x&&y&&![x,y].some(n=>n.walking||n.held||n.motionPhase!=='active'||stuckInTransit(n))&&
+    distance(x,y)<=5.3&&canNearbyTalk?.(x,y,place)===true):
+    allowDistantSpeech&&scheduledFriendWitness?.(a,b,place)===true;
+ }
+ function friendTermsAllowTalk(a,b){
+  const relation=social?.relation?.(a.id,b.id);
+  return (relation?.enmity||0)<23&&(relation?.rivalry||0)<38;
+ }
+ function calendarContinuation(entry,a,b,place,room){
+  const p=a.plan,q=b.plan,key=keyFor(a.id,b.id);
+  return !!entry.calendarKey&&entry.place===place&&p?.key===entry.calendarKey&&q?.key===entry.calendarKey&&
+   p.meetingId===key&&q.meetingId===key&&p.companionId===b.id&&q.companionId===a.id&&
+   p.kind==='social'&&q.kind==='social'&&p.place===place&&q.place===place&&
+   !pressured(a)&&!pressured(b)&&friendTermsAllowTalk(a,b)&&friendScenePresent(a,b,place,room);
+ }
+ function scheduledFriendScene(a,b,{place,room,minute,time}){
+  const key=keyFor(a.id,b.id),entry=friendDialogue[key],p=a.plan,q=b.plan;
+  const relocated=p?.calendarVenue===place&&q?.calendarVenue===place;
+  if(!purposefulSpeech||entry?.place!==place&&!relocated)return null;
+  if(!calendarFriendKey(p?.key)||p.key!==q?.key||
+     p.kind!=='social'||q.kind!=='social'||p.place!==place||q.place!==place||
+     p.meetingId!==key||q.meetingId!==key||p.companionId!==b.id||q.companionId!==a.id)return null;
+  if(!friendScenePresent(a,b,place,room)||!friendTermsAllowTalk(a,b)){
+   meetingReadiness.delete(key);return null;
+  }
+  const history=log.filter(row=>row.place===place&&!row.privateAside&&row.people.length===2&&
+   row.people.includes(a.id)&&row.people.includes(b.id)&&row.lines.length>=2&&row.minute<=minute);
+  const heard=([topic,opener,[first]],row)=>row.subject===topic||row.lines.some(([id,line])=>id===opener&&line===first);
+  const authored=entry?.place===place?entry.scenes:[];
+  const matching=row=>authored.some(beat=>heard(beat,row))||REPEAT_FRIEND_TOPICS.some(topic=>
+   row.subject===topic.topic||row.lines.some(([,line])=>line===topic.say[0]));
+  // A single meaningful chat is enough for this calendar visit, including
+  // after a reload. Older journal entries inform the next topic, not access.
+  if(history.some(row=>minute-row.minute<180&&matching(row)))return null;
+  let scene=authored.find(beat=>!history.some(row=>heard(beat,row)));
+  if(!scene){
+   const lastOpeners=new Set(history.filter(matching).slice(-4).flatMap(row=>[row.subject,row.lines[0]?.[1]]));
+   const fresh=REPEAT_FRIEND_TOPICS.filter(row=>!lastOpeners.has(row.topic)&&!lastOpeners.has(row.say[0]));
+   if(!fresh.length||urgent(a)||urgent(b)||pressured(a)||pressured(b)||(ties.get(key)?.affinity||0)<=-4)return null;
+   const row=fresh[hash(key+':repeat:'+p.key)%fresh.length],opener=conversationInitiative(a)>=conversationInitiative(b)?a:b;
+   scene=[row.topic,opener.id,row.say];
+  }
+  const prev=meetingReadiness.get(key);
+  const ready=prev?.slot===p.key&&time>=prev.last&&time-prev.last<=1.5?prev:{slot:p.key,since:time};
+  ready.last=time;meetingReadiness.set(key,ready);
+  const [topic,opener,spoken]=scene,first=opener===a.id?a:b,second=first===a?b:a;
+  // A sociable resident breaks the ice more readily. Reserve delays the
+  // start rather than muting a character who has something substantive to say.
+  const delay=clamp(24-conversationInitiative(first)*.26,2,18);
+  if(time-ready.since<delay||urgent(a)||urgent(b))return null;
+  return {documented:true,scheduledFriend:true,topic,moment:'agenda:'+p.key+':'+topic,delta:1,
+   lines:spoken.map((text,i)=>({speakerId:(i%2?second:first).id,listenerId:(i%2?first:second).id,text}))};
+ }
  function match(a,b,room){
   if(!eligible(a)||!eligible(b)||!room||scene(a)!==room||scene(b)!==room)return false;
   if(canInteract&&!canInteract(a,b,{sameRoom:true,inStreet:room==='street'}))return false;
@@ -517,6 +832,21 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   return !a.walking&&!b.walking;
  }
  const stuckInTransit=n=>!!n.motionQueued||n.trafficWait>.45||n.detourCooldown>0||['arriving','leaving'].includes(n.motionPhase)||n.streetTransitionPhase==='entering'||n.streetTransitionPhase==='exiting';
+ function continuityPresence(a,b,room,place){
+  const onCamera=room===presentedRoom;
+  if(room!=='street'){
+   if(!onCamera)return allowDistantSpeech&&autonomousPublicTalk?.(place)===true&&distantTalkWitness?.(a,b,place)===true;
+   const x=presented?.get(a.id),y=presented?.get(b.id);
+   return !!(x&&y&&[x,y].every(n=>!n.walking&&!n.route?.length&&!n.held&&!stuckInTransit(n))&&
+    distance(x,y)<=3.6&&canNearbyTalk?.(x,y,place)!==false);
+  }
+  if(!onCamera&&(!allowDistantSpeech||!autonomousPublicTalk?.('street')||distantTalkWitness?.(a,b,'street')!==true))return false;
+  const x=onCamera?presented?.get(a.id):passingWitness?.(a);
+  const y=onCamera?presented?.get(b.id):passingWitness?.(b);
+  return !!(x&&y&&[x,y].every(n=>!n.walking&&!n.route?.length&&!stuckInTransit(n))&&
+   roomToStop(x,y)&&canStopHere?.(x,y)!==false&&canGreet?.(x,y)!==false&&
+   (onCamera||streetPauseSpace(x,y)));
+ }
  function groupPair(a,b,room){
   if(!match(a,b,room))return false;
   if(!presented||room!==presentedRoom)return true;
@@ -534,24 +864,47 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    return actors.every((a,i)=>groupReady(a)&&a.plan.key===ex.keys[i]&&actors.slice(i+1).every(b=>groupPair(a,b,ex.room)));
   }
   const [a,b]=ex.members.map(id=>cast.get(id));
-  if(ex.passing&&busierPublicLife&&canGreet?.(a,b)===false)return false;
+  if(ex.scheduledFriend&&(!a||!b||urgent(a)||urgent(b)||!friendTermsAllowTalk(a,b)||!friendScenePresent(a,b,ex.place,ex.room)))return false;
+  if(ex.casual){
+   if(ex.autonomous&&(!autonomousPublicTalk?.(ex.place)||ex.place==='street'&&(!roomToStop(a,b)||canGreet?.(a,b)===false)))return false;
+   const ready=n=>ex.betweenTasks?canChatBetweenTasks(n,ex.place):idleSocialReady(n);
+   if(!ready(a)||!ready(b))return false;
+   // A nearby exchange can outlive the player's camera, but only while the
+   // neighbours still share a real speaking space. Its origin is not evidence.
+   if(ex.room!==presentedRoom&&distantTalkWitness&&distantTalkWitness(a,b,ex.place)!==true)return false;
+   if(ex.room===presentedRoom&&presented){
+    const x=presented.get(a.id),y=presented.get(b.id);
+    if(!x||!y||!ready(x)||!ready(y)||canNearbyTalk?.(x,y,ex.place)===false)return false;
+   }
+  }
+  if(ex.witnessedPresence&&!continuityPresence(a,b,ex.room,ex.place))return false;
+  if(ex.passing&&busierPublicLife){
+   const x=passingWitness?.(a)??(passingWitness?null:a),y=passingWitness?.(b)??(passingWitness?null:b);
+   if(!x||!y||distance(x,y)>4.1||canGreet?.(x,y)===false)return false;
+  }
   return match(a,b,ex.room)&&a.plan.key===ex.keys[0]&&b.plan.key===ex.keys[1]&&
    (!ex.longTalk||isAvailableForTalk(a)&&isAvailableForTalk(b)&&allowLongTalk?.(a)&&allowLongTalk?.(b));
  }
  function specialStreetScene(c){return c.sceneStory||c.shop||c.props||c.socialPlan||c.world||c.relation||c.memoryScene;}
- function prepareGenerated(ex,actors,time){
-  if(!generateScene)return true;
+ function prepareGenerated(ex,actors,time,{fallback=false,generator=generateScene}={}){
+  if(!generator)return !fallback;
   if(presentedRoom&&ex.room!==presentedRoom&&(!allowDistantSpeech||ex.passing&&!busierPublicLife))return false;
   if(ex.lines.length>12)ex.lines=ex.lines.slice(0,12);
   const key=actors.map(n=>n.id).sort().join(':');
-  const past=log.filter(row=>row.origin==='openai'&&!row.privateAside&&!row.lines.some(([,text])=>marksPrivateAside(text))&&row.people.some(id=>ex.members.includes(id))).slice(-8);
+  const past=log.filter(row=>row.minute<=ex.minute&&row.origin==='openai'&&!row.privateAside&&!row.lines.some(([,text])=>marksPrivateAside(text))&&row.people.some(id=>ex.members.includes(id))).slice(-8);
   const sameCast=past.filter(row=>row.people.length===ex.members.length&&row.people.every(id=>ex.members.includes(id)));
   const avoid=new Set(sameCast.flatMap(row=>row.lines.map(([,line])=>normalizeLine(line))));
-  const request=generateScene({actors,ex,now:time,avoid:[...avoid].slice(-36),
+  const socialHistory=ex.autonomous?log.filter(row=>row.outcome==='complete'&&!row.privateAside&&
+   !row.lines.some(([,line])=>marksPrivateAside(line))&&row.people.length===ex.members.length&&
+   row.people.every(id=>ex.members.includes(id))&&PERSONAL_SUBJECTS.has(row.subject)&&
+   row.minute<=ex.minute&&ex.minute-row.minute<=2880).slice(-1).map(row=>({
+    place:row.place,minute:row.minute,lines:row.lines.slice(-2)
+   })):[];
+  const request=generator({actors,ex,now:time,socialHistory,avoid:[...avoid].slice(-36),
    pairExperience:ties.get(key)||null,
    priorTopics:past.filter(r=>r.people.every(id=>ex.members.includes(id))).slice(-3).map(r=>({place:r.place,minute:r.minute}))});
   if(!request||typeof request.then!=='function')return false;
-  const prep={started:time,state:'pending'};ex.generation=prep;
+  const prep={started:time,state:'pending',fallback};ex.generation=prep;
   request.then(reply=>{
    const lines=Array.isArray(reply)?reply:reply?.lines;
    if(!Array.isArray(lines)||lines.length!==ex.lines.length){prep.state='failed';return;}
@@ -561,6 +914,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    if(keys.some(k=>!k)||!ex.passing&&(sameExchange||new Set(keys).size===1)||
     lines.some(l=>l.length>150||npcOverseerReference(l))){prep.state='failed';return;}
    prep.lines=lines;
+   if(typeof reply?.checkWorld==='function')prep.checkWorld=reply.checkWorld;
    if(Array.isArray(reply?.thoughts)&&reply.thoughts.length===lines.length)
     prep.thoughts=reply.thoughts.map(t=>typeof t==='string'&&t.length<=150&&!npcOverseerReference(t)?t:'');
    prep.state='ready';
@@ -570,7 +924,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
  function playGenerated(ex,time){
   const prep=ex.generation;
   if(!prep)return 'play';
-  if(prep.polish&&(prep.state==='failed'||time-prep.started>5)){
+  if((prep.polish||prep.fallback)&&(prep.state==='failed'||prep.state==='ready'&&prep.checkWorld&&!prep.checkWorld()||time-prep.started>(prep.fallback?12:5))){
    ex.start=time;ex.end=time+ex.lines.at(-1).until;ex.generation=null;return 'play';
   }
   if(prep.state==='failed'||time-prep.started>15)return 'stop';
@@ -586,6 +940,8 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   // Classify the exchange before publishing a prefix, retaining only the flag.
   if(prep.lines.some(marksPrivateAside))ex.privateAside=true;
   ex.start=time;ex.end=time+offset;ex.origin='openai';ex.generation=null;
+  if(prep.checkWorld){ex.checkWorld=prep.checkWorld;ex.worldCheckedTurns=0;}
+  if(ex.autonomous)ex.subject='Conversation sociale';
   // Do not pair freshly generated dialogue with private thoughts drafted for
   // a different script, nor remember an opening that nobody actually spoke.
   if(prep.polish)return 'play';
@@ -657,9 +1013,9 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   utter(active.get('groupe:'+key),time,minute);
  }
  const participants=()=>new Set([...active.values()].flatMap(ex=>ex.members));
- function advance({time,minute,paused=false,locate,visibleRoom,visibleActors}){
+ function advance({time,minute,paused=false,locate,visibleRoom,visibleActors,observer}){
   if(!Number.isFinite(time)||!Number.isFinite(minute)||!locate)return;
-  if(time<lastTime||time-lastTime>18){for(const [key,ex] of active)end(key,ex,time,minute,false);active.clear();recent.clear();followUps.clear();nextScan=time;nextThought=null;}
+  if(time<lastTime||time-lastTime>18){for(const [key,ex] of active)end(key,ex,time,minute,false);active.clear();recent.clear();followUps.clear();nextScan=time;nearbyAgain=time;distantAgain=time;distantRoomLast.clear();nextThought=null;}
   lastTime=time;lastMinute=minute;
   if(paused){pausedAt??=time;return;}
   if(pausedAt!==null){
@@ -679,6 +1035,13 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
     const phase=playGenerated(ex,time);
     if(phase==='hold')continue;
     if(phase==='stop'){end(key,ex,time,minute,false);continue;}
+   }
+   if(stillHere&&ex.checkWorld){
+    const due=ex.lines.filter(l=>l.onset<=time-ex.start).length;
+    if(due>ex.worldCheckedTurns){
+     if(!ex.checkWorld()){end(key,ex,time,minute,false);continue;}
+     ex.worldCheckedTurns=due;
+    }
    }
    if(stillHere)utter(ex,time,minute);
    const answered=ex.everyday&&ex.transcript?.lines.length===ex.lines.length;
@@ -709,19 +1072,21 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
     const a=people[i],b=people[j],key=keyFor(a.id,b.id),tie=ties.get(key),script=authored.get(key);
     if(occupied.has(a.id)||occupied.has(b.id)||!match(a,b,room))continue;
     const moving=room==='street'&&[a,b].some(n=>n.walking||n.route?.length);
-    if(!purposefulSpeech&&groundedOnly&&moving&&(busierPublicLife||presented&&presentedRoom===room)){
+    if(groundedOnly&&moving&&(busierPublicLife||presented&&presentedRoom===room)&&(!purposefulSpeech||busierPublicLife)){
      const view=presentedRoom===room?presented:null;
-     const x=view?view.get(a.id):a,y=view?view.get(b.id):b;
+     const x=passingWitness?passingWitness(a):view?view.get(a.id):a,
+      y=passingWitness?passingWitness(b):view?view.get(b.id):b;
      const past=passedPairs.get(key);
      const usable=x&&y&&[x,y].every(n=>!stuckInTransit(n))&&
       (past===undefined||minute-past>=(busierPublicLife?15:45))&&[a,b].every(n=>novel(lastPass,n.id,minute,1));
      if(usable&&canGreet?.(x,y)!==false){
       const passing=passingGreeting(a,b,{minute,more:busierPublicLife,distance:distance(x,y),relation:social?.relation?.(a.id,b.id),tie,emotionFor});
-      if(passing)candidates.push({a,b,room,key,score:busierPublicLife?64:-10,passing});
+      if(passing)candidates.push({a,b,room,key,score:purposefulSpeech?-4:busierPublicLife?64:-10,passing});
      }
     }
     const continuation=pending.get(key);
-    if(!purposefulSpeech&&continuation&&minute-continuation.interrupted>=1&&!urgent(a)&&!urgent(b)&&!pressured(a)&&!pressured(b)&&!a.walking&&!b.walking){
+    if(continuation&&minute-continuation.interrupted>=1&&!urgent(a)&&!urgent(b)&&!pressured(a)&&!pressured(b)&&!a.walking&&!b.walking&&
+      (continuation.calendarKey?calendarContinuation(continuation,a,b,room==='street'?'street':room.split(':').at(-1),room):!purposefulSpeech)){
      candidates.push({a,b,room,key,score:125,continuation});continue;
     }
     const story=storyDialogue?.(a.id,b.id,minute);
@@ -730,19 +1095,20 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
     const maybeMarket=marketScene?.(a,b,{place,minute,groundedOnly}),shop=maybeMarket&&!usedMoments.has(maybeMarket.moment)?maybeMarket:null;
     const proposal=!shop&&!sceneStory&&propScene?.(a,b,{room,place,minute});
     const props=proposal&&!usedMoments.has(proposal.moment)?proposal:null;
-    const socialPlan=!shop&&!sceneStory&&!props?outings?.scene(a,b,{place,minute}):null;
+    const indoorOuting=groundedOnly&&place!=='street';
+    const socialPlan=!shop&&!sceneStory&&!props&&outings?.scene&&(!indoorOuting||continuityPresence(a,b,room,place))?
+     outings.scene(a,b,{place,minute}):null;
     const available=!sceneStory&&!shop&&!props&&!socialPlan;
     const relational=available?social?.relation?.(a.id,b.id):null;
     const extended=!purposefulSpeech&&available&&allowLongTalk?longNeighbourScene(a,b,{place,minute,relation:relational,tie,
      history:chapters.get(key)||[],recent:recentBeats,strictRecent:groundedOnly,respect:allowLongTalk}):null;
     const deep=!purposefulSpeech&&available&&allowClose?closeNeighbourScene(a,b,{place,minute,relation:relational,tie,
      history:(chapters.get(key)||[]).filter(r=>!longTalkInfo(r.beat)),recent:recentBeats,strictRecent:groundedOnly,respect:allowClose}):null;
-    const fact=available?worldScene?.(a,b,{place,minute,recent:lastTopics.get(key)||[]}):null;
+    const fact=available?(worldScene?.(a,b,{place,minute,recent:lastTopics.get(key)||[]})||scheduledFriendScene(a,b,{place,room,minute,time})):null;
     const grounded=!purposefulSpeech||fact?.documented||fact?.lesson||fact?.consultation||fact?.careerOffer?fact:null;
     const candidate=available?priorDecision?.(a,b,{place}):null;
-    const streetSafe=!candidate?.continuity||place!=='street'||room===presentedRoom&&presented?.has(a.id)&&presented.has(b.id)&&
-     roomToStop(presented.get(a.id),presented.get(b.id))&&canStopHere?.(presented.get(a.id),presented.get(b.id))!==false;
-    const follow=candidate&&streetSafe&&!usedMoments.has(candidate.moment)?candidate:null;
+    const presenceSafe=!candidate?.continuity||continuityPresence(a,b,room,place);
+    const follow=candidate&&presenceSafe&&!usedMoments.has(candidate.moment)?candidate:null;
     const update=follow?.continuity?follow:grounded?.documented&&!usedMoments.has(grounded.moment)?grounded:follow||extended||deep||grounded;
     const world=update&&!usedMoments.has(update.moment)?update:null;
     const proposed=world||props||shop||socialPlan||tie&&minute-tie.last<105?null:social?.scene(a,b,{place,minute});
@@ -750,7 +1116,71 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
     const memoryScene=!world&&!relation&&!socialPlan&&!props&&!shop&&!sceneStory&&(!tie||minute-tie.last>=(realTime?4:20))?
      memory?.scene(a,b,{place,minute,relationship:social?.relation?.(a.id,b.id),minAge:realTime?5:20}):null;
     const special=sceneStory||shop||props||socialPlan||world||relation||memoryScene;
-    if(purposefulSpeech&&!special)continue;
+    if(purposefulSpeech&&time>=distantAgain&&room!==presentedRoom&&workplaceSocialBreak?.(place)&&
+       !sceneStory&&!shop&&!props&&!world&&!socialPlan&&[a,b].every(n=>canChatBetweenTasks(n,place))&&
+       (relational?.enmity||0)<23&&(relational?.rivalry||0)<38&&(tie?.affinity||0)>-4&&
+       minute-(distantRoomLast.get(room)??-Infinity)>=35){
+     const pairRows=log.slice(-100).filter(row=>row.place===place&&row.people.includes(a.id)&&row.people.includes(b.id));
+     // A real finished work exchange gives colleagues a natural opening to
+     // change topics. Never start a new scene during a task or a transaction.
+     const recentWork=pairRows.some(r=>r.outcome==='complete'&&minute-r.minute>=0&&minute-r.minute<=8&&
+      r.context?.every(c=>c.kind==='work')&&r.lines.some(([,line])=>/relevé|quart/i.test(line)));
+     const past=pairRows.filter(row=>PERSONAL_SUBJECTS.has(row.subject));
+     if(recentWork&&!past.some(r=>minute-r.minute<90)){
+      const talk=personalPause(a,b,minute,past,place,relational,'between-tasks',tie);
+      if(talk){candidates.push({a,b,room,key,score:42,nearby:talk.lines,subject:talk.subject,bond:talk.bond,socialMove:talk.socialMove,autonomous:true,betweenTasks:true});continue;}
+     }
+    }
+    if(purposefulSpeech&&!special){
+     if((friendDialogue[key]?.place===place||a.plan.calendarVenue===place&&b.plan.calendarVenue===place)&&a.plan.meetingId===key&&b.plan.meetingId===key)continue;
+     // Give first refusal to real business, goals and planned encounters.
+     // This local fallback only starts among two nearby people already at liberty.
+     const x=presented?.get(a.id),y=presented?.get(b.id);
+     const history=passedPairs.get(key),driveA=conversationInitiative(a),driveB=conversationInitiative(b);
+     const initiative=Math.max(driveA,driveB),cooldown=Math.round(clamp(25+(52-initiative)*.34,16,38));
+     if(time>=nearbyAgain&&observer&&room===presentedRoom&&x&&y&&
+        [x,y].every(n=>idleSocialReady(n)&&distance(n,observer)<=10)&&
+        (history===undefined||minute-history>=cooldown)&&
+        (place!=='street'||roomToStop(x,y)&&canStopHere?.(x,y)!==false)&&
+        canNearbyTalk?.(x,y,place)!==false&&
+        (relational?.enmity||0)<23&&(relational?.rivalry||0)<38&&(tie?.affinity||0)>-4&&
+        distance(x,y)>0.6&&distance(x,y)<=(place==='street'?2.55:3.6)){
+      const past=log.slice(-100).filter(row=>row.minute<=minute&&row.people.includes(a.id)&&row.people.includes(b.id)&&PERSONAL_SUBJECTS.has(row.subject));
+      const natural=generatePublicSocial&&autonomousPublicTalk?.(place)&&personalPause(a,b,minute,past,place,relational,'nearby',tie);
+      if(natural)candidates.push({a,b,room,key,score:-5,nearby:natural.lines,subject:natural.subject,bond:natural.bond,
+       socialMove:natural.socialMove,autonomous:true,nearbyWitness:true});
+      else{
+      const variants=nearbyTopics[place]||nearbyTopics.public;
+      const topicIndex=(hash(key)+Math.floor(minute/25))%variants.length;
+      const sentences=variants[topicIndex];
+      const ids=Math.abs(driveA-driveB)>=8?(driveA>driveB?[a.id,b.id]:[b.id,a.id]):hash(key+':'+Math.floor(minute/25))%2?[a.id,b.id]:[b.id,a.id];
+      candidates.push({a,b,room,key,score:-5+(initiative-52)*.05,nearby:sentences.map((text,i)=>({
+       speakerId:ids[i%2],listenerId:ids[1-i%2],text
+      }))});
+      }
+     }
+     // The active simulation also knows who actually arrived at another
+     // public venue. Do not require a rendered actor or the player's presence.
+     const strained=socialBondForDialogue(relational,tie)==='strained';
+     const canSharePause=!strained||place!=='street'&&(relational?.enmity||0)<70&&(relational?.rivalry||0)<78;
+     const distanceCooldown=strained?65:cooldown;
+     if(time>=distantAgain&&room!==presentedRoom&&autonomousPublicTalk?.(place)&&
+        (history===undefined||minute-history>=distanceCooldown)&&
+        [a,b].every(idleSocialReady)&&
+        (place!=='street'||roomToStop(a,b)&&streetPauseSpace(a,b,people)&&canGreet?.(a,b)!==false)&&
+        canSharePause){
+      const previous=log.slice(-100).filter(row=>row.minute<=minute&&row.people.includes(a.id)&&row.people.includes(b.id)&&
+       PERSONAL_SUBJECTS.has(row.subject));
+      const readyAt=Math.max(0,...previous.map(row=>row.minute));
+      const chance=strained?.11:clamp(.33+(initiative-50)*.009+(relational?.friendship||0)*.002,.12,.92);
+      if((!previous.length||minute-readyAt>=distanceCooldown)&&
+         hash(key+':independent:'+Math.floor(minute/5))%100<100*chance){
+       const talk=personalPause(a,b,minute,previous,place,relational,'',tie);
+       if(talk)candidates.push({a,b,room,key,score:-10+initiative*.05,nearby:talk.lines,subject:talk.subject,bond:talk.bond,socialMove:talk.socialMove,autonomous:true});
+      }
+     }
+     continue;
+    }
     if(streetGrounding&&place==='street'&&!sceneStory&&!shop&&!props&&!socialPlan&&!world?.cue&&!world?.documented&&!memoryScene&&!(purposefulSpeech&&relation))continue;
     if(!special&&groundedOnly&&(a.walking||b.walking||a.route?.length||b.route?.length||
      (pressured(a)||pressured(b))&&!(busierPublicLife&&onSameShift(a,b,place))))continue;
@@ -776,17 +1206,39 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
     candidates.push({a,b,room,key,script,tie,score,sceneStory,shop,props,socialPlan,world,relation,memoryScene,interest});
    }
   }
-  candidates.sort((a,b)=>(allowDistantSpeech?Number(b.room===presentedRoom)-Number(a.room===presentedRoom):0)||b.score-a.score);
+  candidates.sort((a,b)=>(allowDistantSpeech?Number(b.room===presentedRoom)-Number(a.room===presentedRoom):0)||Number(!!a.autonomous)-Number(!!b.autonomous)||
+   (a.autonomous?(distantRoomLast.get(a.room)??-1)-(distantRoomLast.get(b.room)??-1):0)||b.score-a.score);
   for(const c of candidates){
    if(active.size>=MAX_ACTIVE)break;
    if((roomUse.get(c.room)||0)>=MAX_PER_ROOM||occupied.has(c.a.id)||occupied.has(c.b.id)||groundedOnly&&c.world?.beat&&!novel(beatSeen,c.world.beat,minute,20)||(c.shop&&usedMoments.has(c.shop.moment)||c.props&&usedMoments.has(c.props.moment)||c.world&&usedMoments.has(c.world.moment)))continue;
+   if(c.nearby){
+    if(time<(c.autonomous?distantAgain:nearbyAgain)||roomUse.has(c.room))continue;
+    const ids=[c.a.id,c.b.id],place=c.room==='street'?'street':c.room.split(':').at(-1);
+    if(c.autonomous&&c.room!==presentedRoom&&distantTalkWitness&&distantTalkWitness(c.a,c.b,place)!==true)continue;
+    let duration=0;
+    const lines=c.nearby.map((line,i)=>{
+     const onset=duration;duration+=Math.max(3.25,polishedTurnDuration(line.text,line.speakerId));
+     return {...line,key:'voisins-'+serial+'-'+i,turn:i,onset,until:duration};
+    });
+    serial++;
+    const ex={room:c.room,members:ids,keys:[c.a.plan.key,c.b.plan.key],start:time,end:time+duration,lines,
+     minimumSpoken:2,place,subject:c.subject||(place==='cafe'?'Une pause au café':place==='street'?'En se croisant dans la ville':'Une pause entre voisins'),
+     minute:Math.floor(minute),context:[c.a,c.b].map(n=>contextAtStart(n,place)),casual:true,autonomous:!!c.autonomous,betweenTasks:!!c.betweenTasks,bond:c.bond,socialMove:c.socialMove};
+    if(c.autonomous&&generatePublicSocial)prepareGenerated(ex,[c.a,c.b],time,{fallback:true,generator:generatePublicSocial});
+    active.set(c.key,ex);
+    if(c.autonomous&&!c.nearbyWitness){distantAgain=time+duration+18;distantRoomLast.set(c.room,minute);}
+    else nearbyAgain=time+duration+18;
+    mark(passedPairs,c.key,minute);for(const id of ids)occupied.add(id);
+    roomUse.set(c.room,1);utter(ex,time,minute);
+    continue;
+   }
    if(c.passing){
     const ids=[c.a.id,c.b.id],shortLines=c.passing.lines.map((l,i)=>({...l,key:'voisins-'+serial+'-'+i,turn:i,onset:i*1.1,until:(i+1)*1.1}));
     serial++;
     const ex={room:c.room,members:ids,keys:[c.a.plan.key,c.b.plan.key],start:time,end:time+2.2,
      lines:shortLines,minimumSpoken:2,place:'street',subject:PASSING,passing:true,
      minute:Math.floor(minute),context:[c.a,c.b].map(n=>contextAtStart(n,'street'))};
-    if(!prepareGenerated(ex,[c.a,c.b],time))continue;
+    if(!purposefulSpeech&&!prepareGenerated(ex,[c.a,c.b],time))continue;
     active.set(c.key,ex);
     mark(passedPairs,c.key,minute);for(const id of ids){occupied.add(id);mark(lastPass,id,minute);}
     roomUse.set(c.room,(roomUse.get(c.room)||0)+1);
@@ -842,7 +1294,8 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    });
    serial++;
    const ex={room:c.room,members:[a.id,b.id],keys:[a.plan.key,b.plan.key],start:time,end:endAt,delta:response.delta,lines,story:c.sceneStory?.id,
-    minute:clamp(Math.floor(minute),0,1e8),place,...(response.cue?{cue:response.cue}:{}),context:[a,b].map(n=>contextAtStart(n,place)),reward:response.reward,beat:response.beat,report:response.report,mood:response.mood,move:response.move,service:response.service,outing:response.outing,memory:response.memory,longTalk:response.longTalk===true,consultation:response.consultation,careerOffer:response.careerOffer,goalContact:response.goalContact,topic:response.topic,thread:response.thread,subject:response.continuity||response.goalContact?response.topic.slice(0,95):!specialStreetScene(c)?neighbourSubject(response.topic,place):'',everyday:groundedOnly&&!specialStreetScene(c),contentStart:approach?2:0,minimumSpoken:approach&&lines.length>=5?4:2};
+    witnessedPresence:response.continuity===true||groundedOnly&&place!=='street'&&!!response.outing,
+    minute:clamp(Math.floor(minute),0,1e8),place,...(response.cue?{cue:response.cue}:{}),context:[a,b].map(n=>contextAtStart(n,place)),reward:response.reward,beat:response.beat,report:response.report,mood:response.mood,move:response.move,service:response.service,outing:response.outing,memory:response.memory,longTalk:response.longTalk===true,consultation:response.consultation,careerOffer:response.careerOffer,goalContact:response.goalContact,topic:response.topic,thread:response.thread,scheduledFriend:response.scheduledFriend===true,subject:response.continuity||response.goalContact||response.scheduledFriend?response.topic.slice(0,95):!specialStreetScene(c)?neighbourSubject(response.topic,place):'',everyday:groundedOnly&&!specialStreetScene(c),contentStart:approach?2:0,minimumSpoken:response.scheduledFriend===true?1:approach&&lines.length>=5?4:2};
    // Scene lines that trigger a world transaction or a precise story proof
    // remain canonical; ordinary or relationship exchanges are composed anew.
    const freeSpeech=!purposefulSpeech&&!c.world?.lesson&&!ex.goalContact&&!ex.story&&!ex.report&&!ex.memory&&!ex.move&&!ex.service&&!ex.outing&&!ex.consultation&&!ex.careerOffer&&!c.shop&&!c.props&&ex.reward!=='transaction';
@@ -918,11 +1371,13 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    const actors=ex.members.map(id=>byId.get(id)),[a,b]=actors;
    if(actors.some(a=>!a||distance(a,observer)>12)||actors.some((a,i)=>actors.slice(i+1).some(b=>distance(a,b)>5.3)))continue;
    if(actors.some(stuckInTransit))continue;
-   const line=ex.lines.find(l=>time-ex.start<l.until);
-   // Bubbles are immediate, while the archive still requires a genuine
-   // reply. A brief encounter may leave the view before its second turn.
-   const displayUntil=ex.lines.filter(turn=>turn.onset<=time-ex.start).length;
-   const curb=!ex.group&&!ex.passing&&ex.room==='street'&&roomToStop(a,b)&&canStopHere?.(a,b)!==false;
+   const answer=(ex.contentStart||0)+3, pendingOuting=ex.outing?.status==='planned'&&!!outings?.canComplete;
+   const checked=i=>(!ex.checkWorld||i<ex.worldCheckedTurns)&&(!pendingOuting||
+    i<answer||i===answer&&ex.outingAnswerChecked||i>answer&&(ex.outingSettled||ex.outingWithdrawn));
+   const line=ex.lines.find((l,i)=>time-ex.start<l.until&&checked(i));
+   // Transactional lines stay hidden until the engine can speak them.
+   const displayUntil=ex.lines.filter((turn,i)=>turn.onset<=time-ex.start&&checked(i)).length;
+   const curb=!ex.group&&!ex.passing&&!ex.casual&&ex.room==='street'&&roomToStop(a,b)&&canStopHere?.(a,b)!==false;
    const hold=curb&&time-ex.start<14?ex.members.map((id,i)=>{
     const n=byId.get(id),other=byId.get(ex.members[1-i]);return {id,partnerId:other.id,exchangeId:ex.lines[0].key,
      startedAt:ex.start,expiresAt:Math.min(ex.end,ex.start+14),planKey:ex.keys[i],heading:Math.atan2(other.x-n.x,other.z-n.z)};
@@ -948,6 +1403,9 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
    if(!validSocialLog(row,id=>cast.has(id)))return false;
    addRow(row);return true;
   },
+  heardTopic:(subject,ids,since)=>Array.isArray(ids)&&ids.length===2&&log.some(r=>
+   r.subject===subject&&r.minute>since&&r.people.length===2&&ids.every(id=>r.people.includes(id))&&
+   r.outcome==='complete'&&!r.privateAside&&r.lines.length>=4),
   objectTalk:(resident,topic,minute,publicPlace)=>recentPublicObjectTalk(log,{resident,topic,minute,publicPlace}),
   continuity:(minute)=>livingThreadIndex(log,minute).pending,
   archive:()=>({version:archiveVersion,omitted,rows:log.map(copyLog)}),
@@ -955,7 +1413,7 @@ export function createNeighbourLife({residents=[],saved,storyDialogue,canInterac
   snapshot:()=>{
    const continuing=new Map(pending);
    for(const [key,ex] of active){
-    const entry=trafficInterrupted(ex)?null:ex.resumeEntry&&!ex.transcript?ex.resumeEntry:pauseEntry(ex,lastMinute);
+    const entry=ex.casual||trafficInterrupted(ex)?null:ex.resumeEntry&&!ex.transcript?ex.resumeEntry:pauseEntry(ex,lastMinute);
     if(entry)continuing.set(key,entry);
    }
    return {version:1,ties:[...ties.entries()].map(([key,t])=>[key,t.count,t.affinity,t.last]),omitted,
@@ -978,7 +1436,8 @@ const validMinute=n=>Number.isInteger(n)&&n>=0&&n<=1e8;
 const resumeText=(s,max=165)=>typeof s==='string'&&s.length<=max;
 const validResume=r=>r&&Object.keys(r).length===4&&validMinute(r.minute)&&contextPlace(r.place)&&resumeText(r.topic)&&resumeText(r.question);
 export function validSocialPending(row,known){
- return row&&Object.keys(row).every(k=>['people','minute','interrupted','place','topic','question','remaining','delta','beat','longTalk'].includes(k))&&
+ return row&&Object.keys(row).every(k=>['people','minute','interrupted','place','topic','question','remaining','delta','beat','longTalk','calendarKey'].includes(k))&&
+  (row.calendarKey===undefined||calendarFriendKey(row.calendarKey)&&!row.beat&&!row.longTalk&&row.place!=='street')&&
   validResume({minute:row.minute,place:row.place,topic:row.topic,question:row.question})&&validMinute(row.interrupted)&&row.interrupted>=row.minute&&
   Number.isInteger(row.delta)&&row.delta>0&&row.delta<=6&&Array.isArray(row.people)&&row.people.length===2&&row.people[0]!==row.people[1]&&row.people.every(known)&&
   (row.beat===undefined||!!(chapterInfo(row.beat)||longTalkInfo(row.beat)))&&(row.longTalk===undefined||row.longTalk===true&&!!longTalkInfo(row.beat))&&
@@ -999,8 +1458,9 @@ function validGroup(row){
 const socialOutcomes=new Set(['active','complete','deferred','disagreement','interrupted','thought','action']);
 export const validObservationEventId=id=>typeof id==='string'&&/^nh-(?:legacy-)?[1-9][0-9]{0,14}$/.test(id);
 export function validSocialLog(row,known){
- return row&&Object.keys(row).every(k=>['lines','minute','outcome','people','place','story','thoughts','turnThoughts','action','context','beat','resume','group','subject','decision','origin','eventId','privateAside','thread'].includes(k))&&(!Object.hasOwn(row,'eventId')||validObservationEventId(row.eventId))&&(!Object.hasOwn(row,'origin')||row.origin==='openai'&&row.outcome!=='action')&&(!Object.hasOwn(row,'group')||validGroup(row))&&
+ return row&&Object.keys(row).every(k=>['lines','minute','outcome','people','place','story','thoughts','turnThoughts','action','context','beat','resume','group','subject','decision','origin','eventId','privateAside','thread','calendarSpeech'].includes(k))&&(!Object.hasOwn(row,'eventId')||validObservationEventId(row.eventId))&&(!Object.hasOwn(row,'origin')||row.origin==='openai'&&row.outcome!=='action')&&(!Object.hasOwn(row,'group')||validGroup(row))&&
   (!Object.hasOwn(row,'privateAside')||row.privateAside===true&&!['thought','action'].includes(row.outcome))&&
+  (!Object.hasOwn(row,'calendarSpeech')||row.calendarSpeech===true&&!['thought','action'].includes(row.outcome)&&row.place!=='street'&&row.people?.length===2&&!row.group&&!row.origin&&!row.story)&&
   (!Object.hasOwn(row,'thread')||validLivingThread(row))&&
   (!Object.hasOwn(row,'decision')||validSharedMove(row))&&
   (!Object.hasOwn(row,'subject')||!['action','thought'].includes(row.outcome)&&typeof row.subject==='string'&&row.subject.length>0&&row.subject.length<=95)&&
@@ -1009,7 +1469,7 @@ export function validSocialLog(row,known){
   Number.isInteger(row.minute)&&row.minute>=0&&row.minute<=1e8&&typeof row.place==='string'&&/^[a-z_]{1,40}$/.test(row.place)&&
   typeof row.story==='string'&&/^(?:(?:signal|eau|table):[012])?$/.test(row.story)&&socialOutcomes.has(row.outcome)&&
   Array.isArray(row.people)&&((row.outcome==='action'&&row.people.length===1)||(row.outcome==='thought'&&row.people.length===1)||row.outcome!=='action'&&(row.group||row.people.length===2)&&row.people[0]!==row.people[1])&&row.people.every(known)&&
-  (!Object.hasOwn(row,'context')||!['action','thought'].includes(row.outcome)&&Array.isArray(row.context)&&row.context.length===row.people.length&&row.context.every((c,i)=>
+  (!Object.hasOwn(row,'context')||row.outcome!=='action'&&Array.isArray(row.context)&&row.context.length===row.people.length&&row.context.every((c,i)=>
    c&&Object.keys(c).sort().join(',')==='at,detail,id,kind,target'&&c.id===row.people[i]&&contextKind.has(c.kind)&&c.at===row.place&&
    (c.target===''||c.kind==='moving'&&contextPlace(c.target))&&(c.kind!=='moving'||c.at==='street')&&
    typeof c.detail==='string'&&c.detail.length<=82&&c.detail===contextText(c.detail,82)))&&

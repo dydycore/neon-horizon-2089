@@ -44,12 +44,15 @@ export function cafeViewOfStreet(mesh,link){
 // Keep original vertex slots so separately tracked façade ranges stay valid.
 export function carveCafeStreetVolume(mesh,link){
  const {door,nx,nz,tx,tz,s}=link;
+ return carveStreetInteriorVolume(mesh,link,{halfWidth:s*5.96,near:.10,far:s*14.03,bottom:.115,top:3.64});
+}
+export function carveStreetInteriorVolume(mesh,{door,nx,nz,tx,tz},{halfWidth,near,far,bottom,top}){
  const across=(x,z)=>(x-door.x)*tx+(z-door.z)*tz;
  const inward=(x,z)=>-((x-door.x)*nx+(z-door.z)*nz);
  const bounds=[
-  (x,y,z)=>across(x,z)+s*5.96,(x,y,z)=>s*5.96-across(x,z),
-  (x,y,z)=>inward(x,z)-.10,(x,y,z)=>s*14.03-inward(x,z),
-  (x,y,z)=>y-.115,(x,y,z)=>3.64-y,
+  (x,y,z)=>across(x,z)+halfWidth,(x,y,z)=>halfWidth-across(x,z),
+  (x,y,z)=>inward(x,z)-near,(x,y,z)=>far-inward(x,z),
+  (x,y,z)=>y-bottom,(x,y,z)=>top-y,
  ];
  const end=mesh.length;
  let count=0;

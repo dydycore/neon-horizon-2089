@@ -33,7 +33,7 @@ export function validateResidentInitiatives(saved,known){
  }
  return true;
 }
-export function createResidentInitiatives({residents=[],profiles={},saved,relation,personality,venueOpen,baseAt,invest,onEvent,onVerified}={}){
+export function createResidentInitiatives({residents=[],profiles={},saved,relation,personality,venueOpen,baseAt,invest,canExploreProject,canWitnessProject,adjustEmotion,onEvent,onVerified}={}){
  const cast=new Map(residents.map(n=>[n.id,n])),known=id=>cast.has(id);
  const rows=(validateResidentInitiatives(saved,known)?saved.rows:[]).filter(r=>spec(r.actor,profiles)).map(r=>({...r}));
  const latest=new Map(rows.map(r=>[r.actor,r])),seeking=new Map(),progress=new Map(),lastAdvisor=new Map();
@@ -106,7 +106,8 @@ export function createResidentInitiatives({residents=[],profiles={},saved,relati
   const dominant=Object.entries(score).sort((a,b)=>b[1]-a[1])[0][0];
   const nuance=reaction==='verified'&&remaining>.35?'fierté':reaction==='advised'&&remaining>.35?'soulagement':
    reaction==='blocked'&&remaining>.35?(analytic?'frustration':'inquiétude'):u>=16?'fatigue et tension':dominant==='joie'?'calme':'un peu sur la réserve';
-  return {dominant,nuance,scores:score};
+  const baseline={dominant,nuance,scores:score};
+  return adjustEmotion?.(n.id,minute,baseline)??baseline;
  }
  const canAsk=(a,b,m)=>m-(lastAdvisor.get(b.id)??-999)>=15&&(b.xp>=1||profiles[a.id].work!==profiles[b.id].work);
  function advance({minute,locate,locateWitness,paused=false}={}){
@@ -123,7 +124,7 @@ export function createResidentInitiatives({residents=[],profiles={},saved,relati
    if(stage==='blocked'){
     if(!resourcesOk(n)||minute-l.minute<4){seeking.delete(n.id);continue;}
     const old=seeking.get(n.id),peer=old&&cast.get(old.id),where=peer&&actual(peer,locate);
-    if(old&&old.until>minute&&idle(peer)&&where?.venueId===old.place&&canAsk(n,peer,minute)&&Number.isFinite(score(n,peer)))continue;
+    if(old&&old.until>minute&&idle(peer)&&where?.venueId===old.place&&venueOpen?.(old.place,minute)===true&&canAsk(n,peer,minute)&&Number.isFinite(score(n,peer)))continue;
     seeking.delete(n.id);
     if(n.plan?.kind!=='leisure'||n.plan.meetingId||n.plan.communityDuty||n.plan.directorTag&&n.plan.directorTag!=='visit'&&n.plan.directorTag!=='study')continue;
     const choices=[...cast.values()].filter(b=>b.id!==n.id&&idle(b)&&canAsk(n,b,minute)).map(b=>({b,where:actual(b,locate),score:score(n,b)}))
@@ -133,6 +134,7 @@ export function createResidentInitiatives({residents=[],profiles={},saved,relati
     continue;
    }
    if(!idle(n)||n.plan.kind!=='work'||n.plan.place!==p.work){progress.delete(n.id);continue;}
+   if(!stage&&canExploreProject?.(n,Math.floor(minute),()=>locateWitness?.(n))===false){progress.delete(n.id);continue;}
    const loc=actual(n,locate);
    if(!loc||loc.venueId!=='street'&&loc.venueId!==p.work||loc.venueId==='street'&&!['jardin','place'].includes(p.work)&&!n.plan.outdoor||
     venueOpen?.(p.work,minute)===false){progress.delete(n.id);continue;}
@@ -151,7 +153,8 @@ export function createResidentInitiatives({residents=[],profiles={},saved,relati
     const ownerPlace=locateWitness?.(n),observerPlace=observer&&locateWitness?.(observer);
     const witnessed=ownerPlace?.type==='venue'&&observerPlace?.type==='venue'&&ownerPlace.venueId===p.work&&
      observerPlace.venueId===p.work&&ownerPlace.buildingId===observerPlace.buildingId&&
-     ownerPlace.level===observerPlace.level&&pair(n,observer,locateWitness);
+     ownerPlace.level===observerPlace.level&&pair(n,observer,locateWitness)&&
+     canWitnessProject?.(n,observer,ownerPlace)!==false;
     record(n,'verified',minute,p.work,l.partner,witnessed);
    }
   }
@@ -170,6 +173,7 @@ export function createResidentInitiatives({residents=[],profiles={},saved,relati
   if(!aim||aim.until<=m||latest.get(n.id)?.stage!=='blocked'||!resourcesOk(n)||!idle(peer)||
    base.kind!=='leisure'||base.meetingId||base.communityDuty||venueOpen?.(aim.place,m)!==true)return null;
   return {...base,key:base.key+'|counsel|'+aim.id,place:aim.place,outdoor:false,serviceInterior:true,directorTag:'visit',
+     ...(n.id==='nova'?{consultationPeer:aim.id}:{}),
    label:'Va demander conseil à '+getName(aim.id)+' pour son projet'};
  }
  function scene(a,b,{place,minute,locate}){
@@ -232,6 +236,7 @@ export function createResidentInitiatives({residents=[],profiles={},saved,relati
   }).filter(Boolean).sort((a,b)=>(b.result||b.reaction||b.transmission).minute-(a.result||a.reaction||a.transmission).minute);
  }
  return Object.freeze({advance,route,scene,complete,reply,causalView,solved:id=>latest.get(id)?.stage==='verified',
+  sociabilityFor(id){const n=cast.get(id);return n?drive(n).sociability:null;},
   emotionFor(id,minute){const n=cast.get(id);return n?temperament(n,minute):null;},
   report(id,minute){const n=cast.get(id),p=profiles[id];if(!n||!spec(id,profiles))return null;
    const l=latest.get(id),target=seeking.get(id);

@@ -115,3 +115,18 @@ test('residents leave a closed-venue outdoor fallback, keep protected obligation
  }
  assert.ok(variants.size>=3);t.diagnostic(JSON.stringify({closedOutdoor:initial.length,moved:moved.size,completedAtHome:completed.size,protectedWorkers:workers.length,homeVariations:variants.size}));
 });
+
+test('a blocked route to the home counter cannot credit an unobserved chore',()=>{
+ const sim=at(1280),n=sim.get('kael');
+ let witnessed=false;
+ sim.setHouseholdPresence?.((id,key,task)=>witnessed&&id===n.id&&key===n.plan.key&&task==='clean');
+ play(sim,20);
+ assert.equal(n.homeRoutine.seconds,0);
+ assert.equal(n.homeRoutine.last,undefined);
+ witnessed=true;play(sim,7.25);
+ assert.equal(n.homeRoutine.seconds,7.25);
+ witnessed=false;play(sim,20);assert.equal(n.homeRoutine.seconds,7.25);
+ witnessed=true;play(sim,12);
+ assert.equal(n.homeRoutine.last.task,'clean');
+ assert.equal(n.plan.homeTask,'tidy');
+});

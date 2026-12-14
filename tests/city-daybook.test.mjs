@@ -36,6 +36,12 @@ test('actual food confirms only the matching plan mark; a failed meal is explici
  assert.deepEqual(evt(day).filter(r=>r.kind==='meal').map(r=>r.place),['home']);
  actor.plan=plan('night','rest','home');day.observe({minute:19});
  assert.equal(evt(day).filter(r=>r.kind==='meal_unconfirmed').length,1);
+ const reloaded=createCityDaybook({residents:[actor],saved:day.snapshot()});
+ const rows=reloaded.timeline({minute:19,category:'meals'});
+ assert.deepEqual(rows.map(e=>[e.kind,e.place,e.minute]),[['meal','home',18],['meal_unconfirmed','cafe',17]]);
+ assert.equal(rows[1].detail,'Créneau terminé sans repas confirmé');
+ assert.equal(reloaded.timeline({minute:19}).filter(e=>e.kind==='meal_unconfirmed').length,1);
+ assert.equal(reloaded.timeline({minute:19,category:'work'}).filter(e=>e.kind==='meal_unconfirmed').length,0);
 });
 test('small walks at the same activity do not become repeated departures or arrivals',()=>{
  const actor={...n},day=createCityDaybook({residents:[actor]});
@@ -229,4 +235,55 @@ test('GOD-T03: the choices view accepts only the genuine refusal observation, no
  assert.deepEqual(read.privateVisitBoundaries(660),[]);
  assert.deepEqual(read.privateVisitBoundaries(663),[{id:'nova',minute:661}]);
  assert.deepEqual(read.privateVisitBoundaries(12000),[]);
+});
+
+test('a witnessed public bathroom break never reports that the resident went home',()=>{
+ const actor={...n,toilet:96,plan:plan('shift','work','bar')};
+ let view={kind:'room',loc:{type:'venue',venueId:'bar'},label:'Bar Le Virage'};
+ const presence=()=>view;
+ const day=createCityDaybook({residents:[actor]});
+ day.observe({minute:695,presence});
+ actor.plan={...plan('urgent-bar','hygiene','bar','Prend une courte pause'),publicToilet:true};
+ day.observe({minute:695.1,presence});
+ const report=()=>day.report(actor.id,{minute:696,presence});
+ assert.equal(report().current.activity,'Prend une courte pause');
+ assert.equal(report().current.place,'bar');
+ const pause=report().events.find(r=>r.kind==='activity'&&r.task==='hygiene');
+ assert.equal(pause.detail,'Prend une courte pause');assert.equal(pause.place,'bar');
+ view={kind:'unknown'};
+ assert.equal(report().current.status,'pending');
+ actor.plan=plan('home-break','hygiene','home');
+ view={kind:'private',ownHome:true};
+ day.observe({minute:696,presence});
+ assert.equal(report().current.status,'at_home');
+ assert.equal(report().current.activity,'Passe aux toilettes chez soi');
+ assert.equal(report().events.filter(r=>r.kind==='activity').at(-1).detail,'Prend une pause à la maison');
+});
+
+test('the same public break label applies to an observed park stop without exposing the fixture',()=>{
+ const actor={...n,toilet:96,plan:plan('park-walk','leisure','jardin'),destination:{x:26,z:-36}};
+ const presence=()=>({kind:'street',publicArea:{id:'jardin',label:'Jardin'},position:{x:26,z:-36}});
+ const day=createCityDaybook({residents:[actor]});
+ day.observe({minute:700,presence});
+ actor.plan={...plan('urgent-park','hygiene','jardin','Prend une courte pause au jardin'),parkToilet:true,outdoor:true};
+ day.observe({minute:700.1,presence});
+ const report=day.report(actor.id,{minute:700.2,presence});
+ assert.equal(report.current.activity,'Prend une courte pause');assert.equal(report.current.place,'jardin');
+ assert.equal(report.events.at(-1).detail,'Prend une courte pause');assert.equal(report.events.at(-1).place,'jardin');
+});
+
+test('a chore finished just before reloading is recovered at its original date without duplicating it',()=>{
+ const actor={...n,plan:plan('after-midnight','rest','home'),homeRoutine:{last:{id:'home:h0:quiet:1',task:'tidy',minute:1439}}};
+ const day=createCityDaybook({residents:[actor]});
+ day.observe({minute:1440});
+ assert.equal(day.report(actor.id,{minute:1440,day:2}).events.length,0);
+ const [event]=day.report(actor.id,{minute:1440,day:1}).events;
+ assert.equal(event.kind,'home_done');assert.equal(event.minute,1439);assert.equal(event.place,'home');
+ const reloaded=createCityDaybook({residents:[actor],saved:day.snapshot()});
+ reloaded.observe({minute:1440});
+ assert.equal(reloaded.timeline({minute:1441,category:'domestic'}).length,1);
+ assert.equal(validateCityDaybook(reloaded.snapshot(),[actor.id]),true);
+ const later=createCityDaybook({residents:[actor]});
+ later.observe({minute:1460});
+ assert.deepEqual(later.timeline({minute:1460,category:'domestic'}),[]);
 });

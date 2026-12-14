@@ -36,6 +36,8 @@ export const KEEPSAKE_ITEMS=Object.freeze([
 export const RECOVERY_ITEMS=Object.freeze([
  {id:'canette',name:'Canette vide',category:'consigne',depositValue:1,sellValue:0,maxStack:20,description:'Contenant du jeu à rapporter dans une borne de consigne.'},
  {id:'bouteille',name:'Bouteille consignée',category:'consigne',depositValue:2,sellValue:0,maxStack:20,description:'Bouteille vide du jeu acceptée par les bornes de consigne.'},
+ {id:'terre_toit',name:'Sac de terre pour bac',category:'jardin',depositValue:0,sellValue:0,maxStack:4,description:'Avec une dose d’engrais, renouvelle les réserves du bac extérieur du 101 après les récoltes de départ.'},
+ {id:'engrais_toit',name:'Dose d’engrais pour bac',category:'jardin',depositValue:0,sellValue:0,maxStack:4,description:'Avec un sac de terre, recharge un cycle de culture sur le 101. Il faut encore de l’eau du robinet.'},
  {id:'semence_baie_azur',name:'Semences de baie azur',category:'jardin',depositValue:0,sellValue:0,maxStack:4,description:'Un sachet pour le bac extérieur du 101. Il faut aussi de la terre, de l’engrais et de l’eau.'},
  {id:'ferraille',name:'Métal de récupération',category:'materiaux',depositValue:0,sellValue:2,maxStack:20,description:'Morceau de métal déposé pour le réemploi dans la ville fictive.'},
  {id:'composant',name:'Composant récupérable',category:'materiaux',depositValue:0,sellValue:4,maxStack:20,description:'Pièce de réemploi fictive que le pawn shop peut acheter.'},
@@ -44,7 +46,10 @@ export const RECOVERY_ITEMS=Object.freeze([
  ...KEEPSAKE_ITEMS
 ].map(Object.freeze));
 /** Stable, bounded street anchors. No arbitrary caller-authored pickup can mint an item. */
+export const ARRIVAL_TRACE='Le papier est encore tiède. Deux signaux ont la même heure, mais leurs courbes ne se superposent pas. À côté, le contact de la porte de service est resté fermé.';
 export const ARRIVAL_NOTE='Si tu lis ceci, tu as bien traversé. Ne donne pas ton nom à la première borne. Cherche au café le témoin qui se souvient d’une date impossible. Sur la poignée de la valise : trois traits, celui du milieu interrompu.';
+export const STARTER_CREDITS=40;
+const LEGACY_STARTER_CREDITS=18;
 export const STARTER_POINT=Object.freeze({id:'valise_depart',itemId:'valise',quantity:1,x:.2,z:24.8,label:'Valise laissée pour Cindy',repeat:'once',starter:true});
 const binsById=new Map(STREET_BINS.map(b=>[b.id,b]));
 const BINNED_CANS = Object.freeze({
@@ -59,7 +64,7 @@ const GROUND_CANS=Object.freeze({
  canette_cafe:{x:12.95,z:13.1,label:'Canettes au coin du café'},
  canette_marche:{x:-12.95,z:-5,label:'Canettes contre le coin du marché'},
  canette_place:{x:21.4,z:-34.7,label:'Canettes au bord du Jardin des résonances'},
- canette_gare:{x:-12.9,z:-94.9,label:'Canettes contre le mur près de la gare'}
+ canette_gare:{x:-12.9,z:-94.9,label:'Canettes contre le mur près du centre d’approvisionnement'}
 });
 const locateRecoveryPoint=point=>{
  const bin=binsById.get('trash-'+BINNED_CANS[point.id]);
@@ -76,7 +81,7 @@ export const RECOVERY_POINTS=Object.freeze([
  {id:'canette_place',itemId:'canette',quantity:2,x:6.4,z:-47,label:'Canettes au bord de la place',repeat:'daily'},
  {id:'composant_fabrique',itemId:'composant',quantity:1,x:6.4,z:-65,label:'Composant dans le bac de réemploi',repeat:'daily'},
  {id:'pendentif_dons',itemId:'pendentif',quantity:1,x:-6.4,z:-72,label:'Pendentif dans un bac de dons',repeat:'once'},
- {id:'canette_gare',itemId:'canette',quantity:3,x:-6.4,z:-91,label:'Canettes près de la gare',repeat:'daily'},
+ {id:'canette_gare',itemId:'canette',quantity:3,x:-6.4,z:-91,label:'Canettes près du centre d’approvisionnement',repeat:'daily'},
  {id:'canette_entree',itemId:'canette',quantity:1,x:-2.85,z:24.6,label:'Canette près de l’entrée du quartier',repeat:'daily'},
  {id:'canette_avenue_sud',itemId:'canette',quantity:2,x:2.75,z:21,label:'Canettes au sud de l’avenue',repeat:'daily'},
  {id:'canette_terrasse',itemId:'canette',quantity:1,x:-3.1,z:12.6,label:'Canette près de la terrasse',repeat:'daily'},
@@ -96,7 +101,7 @@ export const RECOVERY_POINTS=Object.freeze([
  {id:'canette_epicerie',itemId:'canette',quantity:1,x:2.85,z:-76,label:'Canette vers l’épicerie',repeat:'daily'},
  {id:'canette_cinema',itemId:'canette',quantity:2,x:3.2,z:-82,label:'Canettes près du cinéma',repeat:'daily'},
  {id:'canette_consigne',itemId:'canette',quantity:1,x:-3.15,z:-85.5,label:'Canette en face de la consigne',repeat:'daily'},
- {id:'canette_allee_gare',itemId:'canette',quantity:1,x:3,z:-91,label:'Canette près de l’allée de la gare',repeat:'daily'},
+ {id:'canette_allee_gare',itemId:'canette',quantity:1,x:3,z:-91,label:'Canette près de l’accès au centre d’approvisionnement',repeat:'daily'},
  {id:'canette_belvedere',itemId:'canette',quantity:1,x:-3.05,z:-94.7,label:'Canette vers le belvédère',repeat:'daily'}
 ].map(locateRecoveryPoint).map(Object.freeze));
 export const SURVIVAL_LIMITS=Object.freeze({credits:9999,stack:20,collectionRadius:2.8,collectionMinutes:3,objectRadius:2.8});
@@ -331,7 +336,7 @@ export function createSurvivalState(saved){
  const carried=KEEPSAKE_ITEMS.filter(item=>inventory[item.id]>0);
  const keepsake=KEEPSAKE_ITEMS.find(item=>item.choiceId===source.keepsakeChoice)||(carried.length===1?carried[0]:null);
  for(const item of KEEPSAKE_ITEMS)if(item!==keepsake)inventory[item.id]=0;
- return {version:SURVIVAL_VERSION,needs:Object.fromEntries(Object.keys(defaults).map(k=>[k,finite(source.needs?.[k],defaults[k],0,100)])),credits:Math.floor(finite(source.credits,0,0,MAX_CREDITS)),inventory,keepsakeChoice:keepsake?.choiceId||null,elapsedMinutes,allowanceDay:day,helpCount:Math.floor(finite(source.helpCount,0,0,9999)),nextWorkAt:finite(source.nextWorkAt,0,0,Math.min(1e8,elapsedMinutes+120)),collectedRecovery,claimedGifts,objectProgress,repeatableProgress:normalizeRepeatables(source.repeatableProgress,elapsedMinutes)};
+ return {version:SURVIVAL_VERSION,needs:Object.fromEntries(Object.keys(defaults).map(k=>[k,finite(source.needs?.[k],defaults[k],0,100)])),credits:Math.floor(finite(source.credits,0,0,MAX_CREDITS)),inventory,keepsakeChoice:keepsake?.choiceId||null,elapsedMinutes,allowanceDay:day,helpCount:Math.floor(finite(source.helpCount,0,0,9999)),nextWorkAt:finite(source.nextWorkAt,0,0,Math.min(1e8,elapsedMinutes+120)),collectedRecovery,...(source.starterOpeningPaid===true?{starterOpeningPaid:true}:{}),...(source.starterCredit40===true&&Object.hasOwn(collectedRecovery,STARTER_POINT.id)?{starterCredit40:true}:{}),claimedGifts,objectProgress,repeatableProgress:normalizeRepeatables(source.repeatableProgress,elapsedMinutes)};
 }
 export function getShopProducts(venueId){return (Object.hasOwn(SHOPS,venueId)?SHOPS[venueId]:[]).map(id=>SURVIVAL_PRODUCTS.find(p=>p.id===id));}
 export function isTransferableInventoryItem(id){return ALL_ITEMS.some(i=>i.id===id&&!KEEPSAKE_ITEMS.includes(i));}
@@ -484,10 +489,12 @@ export function applySurvivalAction(input,action={},context={}){
   if(action.quantity!==undefined)return fail('La quantité trouvée dépend de cet emplacement.');
   if(point.collected)return fail(point.repeat==='once'?'Vous avez déjà récupéré cet objet unique.':'Cet emplacement a déjà été ramassé aujourd’hui. Revenez une prochaine journée vécue.');
   if(point.starter){
-   const next=advanceSurvival(state,0);next.credits=Math.min(MAX_CREDITS,next.credits+18);
+   const next=advanceSurvival(state,0),gotFunds=!next.starterOpeningPaid;
+   if(gotFunds)grantOpeningFunds(next);
+   next.starterCredit40=true;
    for(const key of ['pain','fruits','eau'])next.inventory[key]=Math.min(MAX_STACK,next.inventory[key]+1);
    next.collectedRecovery[point.id]=Math.floor(next.elapsedMinutes/1440);
-   return {state:next,ok:true,message:'Valise ouverte : 18 crédits, du pain, un fruit, de l’eau et une lettre.',minutesSpent:0};
+   return {state:next,ok:true,message:`Valise ouverte : ${gotFunds?STARTER_CREDITS+' crédits, ':''}du pain, un fruit, de l’eau et une lettre.`,minutesSpent:0};
   }
   if(point.full)return fail('Votre sac ne peut pas contenir toute cette trouvaille. Rapportez ou vendez quelques objets.');
   const item=RECOVERY_ITEMS.find(item=>item.id===point.itemId);
@@ -514,7 +521,7 @@ export function applySurvivalAction(input,action={},context={}){
   if(state.credits<product.price)return fail('Crédits fictifs insuffisants. L’accueil solidaire reste gratuit.');
   if(state.inventory[product.id]>=MAX_STACK)return fail('Votre sac contient déjà assez de ce produit.');
   state.credits-=product.price;state.inventory[product.id]++;
-  return {state,ok:true,message:`${product.name} ajouté au sac · −${product.price} crédit${product.price>1?'s':''} fictif${product.price>1?'s':''}.`,minutesSpent:0};
+  return {state,ok:true,message:`${product.name} ajouté à ton inventaire · −${product.price} crédit${product.price>1?'s':''} fictif${product.price>1?'s':''}.`,minutesSpent:0};
  }
  if(action.type==='refuge-meal'){
   if(context.type!=='venue'||context.venueId!=='place'||context.authorized!==true||context.refugeDispenser!==true||
@@ -545,7 +552,7 @@ export function applySurvivalAction(input,action={},context={}){
   if(context.connectedTap===true){
    if(state.needs.water===100)return fail('Vous n’avez pas soif pour le moment.');
    state.needs.water=Math.min(100,state.needs.water+38);
-   return {state,ok:true,message:'Vous buvez une portion au lavabo. Rien n’a été ajouté au sac.',minutesSpent:0};
+   return {state,ok:true,message:context.publicFountain?'Vous buvez une portion à la fontaine. Rien n’a été ajouté au sac.':'Vous buvez une portion au lavabo. Rien n’a été ajouté au sac.',minutesSpent:0};
   }
   if(state.inventory.eau>=2&&state.needs.water===100)return fail('Votre gourde est déjà pleine.');
   state.needs.water=100;state.inventory.eau=Math.max(state.inventory.eau,2);
@@ -562,24 +569,44 @@ export function applySurvivalAction(input,action={},context={}){
   return {state,ok:true,message:'Vous prenez le temps de vous rafraîchir. Hygiène rétablie, sans frais.',minutesSpent:0};
  }
  if(action.type==='aid'){
-  const floors={food:55,water:75,energy:40,toilet:70,hygiene:65};
-  const needed=Object.entries(floors).some(([k,v])=>state.needs[k]<v)||state.inventory.pain<1||state.inventory.eau<1;
+  const floors={food:55,...(context.refugeSharedWater?{}:{water:75}),energy:40,toilet:70,hygiene:65};
+  const needed=Object.entries(floors).some(([k,v])=>state.needs[k]<v)||!context.refugeSharedWater&&(state.inventory.pain<1||state.inventory.eau<1);
   if(!needed)return fail('Vous avez déjà le nécessaire. L’accueil reste disponible si vos besoins baissent.');
+  const meal=state.needs.food<floors.food;
+  const bagSupplies=!context.refugeSharedWater&&(state.inventory.pain<1||state.inventory.eau<1);
   for(const [key,floor]of Object.entries(floors))state.needs[key]=Math.max(state.needs[key],floor);
-  state.inventory.pain=Math.max(1,state.inventory.pain);state.inventory.eau=Math.max(1,state.inventory.eau);state.helpCount=Math.min(9999,state.helpCount+1);
-  return {state,ok:true,message:'Le Refuge vous sert un repas de secours déjà prêt, sans frais. Il coupe le pire de la faim sans rassasier. De l’eau est aussi disponible.',minutesSpent:0};
+  if(!context.refugeSharedWater){state.inventory.pain=Math.max(1,state.inventory.pain);state.inventory.eau=Math.max(1,state.inventory.eau);}state.helpCount=Math.min(9999,state.helpCount+1);
+  const message=meal?'Le Refuge vous sert un repas de secours déjà prêt, sans frais. Il coupe le pire de la faim sans rassasier.'+
+   (context.refugeSharedWater?' La fontaine est un service séparé.':' De l’eau est aussi disponible.'):
+   bagSupplies?'L’accueil a mis les provisions de secours manquantes dans votre sac. Aucun repas n’a été servi.':
+   'L’accueil vous aide à récupérer. Aucun repas n’a été servi.';
+  return {state,ok:true,message,minutesSpent:0};
  }
  const sleeping=action.type==='sleep',target=sleeping?100:65;
  if(state.needs.energy>=target)return fail(sleeping?'Vous êtes déjà reposé.':'Une courte pause ne vous reposera pas davantage.');
  const minutesSpent=sleeping?360:30;
  state=advanceSurvival(state,minutesSpent);state.needs.energy=sleeping?100:Math.min(target,state.needs.energy+24);
  // The free refuge includes a simple breakfast and sanitation; recovery can never strand the player.
- if(sleeping&&context.venueId==='place'){state.needs.food=Math.max(55,state.needs.food);state.needs.water=Math.max(65,state.needs.water);state.needs.toilet=Math.max(70,state.needs.toilet);state.needs.hygiene=Math.max(60,state.needs.hygiene);}
+ if(sleeping&&context.venueId==='place'){state.needs.food=Math.max(55,state.needs.food);if(!context.refugeSharedWater)state.needs.water=Math.max(65,state.needs.water);state.needs.toilet=Math.max(70,state.needs.toilet);state.needs.hygiene=Math.max(60,state.needs.hygiene);}
  return {state,ok:true,message:sleeping?'Vous dormez six heures. Votre énergie est rétablie.':'Vous vous reposez trente minutes. Un peu d’énergie revient.',minutesSpent};
 }
 /** One session clock, deliberately not restored: no elapsed-time catch-up after closing the game. */
-export function createSurvival(saved){
+function grantOpeningFunds(state){
+ if(state.starterOpeningPaid)return false;
+ state.credits=Math.min(MAX_CREDITS,state.credits+STARTER_CREDITS);
+ state.starterOpeningPaid=true;
+ return true;
+}
+export function createSurvival(saved,{legacyRestartCase=false}={}){
  let state=createSurvivalState(saved),lastTime=null,lastMinute=null,wasActive=false,ownedTransferBusy=false;
+ // Upgrade a previously claimed starter allowance, not the current balance.
+ // Persist the receipt with the balance so reloads never repeat the difference.
+ if(legacyRestartCase&&getArrivalCase(state).collected){
+  grantOpeningFunds(state);state.starterCredit40=true;
+ }else if(getArrivalCase(state).collected&&!state.starterCredit40){
+  state.credits=Math.min(MAX_CREDITS,state.credits+STARTER_CREDITS-LEGACY_STARTER_CREDITS);
+  state.starterCredit40=true;
+ }
  /** Host passes only the choice derived from createCampaignState(saved).
   * Used after a choice and on load, including old saves. No action, payment,
   * provision, need, time, collection, gift or activity reward is replayed.
@@ -651,6 +678,10 @@ export function createSurvival(saved){
   ownedTransferBusy=true;
   try{if(settle()!==true)return false;state.credits-=price;return true;}finally{ownedTransferBusy=false;}
  }
+ function consumeRoofKit(){
+  if(ownedTransferBusy||state.inventory.terre_toit<1||state.inventory.engrais_toit<1)return false;
+  state.inventory.terre_toit--;state.inventory.engrais_toit--;return true;
+ }
  function buyRetailItem(id,quantity,price,settle){
   const info=ALL_ITEMS.find(x=>x.id===id);
   if(!info||KEEPSAKE_ITEMS.includes(info)||!Number.isInteger(quantity)||quantity<1||quantity>5||state.inventory[id]+quantity>(info.maxStack||MAX_STACK))return false;
@@ -700,5 +731,5 @@ export function createSurvival(saved){
   ownedTransferBusy=true;
   try{if(settle()!==true)return false;state.credits+=amount;return true;}finally{ownedTransferBusy=false;}
  }
- return {tick,sync,settleCreditBalance,receiveCivicWage,inventoryCount:id=>Object.hasOwn(state.inventory,id)?state.inventory[id]:0,buyFerment,barterOwnedItems,payFictionalOrder,moveBagItem,giveBagItem,buyRetailItem,syncKeepsake,receiveOwnedGift,purchaseOwnedItem,ownedPurchaseStatus:(itemId,price,context)=>ownedPurchaseStatus(state,itemId,price,context),ownedGiftStatus:(itemId,context)=>ownedGiftStatus(state.inventory,itemId,context),get view(){return getSurvivalView(state);},snapshot:()=>createSurvivalState(state),act(action,context){if(ownedTransferBusy)return {state:createSurvivalState(state),ok:false,message:'Un transfert est déjà en cours.',minutesSpent:0};const result=applySurvivalAction(state,action,context);state=result.state;return result;}};
+ return {tick,sync,settleCreditBalance,receiveCivicWage,claimArrivalCredits:()=>grantOpeningFunds(state),inventoryCount:id=>Object.hasOwn(state.inventory,id)?state.inventory[id]:0,consumeRoofKit,buyFerment,barterOwnedItems,payFictionalOrder,moveBagItem,giveBagItem,buyRetailItem,syncKeepsake,receiveOwnedGift,purchaseOwnedItem,ownedPurchaseStatus:(itemId,price,context)=>ownedPurchaseStatus(state,itemId,price,context),ownedGiftStatus:(itemId,context)=>ownedGiftStatus(state.inventory,itemId,context),get view(){return getSurvivalView(state);},snapshot:()=>createSurvivalState(state),act(action,context){if(ownedTransferBusy)return {state:createSurvivalState(state),ok:false,message:'Un transfert est déjà en cours.',minutesSpent:0};const result=applySurvivalAction(state,action,context);state=result.state;return result;}};
 }

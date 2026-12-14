@@ -177,3 +177,30 @@ export function createCityHousing({residents=[],catalog,getCatalog,housesFor,pro
  return Object.freeze({apartment,capacity,canStore,canAcquire,deliver,canGive,takeGift,seedStarterObjects,seedCanonicalSkate,objectIds:id=>[...(objects.get(id)||[])],goal,properties,offer,buyProperty,report,
   get revision(){return revision;},snapshot:()=>({version:1,...(canonical.size?{canonical:[...canonical]}:{}),objects:Object.fromEntries([...objects].map(([id,ids])=>[id,[...ids]])),events:events.map(e=>({...e}))})});
 }
+
+
+// Explicitly isolated local QA. Merely visiting the live game must not
+// create an agreement, debit any wallet or change the player's save.
+export function createLocalRentPilot({isolated=false,request,hostname,primaryHome,walletCredits,invoice,settle,onPayment}={}){
+ const active=isolated===true&&request==='1'&&['localhost','127.0.0.1','[::1]'].includes(hostname);
+ const sample=Object.freeze({residentId:'sora',id:'sora-local-rent-pilot',weekly:6,firstDue:900,reserve:8});
+ let lastAttempt=null;
+ const lease=id=>active&&id===sample.residentId&&primaryHome?.(id)===true?sample:null;
+ function tick(minute,{playing=false,visible=false,ownsWorld=false}={}){
+  if(!active||!playing||!visible||!ownsWorld||!Number.isFinite(minute)||minute<sample.firstDue||!lease(sample.residentId))return null;
+  const day=Math.floor(minute/1440);
+  if(lastAttempt&&day<lastAttempt.day)return null;
+  const sameDay=lastAttempt?.day===day,balance=walletCredits?.(sample.residentId);
+  // Retry an underfunded bill only when new income reaches its protected
+  // threshold. Other refusals and completed bills remain once per day.
+  if(sameDay&&(lastAttempt.reason!=='funds'||!Number.isFinite(lastAttempt.balance)||
+     !Number.isFinite(balance)||!(lastAttempt.balance<lastAttempt.threshold&&balance>=lastAttempt.threshold)))return null;
+  const bill=invoice?.(sample.residentId,minute);
+  if(!bill?.dueNow||sameDay&&lastAttempt.period!==bill.period)return null;
+  const result=settle?.(sample.residentId,bill.period,minute)??null;
+  lastAttempt={day,period:bill.period,balance,threshold:bill.amount+bill.reserve,reason:result?.reason};
+  if(result?.ok===true)onPayment?.(sample.residentId,result);
+  return result;
+ }
+ return Object.freeze({active,lease,tick});
+}

@@ -8,13 +8,13 @@ export const AURORA_CAPABILITIES=Object.freeze([
  {id:'flying',venue:'gare',title:'Réserver une voiture volante',who:'automatic',people:['orion','axel'],manual:'Téléphone → Vols, ou comptoir du terminus.',next:'La répartition est automatisée; présente-toi à l’aire publique avant de monter.'},
  {id:'fitting',venue:'vetements',title:'Commande de vêtement ou de création textile',who:'specialist',people:['zara','cora','emma'],manual:'Parle à la personne qui accepte cette commande.',next:'Un devis n’est pas un vêtement livré.'},
  {id:'repair',venue:'atelier',title:'Atelier de réparation et tri',who:'fixture',manual:'F au poste de l’atelier.',next:'Il faut être au poste; les ressources et la place disponible sont vérifiées par l’atelier.'},
- {id:'electronics',venue:'electronique',title:'Achat et commande de pièces',who:'roster',manual:'Comptoir électronique.',next:'Le stock et la capacité sont vérifiés à l’achat.'},
- {id:'meal',venue:'cantine',title:'Service de repas',who:'roster',manual:'Comptoir de la cantine.',next:'Un menu ne garantit pas la présence du personnel.'},
+ {id:'electronics',venue:'electronique',title:'Achat et commande de pièces',who:'roster',manual:'Terminal d’achat Écho du Comptoir électronique.',next:'Écho vérifie le stock et la place dans ton inventaire; un article hors stock peut nécessiter une demande de réassort.'},
+ {id:'meal',venue:'cantine',title:'Service de repas',who:'roster',manual:'Terminal d’achat Écho, à la Cantine.',next:'La cuisine prépare et dépose les bols. Écho remet seulement les portions disponibles quand la Cantine est ouverte.'},
  {id:'coffee',venue:'cafe',title:'Service au café',who:'roster',manual:'Comptoir du Café des aurores.',next:'Demande au personnel présent; les habitués ne servent pas à sa place.'},
  {id:'bar',venue:'bar',title:'Service au Virage',who:'roster',manual:'Comptoir du bar.',next:'Le service requiert un membre de l’équipe disponible.'},
- {id:'market',venue:'marche',title:'Achat au marché',who:'roster',manual:'Caisse du Marché circulaire.',next:'La caisse enregistre uniquement les achats réussis.'},
- {id:'food',venue:'epicerie',title:'Achat de provisions',who:'roster',manual:'Caisse de l’Épicerie des saisons.',next:'Les articles du décor ne sont pas des achats gratuits.'},
- {id:'bake',venue:'boulangerie',title:'Achat de pain et de provisions',who:'roster',manual:'Comptoir de la boulangerie.',next:'Consulte le prix du sac et les stocks du lieu.'},
+ {id:'market',venue:'marche',title:'Achat au marché',who:'roster',manual:'Terminal d’achat Écho du Marché circulaire.',next:'Le lieu doit être ouvert. L’article payé est ajouté directement à ton inventaire.'},
+ {id:'food',venue:'epicerie',title:'Achat de provisions',who:'roster',manual:'Terminal d’achat Écho de l’Épicerie des saisons.',next:'Le lieu doit être ouvert. Seuls les produits en stock peuvent être achetés.'},
+ {id:'bake',venue:'boulangerie',title:'Achat de pain et de provisions',who:'roster',manual:'Terminal d’achat Écho de la boulangerie.',next:'Le pain doit être disponible au rayon. Le terminal ne le fabrique pas.'},
  {id:'deposit',venue:'consigne',title:'Dépôt de canettes et bouteilles',who:'automatic',people:['axel'],manual:'Utilise la borne de consigne.',next:'Seuls les contenants réellement possédés sont repris.'},
  {id:'refuge',venue:'place',title:'Eau, sanitaires et repos de base',who:'automatic',people:['vega'],manual:'Installe-toi au refuge sur place.',next:'Les installations essentielles ne dépendent pas du guichet immobilier.'}
 ].map(freeze));
@@ -89,7 +89,7 @@ export function privateStewardIntervention(text,{venue,speakerId}={}){
  if(!/^(?:(?:peux tu|pourrais tu|tu peux|je veux que tu|est ce que tu peux) )?(?:modifie[r]?|repare[r]?|deplace[r]?|repein(?:s|dre)|remplace[r]?|ouvre|ouvrir|change[r]?)\b/.test(q))return null;
  const boundary=/\b(?:appartement|domicile|chez lui|chez elle|bien prive|objet prive|machine privee|appareil prive|appartient a|propriete privee)\b/.test(q);
  if(!boundary)return null;
- return {line:'Je suis responsable de ce lieu, pas de ce bien privé. Je ne peux ni le modifier ni t’en donner l’accès. Demande l’accord de la personne qui en est propriétaire.'};
+ return {line:(venue.administratorId==='echo'?'Je travaille dans ce lieu; Écho l’administre. Ce bien reste privé. ':'Je suis responsable de ce lieu, pas de ce bien privé. ')+'Je ne peux ni le modifier ni t’en donner l’accès. Demande l’accord de la personne qui en est propriétaire.'};
 }
 export function parseVenueStewardQuestion(text,{here=null,previous=null,venues=[]}={}){
  const q=words(text);
@@ -166,15 +166,16 @@ export function summarizeVenueSteward(v,{resident,service,minute=0,plan,formatMi
  const lead=role?.status==='available'?' Tu peux lui parler sur place.':others.length?' Tu peux demander à '+others.join(' ou ')+' au poste.':
   service?.venueOpen===false?' Reviens à l’ouverture ou consulte les horaires sur la fiche du lieu.':
   ' Consulte la fiche du lieu pour l’entrée et les horaires.';
- const assignment=operator?(speaker?.id===v.operatorId?'C’est moi, '+operator+'. Mon rôle : '+v.operatorLabel.toLocaleLowerCase('fr')+'.':
+ const administered=v.administratorId==='echo';
+ const assignment=administered?'Écho administre le lieu.':operator?(speaker?.id===v.operatorId?'C’est moi, '+operator+'. Mon rôle : '+v.operatorLabel.toLocaleLowerCase('fr')+'.':
   operator+' : '+v.operatorLabel.toLocaleLowerCase('fr')+'.'):'Je n’ai pas de responsable identifié pour ce lieu.';
  const possession=owner?owner+' en est propriétaire.':pointName(v);
  let line;
- if(kind==='payment')line=(v.payerLabel?'Les dépenses enregistrées passent par '+v.payerLabel+'.':'Le registre n’indique pas qui règle les factures de ce lieu. Le mandat de responsable ne suffit pas à le déterminer.')+' '+assignment+lead;
+ if(kind==='payment')line=(v.payerLabel?'Les dépenses enregistrées passent par '+v.payerLabel+'.':administered?'Les dépenses autorisées passent par la caisse du lieu.':'Le registre n’indique pas qui règle les factures de ce lieu. Le mandat de responsable ne suffit pas à le déterminer.')+' '+assignment+lead;
  else if(kind==='upkeep')line=(v.maintenanceLabel?v.maintenanceLabel:'Je n’ai pas d’affectation confirmée pour le ménage ou l’entretien de ce lieu.')+' '+assignment+lead;
  else if(kind==='repair')line=(special?special.task:'Je n’ai pas de technicien confirmé pour cet appareil. La personne qui coordonne le lieu n’est pas automatiquement celle qui le répare.')+
   ' '+assignment+' '+availability+(helper.some(h=>h.status==='available')?' Sur place pour ce rôle : '+helper.filter(h=>h.status==='available').map(h=>h.name).join(' ou ')+'.':'')+lead;
- else {const description=owner&&owner===operator?(speaker?.id===v.operatorId?'C’est moi, '+operator+', qui possède et gère le lieu.':operator+' possède et gère le lieu.'):
+ else {const description=!administered&&owner&&owner===operator?(speaker?.id===v.operatorId?'C’est moi, '+operator+', qui possède et gère le lieu.':operator+' possède et gère le lieu.'):
    kind==='owner'?possession+' '+assignment:assignment+' '+possession;
   line=description+' '+availability+hours+lead;
  }

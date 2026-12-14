@@ -112,7 +112,7 @@ test('ARCH-T31: a legitimate queue does not diagnose a stall or borrow time towa
  const {readFileSync}=await import('node:fs');
  const app=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
  const locator=readFileSync(new URL('../public/exploration.js',import.meta.url),'utf8');
- assert.match(locator,/waitReason:outside.physicalAccessBlocked\?'blocked':outside.streetWaiting\|\|outside.motionQueued\?'queue'/);
+ assert.match(locator,/const waitReason=outside.physicalAccessBlocked\?'blocked':outside.streetWaiting\|\|outside.motionQueued\?'queue'/);
  assert.match(app,/godMovement\.sample\(\{residents:npcs,now:t,enabled:started&&worldSession\.owned&&!life\.paused/);
  assert.match(app,/view\.waitReason==='queue'/);
  assert.match(app,/!performed&&!obstructed&&!waiting/);
@@ -128,5 +128,31 @@ test('GOD-T12: a short final leg proves arrival only at the exact original ancho
   watch.sample({residents:[{...n,z,walking:false,route:[],trafficWait:0}],now:8,onRecovered:e=>recovered.push(e)});
   assert.equal(recovered.length,expected);
   if(expected)assert.equal(recovered[0].key,issue.key);
+ }
+});
+
+test('a witnessed exact arrival immediately after a queue verifies only the original movement case',async()=>{
+ const {createGodWorkshop,createGodInterventionAgent}=await import('../public/god-workshop.js');
+ for(const variant of ['exact','near','still-queued','different-route','hidden','absent']){
+  const n=walker({z:8.85,routeGeneration:4}),watch=createGodMovementMonitor(),workshop=createGodWorkshop();
+  let minute=900,recoveries=0;
+  const god=createGodInterventionAgent({workshop,minute:()=>minute,isActive:()=>true});
+  const sample=(now,options={})=>{
+   for(const event of watch.sample({now,residents:[n],onRecovered:event=>{
+    recoveries++;assert.equal(god.trafficRecovered(event),true);
+   },...options}))god.traffic(event);
+  };
+  for(let i=0;i<=28;i++)sample(i/4);
+  assert.equal(workshop.receipt('trajet:axel')?.proofCode,null);
+  n.motionQueued=true;sample(7.25);
+  assert.equal(recoveries,0);
+  if(variant==='hidden')sample(7.5,{enabled:false});
+  if(variant==='absent')sample(7.5,{residents:[]});
+  Object.assign(n,{z:variant==='near'?8.97:9,walking:false,trafficWait:0,route:[],
+   motionQueued:variant==='still-queued',routeGeneration:variant==='different-route'?5:4});
+  minute++;
+  sample(7.75);sample(8);
+  assert.equal(recoveries,variant==='exact'?1:0,variant);
+  assert.equal(workshop.receipt('trajet:axel').proofCode,variant==='exact'?'moved_same_goal':null,variant);
  }
 });

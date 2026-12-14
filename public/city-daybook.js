@@ -113,7 +113,10 @@ function currentFor(n,previous,locate,presence){
  else if(p.kind==='work'){status='working';activity='Sur son lieu de travail';}
  else if(p.kind==='rest'){status='resting';activity='Dort chez soi';}
  else if(p.kind==='meal'){status=hasEaten?'ate':'awaiting_meal';activity=hasEaten?'Repas pris':'Repas non confirmé pour le moment';}
- else if(p.kind==='hygiene'){status='at_home';activity=(n.toilet??0)>8?'Passe aux toilettes chez soi':'Se prépare chez soi';}
+ else if(p.kind==='hygiene'){
+  status=p.place==='home'?'at_home':'present';
+  activity=p.place==='home'?((n.toilet??0)>8?'Passe aux toilettes chez soi':'Se prépare chez soi'):'Prend une courte pause';
+ }
  else if(p.stage==='vacation'){status='vacation';activity='En congé';}
  else{status='present';activity=p.kind==='social'?'Présent pour sa pause sociale':p.kind==='errand'?'Sur place pour une course':'Sur place pour son loisir';}
  return {status,activity,place,task:p.kind,planLabel:label(p.label),movement:traveling,...visible};
@@ -140,7 +143,7 @@ function forecastFor(id,minute,planAt){
  return result;
 }
 function activityDetail(p){
- return p.kind==='work'?'Commence un bloc de travail':p.kind==='rest'?'Commence son repos':p.kind==='hygiene'?'Prend une pause à la maison':
+ return p.kind==='work'?'Commence un bloc de travail':p.kind==='rest'?'Commence son repos':p.kind==='hygiene'?(p.place==='home'?'Prend une pause à la maison':'Prend une courte pause'):
   p.kind==='meal'?'Arrive à son créneau de repas, sans présumer qu’il a mangé':p.kind==='social'?'Prend une pause sociale, sans rencontre confirmée':
   p.kind==='errand'?'Sur place pour sa course':'Sur place pour son loisir';
 }
@@ -161,6 +164,22 @@ export function createCityDaybook({residents=[],saved,planAt}={}){
   if(!cast.has(npcId)||at===null||!externalKinds.has(kind)||!validId(place)||typeof eventId!=='string'||!eventId.length||eventId.length>220)return false;
   const clean=readRow({minute:at,kind,place,tag:hash(eventId),...(label(detail)?{detail:label(detail)}:{}),...(peers!==undefined?{with:peers}:{})},npcId,cast);
   return !!clean&&add(npcId,clean);
+ }
+ const cafeWashDetail='A lavé une tasse sale à l’évier du Café.';
+ const cafeWashKey=(count,minute)=>'cafe-wash:'+count+':'+minute;
+ const washCount=n=>Number.isInteger(n)&&n>0&&n<=9999;
+ function recordCafeCupWash(minute,count){
+  const at=minuteOf(minute);
+  return at!==null&&washCount(count)&&record({npcId:'oscar',minute:at,kind:'action',place:'cafe',
+   detail:cafeWashDetail,eventId:cafeWashKey(count,at)});
+ }
+ function lastCafeCupWash(minute,count){
+  const at=minuteOf(minute);
+  if(at===null||!washCount(count))return null;
+  const recent=(log.get('oscar')||[]).findLast(e=>e.minute<=at&&at-e.minute<=10&&e.kind==='action'&&
+   e.place==='cafe'&&!e.with&&e.detail===cafeWashDetail&&
+   (e.tag===hash(cafeWashKey(count,e.minute))||e.tag===hash('cafe-wash:'+count)));
+  return recent?{kind:'washed_cup',minute:recent.minute}:null;
  }
  const doorVisitDetail='A reçu Cindy chez soi après une invitation acceptée au palier.';
  function recordDoorVisit(npcId,minute){
@@ -209,12 +228,13 @@ export function createCityDaybook({residents=[],saved,planAt}={}){
   for(const [i,npcId] of people.entries())if(record({npcId,minute:row.minute,kind:'conversation',place:row.place,with:[people[1-i]],eventId,detail:'Conversation réellement échangée'}))added=true;
   return added;
  }
- function observe({minute,residents:actors=initial,locate,presence,enabled=true,discontinuous=false}={}){
+ function observe({minute,residents:actors=initial,locate,presence,enabled=true,discontinuous=false,foregroundMealStep=false}={}){
   const at=minuteOf(minute);
   if(!enabled||at===null||!Array.isArray(actors)){tracking.clear();last=null;return 0;}
   // A clock reset, browser suspension or fast-forward is not lived time.
   // A first sample only creates a baseline, never events for past routines.
   const baseline=last===null||minute<last-.005||minute-last>12||discontinuous;
+  const priorMeals=baseline&&foregroundMealStep&&last!==null&&minute>last&&minute-last<=.1?new Map(tracking):null;
   if(baseline)tracking.clear();
   last=minute;const before=revision;
   for(const n of actors){
@@ -243,12 +263,19 @@ export function createCityDaybook({residents=[],saved,planAt}={}){
    const firstArrival=arrived&&!change&&prev&&!prev.arrived;
    const track={key:p.key,task:p.kind,place,arrived:change||!prev?arrived:prev.arrived||arrived,arrivedNow:arrived,mealKey,project,workProgress,toilet,x,z,lastHomeId:lastHome?.id,pendingDepart:pendingDepart&&!advanced};
    tracking.set(n.id,track);
-   if(!prev)continue;
+   const mealPrev=prev??priorMeals?.get(n.id);
    const emit=(kind,detail,suffix='',actualPlace=place)=>add(n.id,{minute:at,kind,place:actualPlace,task:p.kind,tag:hash(p.key+':'+actualPlace+':'+suffix),...(detail?{detail}:{})});
-   if(change&&validId(prev.place)&&prev.task==='meal'&&prev.mealKey!==prev.key&&mealKey!==prev.key)
-    add(n.id,{minute:at,kind:'meal_unconfirmed',place:prev.place,task:'meal',tag:hash(prev.key+':'+prev.place),detail:'Créneau terminé sans repas confirmé'});
-   if(lastHome&&prev.lastHomeId!==lastHome.id&&lastHome.minute>=Math.floor(minute-1))
+   if(mealPrev&&mealPrev.key!==p.key&&validId(mealPrev.place)&&mealPrev.task==='meal'&&mealPrev.mealKey!==mealPrev.key&&mealKey!==mealPrev.key)
+    add(n.id,{minute:at,kind:'meal_unconfirmed',place:mealPrev.place,task:'meal',tag:hash(mealPrev.key+':'+mealPrev.place),detail:'Créneau terminé sans repas confirmé'});
+   const mealArrived=mealPrev&&arrived&&p.kind==='meal'&&mealKey===p.key&&mealPrev.mealKey!==p.key;
+   // A saved completion is evidence even if the observer had not sampled
+   // that last frame. Use its date and existing tag; never rebuild old days.
+   if(lastHome&&prev?.lastHomeId!==lastHome.id&&lastHome.minute>=at-1)
     add(n.id,{minute:lastHome.minute,kind:'home_done',place:'home',task:'leisure',tag:hash('home-finish:'+lastHome.id),detail:homeDoneLabel.get(lastHome.task)});
+   if(!prev){
+    if(mealArrived)emit('meal',place==='home'?'A mangé chez soi':'A pris un repas');
+    continue;
+   }
    if(pendingDepart&&advanced)emit('depart',undefined,'',here?dest:place);
    if(firstArrival)emit('arrive');
    if(change&&arrived||firstArrival)emit(p.stage==='vacation'?'vacation':'activity',
@@ -256,7 +283,7 @@ export function createCityDaybook({residents=[],saved,planAt}={}){
     here&&p.kind==='work'?'Présence vérifiée au lieu du quart, travail non confirmé':(['leisure','errand','work'].includes(p.kind)&&label(p.label)?label(p.label):activityDetail(p)));
    if(arrived&&place==='home'&&p.kind==='hygiene'&&toilet!==null&&prev.toilet!==null&&toilet<=9&&prev.toilet>9)
     emit('toilet','Est allé aux toilettes chez soi');
-   if(arrived&&p.kind==='meal'&&mealKey===p.key&&prev.mealKey!==p.key)emit('meal',place==='home'?'A mangé chez soi':'A pris un repas');
+   if(mealArrived)emit('meal',place==='home'?'A mangé chez soi':'A pris un repas');
    if(!change&&arrived&&p.kind==='work'&&(here?prev.arrivedNow:prev.arrived)){
     if(project!==null&&prev.project!==null&&project>prev.project)emit('work_done','Bloc de travail accompli',String(project));
     else if(p.paidSideShift===true&&prev.workProgress!==null&&prev.workProgress<45&&workProgress>=45)emit('work_done','Bloc de travail accompli','paid');
@@ -290,7 +317,7 @@ export function createCityDaybook({residents=[],saved,planAt}={}){
  }
  function timeline({minute,category='all',limit=45}={}){
   const at=minuteOf(minute);if(at===null)return [];
-  const tags=e=>e.kind==='meal'?'meals':e.kind==='toilet'?'hygiene':e.kind==='vacation'?'leave':e.kind==='meeting'||e.kind==='conversation'?'social':
+  const tags=e=>['meal','meal_unconfirmed'].includes(e.kind)?'meals':e.kind==='toilet'?'hygiene':e.kind==='vacation'?'leave':e.kind==='meeting'||e.kind==='conversation'?'social':
    e.kind==='work_done'?'work':e.kind==='home_done'?'domestic':e.kind==='activity'?({rest:'sleep',work:'work',leisure:'leisure',errand:'errand',social:'social'}[e.task]):e.kind==='action'?'actions':null;
   const result=[];
   for(const [id,rows] of log)for(const e of rows){
@@ -299,6 +326,6 @@ export function createCityDaybook({residents=[],saved,planAt}={}){
   }
   return result.sort((a,b)=>b.minute-a.minute||a.actor.localeCompare(b.actor)).slice(0,Math.max(1,Math.min(120,Math.floor(limit)||45)));
  }
- return Object.freeze({observe,record,recordDoorVisit,recordPrivateVisitBoundary,privateVisitBoundaries,lastDoorVisit,recordMeeting,recordConversation,report,timeline,witnessedOther,hasSpokenWith,get revision(){return revision;},
+ return Object.freeze({observe,record,recordCafeCupWash,lastCafeCupWash,recordDoorVisit,recordPrivateVisitBoundary,privateVisitBoundaries,lastDoorVisit,recordMeeting,recordConversation,report,timeline,witnessedOther,hasSpokenWith,get revision(){return revision;},
   snapshot:()=>({version:CITY_DAYBOOK_LIMITS.version,npcs:Object.fromEntries([...log].map(([id,rows])=>[id,rows.map(r=>({...r,...(r.with?{with:[...r.with]}:{})}))]))})});
 }

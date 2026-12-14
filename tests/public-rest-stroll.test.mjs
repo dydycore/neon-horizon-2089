@@ -7,14 +7,20 @@ const actor=(plan=p)=>({id:'iris',x:20,z:-32,plan,route:[],destination:{x:20,z:-
 const create=()=>createStreetTransitions({catalog:{buildings:[]},publicRestAreas:[area],crowdRelief:true});
 const states=(engine,residents,n=100,opts={})=>Array.from({length:n},()=>engine.update({residents,dt:.25,...opts}));
 const delta=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-test('a person physically idle in a verified park walks once to a nearby safe spot while the plan stays unchanged',()=>{
+test('a person physically idle in a verified park alternates real local walks and observation without pacing endlessly while the plan stays unchanged',()=>{
  const engine=create(),n=Object.freeze(actor());
  const output=states(engine,[n]).flat(),moving=output.filter(s=>s.publicStroll);
  assert.equal(output.slice(0,70).some(r=>r.publicStroll),false);
  assert.ok(moving.length>3&&moving.every(r=>r.walking));
  assert.ok(output.every(r=>delta(r,n)<=1.71));
  assert.ok(delta(output.at(-1),n)>1.6);assert.equal(output.at(-1).publicStroll,undefined);
- assert.ok(states(engine,[n],180).flat().every(s=>!s.publicStroll));
+ const later=states(engine,[n],180).flat();
+ assert.ok(later.some(r=>r.publicStroll&&r.walking),'a long quiet stay must not freeze at the first lookout');
+ assert.ok(later.some(r=>r.publicLookout&&!r.walking),'observes only after reaching a real lookout');
+ assert.ok(later.every(r=>delta(r,n)<=1.71&&r.plan.key===n.plan.key));
+ let departures=0;
+ for(let i=0;i<later.length;i++)if(later[i].publicStroll&&!later[i-1]?.publicStroll)departures++;
+ assert.ok(departures>=1&&departures<=2,'alternates pauses and strolls instead of constant pacing');
  const leaving={...n,plan:{key:'work',kind:'work',place:'atelier'}};
  assert.equal(states(engine,[leaving],30).flat().at(-1).x,n.x);
 });

@@ -6,6 +6,8 @@ import {createLifeSimulation,GARDEN_ACTIVITY_SPOTS} from '../simulation.mjs';
 import {advanceSessionGame} from '../public/real-game-clock.js';
 import {createStreetSpaces} from '../public/street-spaces.js';
 import {publicResidentLeisure} from '../public/public-resident-leisure.js';
+// Day zero’s real park break follows Oscar’s afternoon at the Café.
+const OSCAR_PARK_BREAK=17*60;
 const s='east-resonance',spots=GARDEN_ACTIVITY_SPOTS,P=spots[s];
 const actor=(patch={})=>({id:'oscar',x:P.x,z:P.z,streetTransitionPhase:'street',
  plan:{leisureSpot:s,key:'0:leisure|garden-movement',leisureActivity:'dance'},
@@ -32,7 +34,7 @@ test('visible leisure requires actual arrival, elapsed activity and a clear exer
   assert.equal(publicResidentLeisure(actor(patch),{spots}),null);
 });
 test('Oscar walks to a real activity, does it for limited real time, and resumes his leisure plan',()=>{
- const city=createLifeSimulation(characters,null,0,{openAvenue:true,pocketVisits:true,offlineCatchUp:false,startMinute:960,minutesPerSecond:1/60});
+ const city=createLifeSimulation(characters,null,0,{openAvenue:true,pocketVisits:true,offlineCatchUp:false,startMinute:OSCAR_PARK_BREAK,minutesPerSecond:1/60});
  city.setStreetObstacles(()=>cityWalls);
  const n=city.get('oscar');
  let distance=0,seenRunning=false,seenChosen=false,old={...n};
@@ -49,7 +51,7 @@ test('Oscar walks to a real activity, does it for limited real time, and resumes
  assert.equal(city.snapshot(0).residents.find(x=>x.id===n.id).gardenLeisure,undefined);
 });
 test('a blocked or occupied station cannot report a performed activity',()=>{
- const city=createLifeSimulation(characters,null,0,{openAvenue:true,pocketVisits:true,offlineCatchUp:false,startMinute:960,minutesPerSecond:1/60});
+ const city=createLifeSimulation(characters,null,0,{openAvenue:true,pocketVisits:true,offlineCatchUp:false,startMinute:OSCAR_PARK_BREAK,minutesPerSecond:1/60});
  let blocked=false;
  city.setStreetObstacles(()=>blocked?[...cityWalls,...Object.values(spots).map(p=>({x:p.x,z:p.z,w:.9,d:.9}))]:cityWalls);
  const n=city.get('oscar');
@@ -60,6 +62,25 @@ test('a blocked or occupied station cannot report a performed activity',()=>{
  assert.equal(n.plan.leisureSpot,undefined);
  assert.ok(n.gardenLeisure.done);
  assert.equal(n.gardenLeisure.seconds,0);
+});
+test('a player in the exercise circle pauses the actual activity clock, which resumes when clear',()=>{
+ const city=createLifeSimulation(characters,null,0,{openAvenue:true,pocketVisits:true,offlineCatchUp:false,startMinute:OSCAR_PARK_BREAK,minutesPerSecond:1/60});
+ let guest=null;
+ city.setStreetObstacles(()=>cityWalls,{guest:()=>guest});
+ const oscar=city.get('oscar');
+ for(let i=0;i<360&&!(oscar.gardenLeisure?.seconds>1);i++)advanceSessionGame(city,.2);
+ const active=oscar.gardenLeisure;
+ assert.ok(active?.seconds>1&&!active.done);
+ guest={x:spots[active.spot].x,z:spots[active.spot].z};
+ const seconds=active.seconds;
+ for(let i=0;i<12;i++)advanceSessionGame(city,.2);
+ assert.equal(active.seconds,seconds);
+ assert.equal(active.done,false);
+ assert.equal(publicResidentLeisure({...oscar,streetTransitionPhase:'street'},{spots,player:guest}),null);
+ guest=null;
+ for(let i=0;i<5;i++)advanceSessionGame(city,.2);
+ assert.ok(active.seconds>seconds);
+ assert.equal(active.blockedAt,null);
 });
 test('Rio uses the board only after walking from a normal morning work plan to the exercise circle',()=>{
  const city=createLifeSimulation(characters,null,0,{openAvenue:true,pocketVisits:true,offlineCatchUp:false,startMinute:780,minutesPerSecond:1/60,hasSkate:id=>id==='rio'});

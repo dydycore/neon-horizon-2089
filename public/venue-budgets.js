@@ -35,14 +35,15 @@ export function validateVenueBudgets(data,known=()=>true){
   for(const e of r.history){
    if(!e||!time(e.minute)||e.minute<r.opened||e.minute<prev||!permitted.includes(e.kind)||
     !int(e.amount,-300,300)||!e.amount||((e.kind==='retail'||e.kind==='opening-review')!==(e.amount>0))||
-    !(e.kind==='opening-review'?e.actor==='god':id(e.actor)&&known(e.actor)))return false;
+    !(e.kind==='opening-review'?e.actor==='god':id(e.actor)&&(known(e.actor)||e.actor==='echo')))return false;
    prev=e.minute;
   }
   seen.add(r.id);
  }
  return true;
 }
-export function createVenueBudgets({venues=()=>[],saved,now=()=>0}={}){
+export function createVenueBudgets({venues=()=>[],saved,now=()=>0,administrator=null}={}){
+ const admin=administrator==='echo'?'echo':null;
  const rows=new Map(validateVenueBudgets(saved)?saved.rows.map(r=>[r.id,clone(r)]):[]);
  function info(place){
   const v=venues().find(x=>x.id===place);
@@ -56,14 +57,19 @@ export function createVenueBudgets({venues=()=>[],saved,now=()=>0}={}){
   }
   return rows.get(v.id);
  }
+ const required=(r,shortage)=>shortage.need+(shortage.kind==='payroll'?0:r.reserve);
  function entry(r,minute,actor,kind,amount){
   r.history.push({minute,actor,kind,amount});if(r.history.length>HISTORY)r.history.shift();
   r.balance+=amount;
+  const shortage=r.shortage;
+  // A past refusal stops justifying a review once it can be covered or was
+  // settled. A later failed payment must create its own new evidence.
+  if(shortage&&(amount>0&&r.balance>=required(r,shortage)||kind===shortage.kind&&amount===-shortage.need))r.shortage=null;
  }
  const when=(r,m)=>time(m)&&m>=r.opened&&m>=(r.history.at(-1)?.minute??0);
  function get(place){
   const v=info(place),r=v&&row(v);
-  return r?{...clone(r),name:v.name,manager:v.operatorId,managerName:v.operatorName||v.operatorId}:null;
+  return r?{...clone(r),name:v.name,manager:v.operatorId,managerName:v.operatorName||v.operatorId,administrator:admin}:null;
  }
  function list(){return venues().map(v=>get(v.id)).filter(Boolean);}
  function spend({place,manager,kind,amount,minute}={}){
@@ -72,13 +78,19 @@ export function createVenueBudgets({venues=()=>[],saved,now=()=>0}={}){
    !int(amount,1,300)||!when(r,minute))return false;
   const floor=kind==='payroll'?0:r.reserve;
   if(r.balance-amount<floor){r.shortage={kind,need:amount,minute};return false;}
-  entry(r,minute,manager,kind,-amount);return true;
+  entry(r,minute,admin||manager,kind,-amount);return true;
  }
  function receive({place,clerk,amount,minute}={}){
   const v=info(place),r=v&&row(v);
   if(!r||(v.operatorId!==clerk&&!v.staff?.some(p=>p.npcId===clerk))||
    !int(amount,1,300)||!when(r,minute)||r.balance+amount>MAX)return false;
   entry(r,minute,clerk,'retail',amount);return true;
+ }
+ function receiveFromTerminal({place,amount,minute}={}){
+  const v=info(place),r=v&&row(v);
+  if(admin!=='echo'||!r||!['commerce','cooperative'].includes(v.kind)||
+     !int(amount,1,300)||!when(r,minute)||r.balance+amount>MAX)return false;
+  entry(r,minute,'echo','retail',amount);return true;
  }
  function transfer({from,to,manager,clerk,amount,minute,withdrawStock}={}){
   if(from===to)return false;
@@ -90,19 +102,18 @@ export function createVenueBudgets({venues=()=>[],saved,now=()=>0}={}){
   if(source.balance-amount<source.reserve){source.shortage={kind:'supplies',need:amount,minute};return false;}
   // The trusted caller only removes physical stock; a stale lot never posts either entry.
   if(withdrawStock!==undefined&&(typeof withdrawStock!=='function'||withdrawStock()!==true))return false;
-  entry(source,minute,manager,'supplies',-amount);
+  entry(source,minute,admin||manager,'supplies',-amount);
   entry(r,minute,clerk,'retail',amount);return true;
  }
  function reviewOpening(place,minute){
   const v=info(place),r=v&&row(v);
   if(!r||!when(r,minute)||minute>=r.opened+AGE||r.adjustment||!r.shortage||minute<r.shortage.minute)
    return {ok:false};
-  const floor=r.shortage.kind==='payroll'?0:r.reserve;
-  const amount=floor+r.shortage.need-r.balance;
+  const reason=r.shortage.kind,amount=required(r,r.shortage)-r.balance;
   if(!int(amount,1,60))return {ok:false};
   entry(r,minute,'god','opening-review',amount);
   r.adjustment=amount;
-  return {ok:true,amount,reason:r.shortage.kind};
+  return {ok:true,amount,reason};
  }
- return {get,list,spend,receive,transfer,reviewOpening,snapshot:()=>({version:1,rows:[...rows.values()].map(clone)})};
+ return {get,list,spend,receive,receiveFromTerminal,transfer,reviewOpening,snapshot:()=>({version:1,rows:[...rows.values()].map(clone)})};
 }

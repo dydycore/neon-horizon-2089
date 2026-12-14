@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCityMemory} from '../public/city-memory.js';
+const people=['hana','tao'].map(id=>({id,energy:80,hunger:12,plan:{kind:'leisure'}}));
+const line={speakerId:'tao',listenerId:'hana',text:'Le plateau penche quand tu le poses à gauche.'};
+test('recall resolves exactly the entry heard in the current venue, even if two records share a clock stamp',()=>{
+ const seed=createCityMemory({residents:people});
+ assert.ok(seed.hear(line,{minute:55,place:'cafe'}));
+ assert.ok(seed.hear(line,{minute:55,place:'cantine'}));
+ const world=createCityMemory({residents:people,saved:seed.snapshot()});
+ const cue=world.scene(...people,{minute:95,place:'cantine'});
+ assert.ok(cue);
+ world.complete(cue.memory,98);
+ assert.equal(world.report('hana').entries.find(e=>e.place==='cantine').recalled,98);
+ assert.equal(world.report('hana').entries.find(e=>e.place==='cafe').recalled,null);
+ const revision=world.revision;
+ world.complete(cue.memory,99);
+ assert.equal(world.revision,revision);
+ assert.ok(world.scene(...people,{minute:100,place:'cafe'}));
+});
+test('an earlier statement by the listener is not the same event as hearing their partner',()=>{
+ const world=createCityMemory({residents:people});
+ assert.ok(world.said({...line,speakerId:'hana',listenerId:'tao'},{minute:55,place:'cantine'}));
+ assert.ok(world.hear(line,{minute:55,place:'cantine'}));
+ const cue=world.scene(...people,{minute:95,place:'cantine'});
+ world.complete(cue.memory,98);
+ const rows=world.report('hana').entries;
+ assert.equal(rows.find(e=>e.perspective==='said').recalled,null);
+ assert.equal(rows.find(e=>e.perspective!=='said').recalled,98);
+});

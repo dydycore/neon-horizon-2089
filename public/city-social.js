@@ -1,6 +1,7 @@
 import {createReports,validateReports} from './city-reports.js';
 // Private simulation state: fictional preferences, mutual interest and consensual
-// relationships. None of this state is inferred from Cindy or sent to OpenAI.
+// relationships. Not inferred from Cindy. Only a coarse current bond and
+// existing public relationship gauges may contextualize a public dialogue.
 const edge=(a,b)=>a<b?a+':'+b:b+':'+a;
 const established=[['tao','oscar'],['tess','nils'],['alba','vega']].map(([a,b])=>edge(a,b));
 const possibilities={
@@ -218,8 +219,8 @@ function socialInterest(n){
  const relief=n.energy<24||n.hunger>80||n.toilet>75;
  return Math.round(Math.max(0,Math.min(100,base+need+(n.plan?.kind==='social'?12:n.plan?.kind==='meal'?5:0)-(relief?35:0))));
 }
-const meetingPlace=p=>({cafe:'au café',cantine:'à la cantine',marche:'au marché',jardin:'au jardin',place:'sur la place',fabrique:'à la fabrique',gare:'à la gare',atelier:'à l’atelier'})[p]||'dans le quartier';
-const locationName=p=>({cafe:'le café',cantine:'la cantine',marche:'le marché',jardin:'le jardin',place:'la place',fabrique:'la fabrique',gare:'la gare',atelier:'l’atelier'})[p]||'ce coin';
+const meetingPlace=p=>({cafe:'au café',cantine:'à la cantine',marche:'au marché',jardin:'au jardin',place:'sur la place',fabrique:'à la fabrique',gare:'au centre d’approvisionnement',atelier:'à l’atelier'})[p]||'dans le quartier';
+const locationName=p=>({cafe:'le café',cantine:'la cantine',marche:'le marché',jardin:'le jardin',place:'la place',fabrique:'la fabrique',gare:'le centre d’approvisionnement',atelier:'l’atelier'})[p]||'ce coin';
 export function createCitySocial({residents=[],saved,extended=false,initialNeighbours=false,groundedOnly=false,serviceCatalog,publicCircles,publicRoutines}={}){
  const byId=new Map(residents.map(n=>[n.id,n])),pairs=new Map();
  const safe=validateSocialSave(saved,id=>byId.has(id))?saved:null;

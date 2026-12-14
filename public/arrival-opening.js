@@ -1,7 +1,7 @@
+export {ARRIVAL_TRACE} from './survival.js';
 // The playable opening is intentionally local and has no effect on a
 // previously started world. Its clue is a motif, not a solved case.
 export const ARRIVAL_RECORDER='Le relevé montre deux impulsions au sol à la même seconde. Le contact de la porte de service n’a pas bougé. La colonne « Origine » est vide.';
-export const ARRIVAL_TRACE='Le papier est encore tiède. Deux signaux ont la même heure, mais leurs courbes ne se superposent pas. À côté, le contact de la porte de service est resté fermé.';
 export const ARRIVAL_BEATS=Object.freeze([
  {at:0,caption:'Le sol cogne sous tes pieds.',cue:'switch'},
  {at:.75,caption:'Un deuxième choc. Les voyants suivent deux rythmes différents.',cue:'switch'},
@@ -11,6 +11,63 @@ export const ARRIVAL_BEATS=Object.freeze([
 export const ARRIVAL_MARK='Trois traits. Celui du milieu est interrompu.';
 export function needsArrivalOpening(save){
  return save===null||save?.exploration?.arrivalPending===true&&!save.exploration.location&&!save.exploration.campaign;
+}
+const outfitColor=(label,color)=>Object.freeze({label,color});
+export const ARRIVAL_STYLE_OPTIONS=Object.freeze({
+ body:Object.freeze({femme:outfitColor('Femme',''),homme:outfitColor('Homme','')}),
+ jeans:Object.freeze({indigo:outfitColor('Indigo','#33496b'),bleu:outfitColor('Bleu délavé','#6f8aa4'),noir:outfitColor('Noir','#292c32'),gris:outfitColor('Gris','#666c74')}),
+ shirt:Object.freeze({blanc:outfitColor('Blanc cassé','#ece8db'),bleu:outfitColor('Bleu pâle','#a3becb'),olive:outfitColor('Vert olive','#687251'),bordeaux:outfitColor('Bordeaux','#803d4b'),noir:outfitColor('Noir','#30343c')})
+});
+export const DEFAULT_ARRIVAL_STYLE=Object.freeze({body:'femme',jeans:'indigo',shirt:'blanc'});
+export function validPlayerArrivalStyle(value){
+ return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===3&&
+  Object.entries(ARRIVAL_STYLE_OPTIONS).every(([key,list])=>Object.hasOwn(value,key)&&typeof value[key]==='string'&&Object.hasOwn(list,value[key]));
+}
+export function arrivalStyleSummary(style){
+ if(!validPlayerArrivalStyle(style))return '';
+ const name=key=>ARRIVAL_STYLE_OPTIONS[key][style[key]].label;
+ return name('body')+' · Jean : '+name('jeans').toLowerCase()+' · Chemise : '+name('shirt').toLowerCase();
+}
+// Welcome-screen only. No appearance selection can gate or write the prologue.
+export function buildArrivalStylePicker(root,{initial,onChange}={}){
+ if(!root)return null;
+ const style={...(validPlayerArrivalStyle(initial)?initial:DEFAULT_ARRIVAL_STYLE)};
+ const preview=root.querySelector('[data-style-preview]'),description=root.querySelector('[data-style-summary]');
+ const setPreview=()=>{
+  preview.style.setProperty('--arrival-denim',ARRIVAL_STYLE_OPTIONS.jeans[style.jeans].color);
+  preview.style.setProperty('--arrival-shirt',ARRIVAL_STYLE_OPTIONS.shirt[style.shirt].color);
+  preview.dataset.body=style.body;
+  description.textContent=arrivalStyleSummary(style);
+ };
+ const snapshot=()=>({...style});
+ for(const [key,options] of Object.entries(ARRIVAL_STYLE_OPTIONS)){
+  const select=root.querySelector('[data-style="'+key+'"]');
+  for(const [value,row] of Object.entries(options)){
+   const option=select.ownerDocument.createElement('option');option.value=value;option.textContent=row.label;select.append(option);
+  }
+  select.value=style[key];
+  select.onchange=()=>{
+   if(!Object.hasOwn(options,select.value)){select.value=style[key];return;}
+   style[key]=select.value;setPreview();onChange?.(snapshot());
+  };
+ }
+ setPreview();
+ return Object.freeze({snapshot});
+}
+// The actual standing point is also the saved location while the camera
+// shows the pillow. A general visit to the Seuil must never look like a restart.
+export function isSeuilWakePosition(location,stand){
+ return location?.type==='venue'&&location.venueId==='seuil'&&
+  [location.x,location.z,stand?.x,stand?.z].every(Number.isFinite)&&
+  Math.hypot(location.x-stand.x,location.z-stand.z)<.1;
+}
+// Persistent next step after the short opening captions, not a new gate.
+export function arrivalNextStep({bag=false,seen=false,powered=false,finished=false}={}){
+ if(finished)return '';
+ if(!bag)return powered?'Le levier est déjà actionné. Prends la mallette brune sur la table avant de sortir.':'Repère la feuille près du boîtier au sol, puis prends la mallette brune sur la table.';
+ if(!seen&&!powered)return 'Approche-toi du panneau à droite de la porte et examine-le avec F.';
+ if(!powered)return 'Actionne le levier rouge avec F pour déverrouiller la porte.';
+ return 'Tourne-toi vers la porte de service près du levier rouge, puis franchis la porte.';
 }
 export function createArrivalOpening(){
  let seen=false,bag=false,powered=false,finished=false;
@@ -82,7 +139,7 @@ export function arrivalFocus(player,state,project,{pointer,traceLanded=false}={}
   });
   if(blocked)continue;
   score=d;best={...t,...p,action:t.id==='console'?(state.seen?'power':'inspect'):t.id,
-   text:t.text||(t.id==='console'?(state.powered?'Verrou libéré':state.seen?'Actionner le levier':'Examiner la plaque'):(state.powered?'Passer la porte':'Examiner la porte'))};
+   text:t.text||(t.id==='console'?(state.powered?'Verrou libéré':state.seen?'Actionner le levier':'Examiner la plaque'):(state.ready?'Passer la porte':state.powered?'Prendre la mallette avant de sortir':'Examiner la porte'))};
  }
  return best;
 }

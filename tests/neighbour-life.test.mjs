@@ -564,7 +564,7 @@ test('a visible work conversation gets the available model slot before a solo th
 test('the live bubble follows only the current speaker, without moving their words to the listener',async()=>{
  const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');
  const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
- const {speechBubbleAnchor}=await import('../public/speech-bubble.js');
+ const {nearbySpeechAnchor}=await import('../public/speech-bubble.js');
  const draw=game.slice(game.indexOf('function drawAmbientDialogue('),game.indexOf('const walkingAudio='));
  const personA={id:'nova',name:'Nova',x:-.3,z:0},personB={id:'jade',name:'Jade',x:.3,z:0};
  const first={key:'first',speakerId:'nova',listenerId:'jade',text:'Tu pars ?',story:'quai',turn:0};
@@ -574,7 +574,7 @@ test('the live bubble follows only the current speaker, without moving their wor
  const document={createElement:()=>({append(...child){this.children=child;}}),createTextNode:text=>text};
  const ctx={document,ambientLines:[],renderNpcs:[personA,personB],speechHeadHeights:new Map([['nova',1.7],['jade',1.6]]),
   project:(_vp,x)=>({x,y:0,w:1}),innerWidth:1000,innerHeight:600,explore:{indoors:true},
-  neighbourBubble:bubble,lastNeighbourBubble:'',speechBubbleAnchor,isPlayerGreetingSightClear:()=>true,cityStories:{overhear:(id,turn)=>overheard.push([id,turn])}};
+  neighbourBubble:bubble,lastNeighbourBubble:'',nearbySpeechAnchor,isPlayerGreetingSightClear:()=>true,cityStories:{overhear:(id,turn)=>overheard.push([id,turn])}};
  const tick=(line,enabled=true)=>{
   ctx.ambientLines=[line];
   runInNewContext(draw+';drawAmbientDialogue(null,[0,0,0],'+enabled+')',ctx);
@@ -591,4 +591,219 @@ test('the live bubble follows only the current speaker, without moving their wor
  ctx.renderNpcs=[personA];tick(second);
  assert.equal(bubble.hidden,true,'no reassignment to the on-screen listener');
  assert.deepEqual(overheard,[['quai',0],['quai',1]]);
+});
+
+test('production purposeful speech gives a real visible pause three readable local turns with both speakers',()=>{
+ const cast=[actor('nova',7),actor('jade',8.5)];
+ const world=createNeighbourLife({residents:cast,groundedOnly:true,purposefulSpeech:true,realTime:true,
+  canNearbyTalk:()=>true,generateScene:()=>assert.fail('Nearby local speech must not require the provider')});
+ const steps=(from,to)=>{const lines=new Map();for(let t=from;t<=to;t+=.25){
+  world.advance({time:t,minute:600,locate:()=>null,visibleRoom:'street',visibleActors:cast,observer:{x:7,z:4}});
+  for(const l of world.view({time:t,room:'street',visible:cast,observer:{x:7,z:4}})){
+   assert.equal(l.hold,null,'no change to pedestrian routes');
+   if(!lines.has(l.key))lines.set(l.key,l);
+  }
+ }return [...lines.values()];};
+ const lines=steps(0,20);
+ assert.equal(lines.length,3);
+ assert.equal(new Set(lines.map(l=>l.speakerId)).size,2);
+ assert.ok(lines.every(l=>l.until-l.onset>=3.25));
+ assert.equal(world.archive().rows[0].outcome,'complete');
+ assert.deepEqual(world.archive().rows[0].lines,lines.map(l=>[l.speakerId,l.text]));
+ assert.equal(world.snapshot().pending,undefined);
+ assert.deepEqual(steps(20.25,26),[]);
+});
+test('nearby fallback yields to a real event and never starts through a wall or when a resident is occupied',()=>{
+ const cast=[actor('nova',7),actor('jade',8.5)];
+ const base={residents:cast,groundedOnly:true,purposefulSpeech:true,realTime:true};
+ const opts={time:0,minute:600,locate:()=>null,visibleRoom:'street',visibleActors:cast,observer:{x:7,z:4}};
+ const view={time:0,room:'street',visible:cast,observer:opts.observer};
+ const blocked=createNeighbourLife({...base,canNearbyTalk:()=>false});
+ blocked.advance(opts);assert.deepEqual(blocked.view(view),[]);
+ const outOfReach=createNeighbourLife(base);
+ outOfReach.advance({...opts,observer:{x:7,z:30}});assert.deepEqual(outOfReach.view(view),[]);
+ const busy=createNeighbourLife(base);
+ cast[0].busy=true;busy.advance(opts);assert.deepEqual(busy.view(view),[]);cast[0].busy=false;
+ const event=createNeighbourLife({...base,worldScene:()=>({documented:true,moment:'evidence',topic:'Produits livrés',delta:1,lines:[
+  {speakerId:'nova',listenerId:'jade',text:'Le lot vient d’être livré.'},{speakerId:'jade',listenerId:'nova',text:'Parfait, je peux commencer.'}
+ ]})});
+ event.advance(opts);assert.equal(event.view(view)[0]?.text,'Le lot vient d’être livré.');
+});
+
+test('sociability changes who initiates and how often nearby exchanges can start',async()=>{
+ const {conversationInitiative}=await import('../public/neighbour-life.js');
+ const run=openness=>{
+  const cast=[{...actor('nova',7),personality:openness},{...actor('jade',8.5),personality:'réservée et discrète'}];
+  const world=createNeighbourLife({residents:cast,groundedOnly:true,purposefulSpeech:true,realTime:true,canNearbyTalk:()=>true});
+  const room='street',observer={x:7,z:4};
+  const opening=[];
+  for(let i=0;i<280;i++){
+   const time=i*.65,minute=i<130?600:624;
+   world.advance({time,minute,locate:()=>null,visibleRoom:room,visibleActors:cast,observer});
+   const line=world.view({time,room,visible:cast,observer})[0];
+   if(line?.text&&line.listenerId&&!opening.includes(line.speakerId))opening.push(line.speakerId);
+  }
+  return {first:opening[0],count:world.archive().rows.filter(r=>r.outcome==='complete').length};
+ };
+ assert.ok(conversationInitiative({id:'nova',personality:'sociable'})>conversationInitiative({id:'nova',personality:'réservée'}));
+ const outgoing=run('très sociable et bavarde'),quiet=run('réservée et discrète');
+ assert.equal(outgoing.first,'nova');
+ assert.ok(outgoing.count>quiet.count,JSON.stringify({outgoing,quiet}));
+ assert.ok(quiet.count>=1,'reserve changes initiative, not whether one may converse at all');
+});
+
+test('an offscreen authored grocery meeting needs physical proof of both participants',()=>{
+ const where={type:'venue',buildingId:'shop',venueId:'epicerie'};
+ const first=actor('axel',0),second=actor('orion',1),cast=[first,second];
+ for(const n of cast)n.plan={kind:'social',place:'epicerie',key:'1:friend-axel:orion|visit',
+  meetingId:'axel:orion',companionId:n===first?'orion':'axel'};
+ for(const enabled of [false,true]){
+  const city=createNeighbourLife({residents:cast,allowDistantSpeech:true,purposefulSpeech:true,groundedOnly:true,realTime:true,
+   scheduledFriendWitness:(a,b,place)=>enabled&&a.id!==b.id&&place==='epicerie'});
+  for(let time=0;time<100;time++)city.advance({time,minute:3945+time/60,locate:()=>where,visibleRoom:'street',visibleActors:[]});
+  const rows=city.archive().rows.filter(r=>r.outcome==='complete'&&r.people.includes('axel')&&r.people.includes('orion'));
+  assert.equal(rows.length,enabled?1:0);
+  if(enabled){assert.equal(rows[0].place,'epicerie');assert.ok(rows[0].lines.length>=2);}
+ }
+});
+
+test('the Observatory does not archive a thought whose physical evidence has expired before it is written',async()=>{
+ const cast=[actor('nova',0)],cafe={type:'venue',buildingId:'b1',venueId:'cafe'};
+ let release,stillThere=true;
+ const scenes=createNeighbourLife({residents:cast,allowDistantSpeech:true,realTime:true,
+  generateScene:({ex})=>ex.solo?new Promise(resolve=>{release=resolve}):null});
+ const step=t=>scenes.advance({time:t,minute:800,locate:()=>cafe,visibleRoom:'street',visibleActors:[]});
+ for(let t=0;t<12&&!release;t++)step(t);
+ assert.equal(typeof release,'function');
+ const proof=()=>stillThere;
+ release({lines:['La caisse est encore devant moi.'],checkWorld:proof});
+ stillThere=false;
+ await Promise.resolve();
+ assert.deepEqual(scenes.archive().rows,[]);
+ for(let t=12;t<36;t++)step(t);
+ stillThere=true;release({lines:['Je vais revenir après la pause.'],checkWorld:proof});
+ await Promise.resolve();
+ assert.equal(scenes.archive().rows[0]?.thoughts?.[0]?.[1],'Je vais revenir après la pause.');
+});
+
+test('a one-turn confidence keeps its private status through reload and never becomes an observable thought',()=>{
+ const cast=[actor('nova',0),actor('jade',1)];
+ const row=(line,i)=>({minute:800+i,place:'cafe',people:['nova','jade'],story:'',
+  lines:[['nova',line]],outcome:'interrupted'});
+ const flagged={...row('Une nouvelle que je ne veux pas annoncer.',0),privateAside:true};
+ const legacy=row('Ça reste entre toi et moi : j’ai une nouvelle.',1);
+ const ordinary=row('Je retourne prendre l’air.',2);
+ const model=createNeighbourLife({residents:cast,saved:{version:1,ties:[],log:[flagged,legacy,ordinary]}});
+ for(const world of [model,createNeighbourLife({residents:cast,saved:model.snapshot()})]){
+  const [a,b,c]=world.archive().rows;
+  assert.deepEqual(a.lines,flagged.lines);assert.equal(a.privateAside,true);assert.equal(a.outcome,'interrupted');
+  assert.deepEqual(b.lines,legacy.lines);assert.equal(b.privateAside,true);assert.equal(b.outcome,'interrupted');
+  assert.equal(c.outcome,'thought');assert.deepEqual(c.thoughts,ordinary.lines);
+ }
+});
+
+test('a calendar conversation stops for an urgent need and resumes unspoken lines only when the same pair returns',()=>{
+ const where={type:'venue',buildingId:'shop',venueId:'epicerie'};
+ const cast=[actor('axel',0),actor('orion',1)];
+ const [axel,orion]=cast;
+ for(const n of cast)n.plan={kind:'social',place:'epicerie',key:'1:friend-axel:orion|visit',
+  meetingId:'axel:orion',companionId:n===axel?'orion':'axel'};
+ const initialPlan=orion.plan;
+ const create=saved=>createNeighbourLife({residents:cast,saved,allowDistantSpeech:true,purposefulSpeech:true,groundedOnly:true,realTime:true,
+  scheduledFriendWitness:(a,b,place)=>a.id!==b.id&&place==='epicerie'});
+ let city=create(),time=0;
+ const rows=()=>city.archive().rows.filter(r=>r.place==='epicerie'&&r.lines.length>0);
+ const step=(minute,absent=false)=>city.advance({time:time+=.25,minute,locate:n=>absent&&n===orion?null:where,visibleRoom:'street',visibleActors:[]});
+ for(let i=0;i<400&&rows().at(-1)?.lines.length!==2;i++)step(2140);
+ const spoken=rows().at(-1)?.lines;
+ assert.equal(spoken?.length,2);
+ // The need can appear between presentation frames before the plan updates.
+ orion.toilet=97;
+ for(let i=0;i<4;i++)step(2140);
+ assert.equal(rows().at(-1)?.outcome,'interrupted');
+ orion.plan={kind:'hygiene',key:'1:urgent-break',place:'home'};
+ for(let i=0;i<80;i++)step(2145,true);
+ assert.deepEqual(rows().flatMap(row=>row.lines),spoken);
+ const saved=JSON.parse(JSON.stringify(city.snapshot()));
+ assert.equal(saved.pending?.[0]?.calendarKey,initialPlan.key);
+ city=create(saved);orion.toilet=30;orion.plan=initialPlan;
+ for(let i=0;i<48;i++)step(2149,true);
+ assert.deepEqual(rows().flatMap(row=>row.lines),spoken);
+ for(let i=0;i<400;i++)step(2150);
+ const completed=rows().filter(row=>row.outcome==='complete');
+ assert.equal(completed.length,1);
+ assert.equal(completed[0].resume?.minute,2140);
+ assert.ok(completed[0].lines.length>0&&completed[0].lines.every(l=>spoken.every(before=>l[1]!==before[1])));
+ assert.equal(city.snapshot().pending,undefined);
+});
+
+test('a calendar continuation respects a changed rivalry when the original pair reunites',()=>{
+ const where={type:'venue',buildingId:'shop',venueId:'epicerie'};
+ const cast=[actor('axel',0),actor('orion',1)];
+ const [axel,orion]=cast;
+ for(const n of cast)n.plan={kind:'social',place:'epicerie',key:'1:friend-axel:orion|visit',
+  meetingId:'axel:orion',companionId:n===axel?'orion':'axel'};
+ const initialPlan=orion.plan;
+ let rivalry=0;
+ const create=saved=>createNeighbourLife({residents:cast,saved,allowDistantSpeech:true,purposefulSpeech:true,groundedOnly:true,realTime:true,
+  social:{relation:()=>({rivalry}),scene:()=>null,priority:()=>0,started:()=>{},completed:()=>{}},scheduledFriendWitness:(a,b,place)=>a.id!==b.id&&place==='epicerie'});
+ let city=create(),time=0;
+ const rows=()=>city.archive().rows.filter(r=>r.place==='epicerie'&&r.lines.length>0);
+ const step=(minute,absent=false)=>city.advance({time:time+=.25,minute,locate:n=>absent&&n===orion?null:where,visibleRoom:'street',visibleActors:[]});
+ for(let i=0;i<400&&rows().at(-1)?.lines.length!==2;i++)step(2140);
+ const spoken=rows().at(-1)?.lines;
+ assert.equal(spoken?.length,2);
+ // The need can appear between presentation frames before the plan updates.
+ orion.toilet=97;
+ for(let i=0;i<4;i++)step(2140);
+ assert.equal(rows().at(-1)?.outcome,'interrupted');
+ orion.plan={kind:'hygiene',key:'1:urgent-break',place:'home'};
+ for(let i=0;i<80;i++)step(2145,true);
+ assert.deepEqual(rows().flatMap(row=>row.lines),spoken);
+ const saved=JSON.parse(JSON.stringify(city.snapshot()));
+ assert.equal(saved.pending?.[0]?.calendarKey,initialPlan.key);
+ city=create(saved);orion.toilet=30;orion.plan=initialPlan;
+ rivalry=45;
+ for(let i=0;i<300;i++)step(2149);
+ assert.deepEqual(rows().flatMap(row=>row.lines),spoken,'former allies do not continue the friendly talk during a feud');
+ assert.equal(city.snapshot().pending?.[0]?.calendarKey,initialPlan.key);
+ rivalry=0;
+ for(let i=0;i<400;i++)step(2150);
+ const completed=rows().filter(row=>row.outcome==='complete');
+ assert.equal(completed.length,1);
+ assert.equal(completed[0].resume?.minute,2140);
+ assert.ok(completed[0].lines.length>0&&completed[0].lines.every(l=>spoken.every(before=>l[1]!==before[1])));
+ assert.equal(city.snapshot().pending,undefined);
+});
+
+test('restored group headings and reprise labels cannot leak game knowledge into the Observatory',()=>{
+ const residents=[actor('nova',0),actor('jade',1),actor('tao',2)];
+ const lines=[['nova','Tu as une minute ?'],['jade','Oui, je t’écoute.']];
+ const base={minute:800,place:'cafe',story:'',outcome:'complete',lines};
+ const ordinary={...base,people:['nova','jade'],resume:{minute:750,place:'cafe',topic:'Le bouillon',question:'Tu veux goûter ?'}};
+ const group={...base,people:['nova','jade','tao'],group:{
+  topic:'Aurora est un jeu vidéo',left:[],
+  turns:[{to:'jade',heardBy:['jade','tao']},{to:'nova',heardBy:['nova','tao']}]
+ }};
+ const reprise={...ordinary,minute:801,resume:{...ordinary.resume,question:'Je sais que notre ville est un jeu vidéo.'}};
+ const run=createNeighbourLife({residents,saved:{version:1,ties:[],log:[group,reprise,{...ordinary,minute:802}]}});
+ const [g,r,o]=run.archive().rows;
+ assert.deepEqual(g.lines,lines);assert.deepEqual(g.group.turns,group.group.turns);
+ assert.equal(g.group.topic,'Échange de quartier');
+ assert.deepEqual(r.lines,lines);assert.equal(r.resume,undefined);
+ assert.deepEqual(o.resume,ordinary.resume);
+});
+
+test('restored activity captions cannot reveal game knowledge or erase the actual activity',()=>{
+ const residents=[actor('nova',0),actor('jade',1)];
+ const lines=[['nova','Tu as une minute ?'],['jade','Oui, je t’écoute.']];
+ const row={minute:820,place:'cafe',people:['nova','jade'],story:'',outcome:'complete',lines,context:[
+  {id:'nova',kind:'work',at:'cafe',target:'',detail:'Aurora est un jeu vidéo'},
+  {id:'jade',kind:'leisure',at:'cafe',target:'',detail:'Lire près de la fenêtre'}
+ ]};
+ const run=createNeighbourLife({residents,saved:{version:1,ties:[],log:[row]}});
+ const [observed]=run.archive().rows;
+ assert.deepEqual(observed.lines,lines);
+ assert.deepEqual(observed.context,[{...row.context[0],detail:''},row.context[1]]);
+ assert.equal(row.context[0].detail,'Aurora est un jeu vidéo');
 });

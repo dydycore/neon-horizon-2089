@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCitySupply,validateCitySupply} from '../public/city-supply.js';
+import {createCitySupply,validateCitySupply,cantineDeliveryCargo,describeCantineFreight,cantineDutyAllowed} from '../public/city-supply.js';
 import {createCityFoodChain,pickKitchenCourier,validateCityFoodChain} from '../public/city-food-chain.js';
 import {createPlayerShopOrders} from '../public/player-shop-orders.js';
 import {createVenueBudgets} from '../public/venue-budgets.js';
+import {chooseAirTravel} from '../public/air-mobility.js';
 import {createCityDirector} from '../public/city-director.js';
 
 test('deux achats de denrées suivent deux porteurs, jamais le même et jamais le comptoir vacant',()=>{
@@ -51,11 +52,23 @@ test('deux achats de denrées suivent deux porteurs, jamais le même et jamais l
  assert.equal(supply.cantineCargo('miko')?.id,'cantine-600');
  assert.equal(supply.transport().status,'carrying');
  assert.deepEqual(fruit.transport(),{id:offer.id,source:'epicerie',status:'waiting',carrier:null});
+ assert.equal(cantineDeliveryCargo('nami',supply.cantineCargo('nami'),fruit.transport()),null);
  assert.deepEqual(paid,[['cereals',9]]);
  secondary=true;tick(614);
  assert.equal(fruit.duty('nami').task,'collect');assert.equal(fruit.transport().id,offer.id);
  tick(615);
  assert.equal(fruit.transport().carrier,'nami');assert.equal(fruit.transport().status,'carrying');
+ const fruitLoad=cantineDeliveryCargo('nami',supply.cantineCargo('nami'),fruit.transport());
+ assert.deepEqual(fruitLoad,{id:offer.id,source:'region',kind:'produce'});
+ assert.equal(cantineDeliveryCargo('miko',supply.cantineCargo('miko'),fruit.transport()).kind,'staples');
+ assert.equal(cantineDeliveryCargo('tao',supply.cantineCargo('tao'),fruit.transport()),null);
+ assert.equal(chooseAirTravel({distance:68,credits:45,quote:6,commute:true,workDelivery:!!fruitLoad}).mode,'walk');
+ const ordinary={kind:'work',place:'jardin'},duty=fruit.duty('nami');
+ assert.equal(cantineDutyAllowed(ordinary,duty,{cargo:fruitLoad,venueOpen:false}),false);
+ assert.equal(cantineDutyAllowed(ordinary,duty,{cargo:fruitLoad,venueOpen:true}),true);
+ assert.match(describeCantineFreight(fruit.transport(),{kind:'produce',venueOpen:false,name:'Nami'}).detail,
+  /Nami garde le lot de fruits jusqu’à la réouverture/);
+
  assert.deepEqual(paid,[['cereals',9],['fruit',offer.price]]);
  assert.equal(budgets.get('cantine').balance,initial-9-offer.price);
  assert.equal(stock,0);assert.equal(receipts.length,0);
@@ -70,5 +83,6 @@ test('deux achats de denrées suivent deux porteurs, jamais le même et jamais l
  dropFruit=true;tick(619);
  assert.deepEqual(receipts,[['cereals',618,'alba'],['fruit',619,'alba']]);
  assert.equal(fruit.status()[0].id,offer.id);
+ assert.equal(cantineDeliveryCargo('nami',supply.cantineCargo('nami'),fruit.transport()),null);
  tick(619);assert.equal(receipts.length,2);assert.equal(paid.length,2);
 });

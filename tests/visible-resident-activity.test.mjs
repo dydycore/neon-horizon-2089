@@ -27,3 +27,45 @@ test('an actual bench, walking, speaking and observed activity remain distinct',
  assert.equal(activity({...base,observedLeisure:{label:'Danse',pose:'dance'}}).label,'Danse');
  assert.equal(activity({...base,plan:{kind:'leisure'}},{outdoorArea:true}).gesture,'rest');
 });
+test('a real free chair is not proof of a serving; only the current settled drink shows a cup',()=>{
+ const n={...base,plan:{kind:'leisure',key:'cafe:today',place:'cafe'},activityPose:'sit-drink',seatHeight:.47};
+ const c={indoors:true,venueId:'cafe',stations:[{id:'station',x:1,z:2,seatHeight:.47,kinds:['leisure']}]};
+ assert.deepEqual(activity(n,c),{label:'Prend un moment assis',gesture:'rest',pose:'sit-social'});
+ const drink={place:'cafe',key:'cafe:today'};
+ assert.equal(activity({...n,observedDrink:drink},c).pose,'sit-drink');
+ assert.equal(activity({...n,observedDrink:{...drink,key:'old'}},c).pose,'sit-social');
+ assert.notEqual(activity({...n,observedDrink:drink,x:3},c).pose,'sit-drink');
+ assert.equal(activity({...n,observedDrink:drink,walking:true},c).pose,'walk');
+ assert.equal(activity({...n,motionPhase:'arriving',observedDrink:drink},c).pose,'idle');
+});
+
+test('the water animation is visible at the exact active tap and not while approaching it',()=>{
+ const regular={...base,plan:{kind:'errand',place:'gare',key:'water-step',waterDuty:true},activityPose:'drink-water'};
+ const tap={id:'station',x:1,z:2,kinds:['food-water']};
+ const context={indoors:true,venueId:'gare',stations:[tap]};
+ assert.deepEqual(activity(regular,context),{label:'Prend de l’eau à la fontaine',pose:'drink-water',gesture:null});
+ assert.notEqual(activity({...regular,motionPhase:'arriving'},context).pose,'drink-water');
+ assert.notEqual(activity({...regular,x:2},context).pose,'drink-water');
+ assert.notEqual(activity({...regular,plan:{...regular.plan,waterDuty:false}},context).pose,'drink-water');
+ assert.notEqual(activity(regular,{...context,stations:[{...tap,kinds:['work']}]}).pose,'drink-water');
+ assert.notEqual(activity(regular,{...context,venueId:'bar'}).pose,'drink-water');
+ const home={...regular,plan:{...regular.plan,place:'home'}};
+ assert.equal(activity(home,{indoors:true,stations:[{...tap,kinds:['home-water']}]}).label,'Prend de l’eau au robinet de sa cuisine');
+});
+
+test('a resident off the workstation is not shown as queued without a witnessed station wait',()=>{
+ const n={...base,activityStationId:null};
+ assert.equal(activity(n,{indoors:true,stations:[]}).label,'Est sur place, sans activité observable');
+ assert.equal(activity({...n,waitingForWorkstation:true},{indoors:true}).label,'Attend qu’un poste se libère');
+ assert.equal(activity({...n,waitingForWorkstation:true,motionQueued:true},{indoors:true}).label,'Attend que le passage se libère');
+});
+
+test('garden tending is only visible at the resident’s assigned greenhouse bed',()=>{
+ const n={...base,plan:{kind:'work',key:'garden:today',place:'jardin',gardenWorkStation:'bay-a'},activityPose:'garden-tend'};
+ const s={id:'station',x:1,z:2,greenhouseBay:'bay-a'};
+ const context={indoors:true,venueId:'jardin',stations:[s]};
+ assert.equal(activity(n,context).pose,'garden-tend');
+ assert.notEqual(activity(n,{...context,stations:[{...s,greenhouseBay:'bay-b'}]}).pose,'garden-tend');
+ assert.notEqual(activity(n,{...context,venueId:'fabrique'}).pose,'garden-tend');
+ assert.notEqual(activity({...n,x:1.5},context).pose,'garden-tend');
+});

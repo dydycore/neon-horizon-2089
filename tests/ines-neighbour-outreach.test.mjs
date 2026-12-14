@@ -97,3 +97,25 @@ test('19:00 on a clean ordinary day, Inès walks to the actual Anouk in the gard
  assert.ok(['planned','declined'].includes(events[0].status));
  t.diagnostic(JSON.stringify({start,targetIds:[...targetIds],walked,actualResponse:events[0].status}));
 });
+
+test('a sociably satisfied Inès still carries out her own witnessed neighbourhood visit offscreen',()=>{
+ const s=contactCity(),ines=s.get('ines'),iris=s.get('iris'),commit=[];
+ ines.social=74;
+ const outings=createCityOutings({residents:s.residents,places:PLACES,motivated:true,
+  planAt:(_,minute)=>minute>=1020?socialStatus(minute):{kind:'work'},minimumLead:12,relation:()=>({}),isOpen:()=>true,
+  onAction:r=>{if(r.from==='ines'){assert.equal(s.completeNeighbourOutreach(r.to),true);commit.push(r);}}});
+ const speech=createNeighbourLife({residents:s.residents,outings,realTime:true,groundedOnly:true,purposefulSpeech:true,allowDistantSpeech:true});
+ let ready=0;
+ for(let i=0;i<400&&!commit.length;i++){
+  advanceSessionGame(s,.2);
+  if(ines.neighbourOutreach?.leg?.ready)ready++;
+  speech.advance({time:i*.2,minute:s.minute,locate:()=>null,visibleRoom:'elsewhere:hall',visibleActors:[]});
+ }
+ assert.ok(ready>0,'a neighbor was reached, not only planned');
+ const discussion=speech.archive().rows.find(r=>r.people.includes('ines')&&r.people.includes('iris')&&r.lines.length>=4);
+ assert.ok(discussion,'the visitor actually speaks even without the player nearby');
+ assert.equal(commit.length,1);
+ assert.equal(commit[0].status,'planned');
+ assert.equal(commit[0].metAt,null);
+ assert.ok(commit[0].start>commit[0].created);
+});

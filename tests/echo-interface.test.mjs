@@ -52,19 +52,35 @@ test('the mounted console reads live state and the actual control does not work 
  const textEl=(tag,label)=>new El(tag,label);
  const actionButton=(label,onclick)=>Object.assign(new El('button',label),{onclick});
  const phoneContent=new El('root'),dialog={open:true,close(){this.open=false;}},routes=[];
- let potable=3,open=true,session={owned:true};
+ let potable=3,open=true,terminalOpen=true,session={owned:true};
+ let cantine={ready:0,awaitingDeposit:true};
  const ex={current:{venueId:'cafe',buildingId:'venue-build'},catalog:{buildings:[{id:'venue-build',door:{x:10,z:1}}]},residentLocations:()=>({}),routeToVenue:id=>{routes.push(id);return true;}};
- new Function('api',`const {textEl,actionButton,phoneContent,phoneDialog,explore,life,worldSession,PLACES,player,cityWater,foodChain,cafeBeans,document,ECHO_TOPICS,echoTopic,echoReply,echoPerform,getVenueServiceStatus,echoLiaison}=api;
+ new Function('api',`const {textEl,actionButton,phoneContent,phoneDialog,explore,life,worldSession,PLACES,player,cityWater,foodChain,cafeBeans,document,ECHO_TOPICS,echoTopic,echoReply,echoPerform,getVenueServiceStatus,shopTerminalOpen,echoLiaison}=api;
  let phoneFocus='cafe',phoneTab='echo',serviceCatalog={},npcs=[];function openCityPhone(){}
  `+body+'renderEchoConsole();')({
   textEl,actionButton,phoneContent,phoneDialog:dialog,explore:ex,life:{minute:650,paused:false},worldSession:session,
   PLACES:{cafe:{x:10,z:0,name:'Café'},bar:{x:-6,z:0,name:'Virage'},bibliotheque:{x:5,z:8,name:'Mnémothèque'}},player:{x:0,z:0},
-  cityWater:{view:()=>({potable,raw:9})},foodChain:{menu:()=>({ready:1})},cafeBeans:3,
+  cityWater:{view:()=>({potable,raw:9})},foodChain:{menu:()=>cantine},cafeBeans:3,
   document:{hidden:false,createElement:tag=>new El(tag)},
-  echoLiaison:{consultWater:()=>null},ECHO_TOPICS,echoTopic,echoReply,echoPerform,getVenueServiceStatus:id=>({venueOpen:open&&id==='cafe',label:open?'Ouvert':'Fermé',deskOpen:false})
+  shopTerminalOpen:()=>terminalOpen,echoLiaison:{consultWater:()=>null},ECHO_TOPICS,echoTopic,echoReply,echoPerform,getVenueServiceStatus:id=>({venueOpen:open&&['cafe','cantine'].includes(id),label:open?'Ouvert':'Fermé',deskOpen:false})
  });
  const [consoleView]=phoneContent.children,[banner,options,out,choices,form]=consoleView.children;
  assert.equal(banner.children[0].src,'/echo-portrait.svg');
+ options.children[2].onclick();assert.match(out.textContent,/pas encore été déposé/);
+ assert.deepEqual(choices.children.map(x=>x.textContent),['À pied vers le Refuge']);
+ cantine={ready:1};
+ options.children[2].onclick();assert.match(out.textContent,/1 portion est prête au terminal/);
+ assert.deepEqual(choices.children.map(x=>x.textContent),['À pied vers la Cantine','À pied vers le Refuge']);
+ const oldCanteen=choices.children[0];
+ cantine={ready:0};oldCanteen.onclick();
+ assert.deepEqual(routes,[],'une portion vendue depuis la réponse ne déclenche pas un trajet');
+ assert.match(out.textContent,/aucun bol/);
+ assert.deepEqual(choices.children.map(x=>x.textContent),['À pied vers le Refuge']);
+ cantine={ready:1};oldCanteen.onclick();
+ assert.deepEqual(routes,[],'un bouton retiré ne déclenche pas de trajet même si le stock revient');
+ terminalOpen=false;options.children[2].onclick();
+ assert.match(out.textContent,/Cantine est fermée/);
+ assert.deepEqual(choices.children.map(x=>x.textContent),['À pied vers le Refuge']);
  options.children[0].onclick();assert.match(out.textContent,/3 unités d’eau traitée/);
  potable=0;form.children[1].value='Où boire ?';form.onsubmit({preventDefault(){}});
  assert.match(out.textContent,/à sec/);
@@ -73,4 +89,23 @@ test('the mounted console reads live state and the actual control does not work 
  // Reviving the dialog handle with a different view does not un-stale the former control.
  dialog.open=true;phoneContent.replaceChildren(new El('other'));
  refuge.onclick();assert.deepEqual(routes,['place']);
+});
+
+test('Écho distingue la cuisson, le dépôt et le service au terminal avant de proposer un trajet',()=>{
+ const reply=(cantine)=>echoReply('food',{cantine});
+ const fallback=['route:place'];
+ const cooking=reply({open:true,ready:0,preparing:true,cooking:{atPlate:true,remaining:3}});
+ assert.match(cooking.message,/cuisson est en cours/i);
+ assert.deepEqual(cooking.actions.map(a=>a.id),fallback);
+ const prepped=reply({open:true,ready:0,awaitingDeposit:true});
+ assert.match(prepped.message,/cuit.*pas encore.*déposé/i);
+ assert.deepEqual(prepped.actions.map(a=>a.id),fallback);
+ const depleted=reply({open:true,ready:0});
+ assert.match(depleted.message,/n’a aucun bol/i);
+ const available=reply({open:true,ready:1,awaitingDeposit:true});
+ assert.match(available.message,/1 portion est prête.*terminal/i);
+ assert.deepEqual(available.actions.map(a=>a.id),['route:cantine','route:place']);
+ const closed=reply({open:false,ready:1});
+ assert.match(closed.message,/fermée/i);
+ assert.deepEqual(closed.actions.map(a=>a.id),fallback);
 });

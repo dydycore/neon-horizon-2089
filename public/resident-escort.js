@@ -58,7 +58,23 @@ export function neighbourhoodHelpIntent(text,{history=[],atPost=false}={}){
  if(safetyConcern.test(q)&&/\b(?:mechant\w*|menace\w*|harcel\w*|en danger)\b/.test(q))return 'concern';
  return null;
 }
-export function readEscortRequest(text,{history=[],itinerary=null}={}){
+const OUTING_MEMORY_MINUTES=1440;
+export function validDeferredBarOutings(value,known){
+ return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length<=50&&
+  Object.entries(value).every(([id,minute])=>known(id)&&Number.isInteger(minute)&&minute>=0&&minute<=Number.MAX_SAFE_INTEGER);
+}
+export function createDeferredBarOutings(saved,known){
+ const rows=new Map(validDeferredBarOutings(saved,known)?Object.entries(saved):[]);
+ const now=m=>Math.floor(m);
+ const has=(id,m)=>rows.has(id)&&now(m)>=rows.get(id)&&now(m)-rows.get(id)<OUTING_MEMORY_MINUTES;
+ return {
+  has,
+  note(id,m){if(!has(id,m)&&known(id)&&Number.isSafeInteger(now(m))&&now(m)>=0)rows.set(id,now(m));},
+  clear:id=>rows.delete(id),
+  snapshot:m=>Object.fromEntries([...rows].filter(([id])=>has(id,m)))
+ };
+}
+export function readEscortRequest(text,{history=[],itinerary=null,deferredBar=null}={}){
  const s=normalize(text),reason=/\b(?:parce que|car|pour|j ai besoin|j ai trouve|je veux te|j aimerais te)\s+[a-z]{2}/.test(s);
  if(/\b(?:arrete de me suivre|tu peux repartir|on se separe)\b/.test(s))return {kind:'stop'};
  if(/\b(?:ne me suis pas|ne me suivez pas|me suis pas|ne m accompagne pas)\b/.test(s))return {kind:'stop'};
@@ -80,6 +96,34 @@ export function readEscortRequest(text,{history=[],itinerary=null}={}){
  // A short acceptance keeps the concrete goal from the player's dialogue.
  // An explicit newer destination always overrides an older harvest request.
  const recent=Array.isArray(history)?history.filter(r=>r?.role==='user').slice(-4).reverse().map(r=>words(r.content)):[];
+ // A concrete social outing goes through the physical escort, not a model promise.
+ // Limit this to direct invitations; mentions, questions about other people,
+ // quoted dialogue and refusals must not cause anybody to move.
+ const barOuting=line=>/^(?:(?:ok|oui|bon|alors|et si|est ce qu) )*(?:(?:on va|onv a|on peut aller|on pourrait aller|allons|alons|viens) (?:(?:prendre|boire) un verre )?(?:au bar(?: le virage)?|au virage)|ca te dit d aller (?:au bar|au virage)|(?:ca te dit de|tu veux|on va|on prend) (?:prendre |boire )?un verre (?:au bar(?: le virage)?|au virage))(?: (?:ensemblem?|enseble|ensemle|maintenant|stp|s il te plait))*$/.test(line);
+ const later=line=>/ (?:apres (?:ton|le|votre) (?:quart|travail|service)|quand tu (?:auras fini|finis|termines) (?:ton (?:quart|travail|service))?)$/.test(line);
+ const withoutLater=line=>line.replace(/ (?:apres (?:ton|le|votre) (?:quart|travail|service)|quand tu (?:auras fini|finis|termines) (?:ton (?:quart|travail|service))?)$/,'');
+ if(!/[«»“”"]/.test(String(text||''))){
+  if(deferredBar&&/^(?:(?:non|finalement) )?(?:laisse tomber|annule|oublie|je ne veux plus)\b.*\b(?:verre|virage|bar)\b/.test(q))return {kind:'outing-cancel',venue:'bar'};
+  if(barOuting(withoutLater(q)))return {kind:'lead',reason:true,venue:'bar',outing:true,...(later(q)?{later:true}:{})};
+  if((goWith||together)&&barOuting(withoutLater(recent[0]||''))){
+   const wasDeferred=history?.at(-1)?.role==='assistant'&&history.at(-1).content===DEFERRED_BAR_LINE;
+   if(deferredBar===true||deferredBar===null&&wasDeferred)return {kind:'outing-memory',venue:'bar'};
+   // A stale transcript can survive the saved proposal's expiry. It is
+   // evidence of a past conversation, not consent to a new trip.
+   if(deferredBar===false&&wasDeferred)return {kind:'outing-expired',venue:'bar'};
+   if(!later(recent[0]))return {kind:'lead',reason:true,venue:'bar',outing:true};
+  }
+  if(/^(?:(?:et|alors|bon) )*(?:(?:on fait quoi pour|tu te souviens (?:de|du)|t en es ou pour|tu veux toujours prendre|c est toujours bon pour) (?:le |du |un |notre )?verre|toujours partant[e]? pour (?:le |un )?verre)$/.test(q)){
+   if(deferredBar!==null)return deferredBar?{kind:'outing-memory',venue:'bar'}:null;
+   const rows=Array.isArray(history)?history.slice(-12):[];
+   for(let i=rows.length-1;i>=0;i--){
+    const row=rows[i],line=words(row?.content);
+    if(row?.role==='user'&&/\b(?:laisse tomber|annule|oublie|pas envie|ne veux plus)\b.*\b(?:verre|virage|bar)\b/.test(line))break;
+    if(row?.role==='assistant'&&row.content===DEFERRED_BAR_LINE&&rows[i-1]?.role==='user'&&barOuting(withoutLater(words(rows[i-1].content))))
+     return {kind:'outing-memory',venue:'bar'};
+   }
+  }
+ }
  const fruitContext=/\b(?:bac partage|panier de fruits?|cueillir (?:un |des )?fruits?|(?:fruit|fruits) .{0,28}(?:racin(?:es?)?|serre))\b/;
  const lastPlace=recent.find(line=>fruitContext.test(line)||/\b(?:jardin|serre|racin(?:es?)?|resonances|pluies lentes)\b/.test(line));
  const harvest=fruitContext.test(q)||(/\b(?:racin(?:es?)?|serre)\b/.test(q)&&recent.some(line=>fruitContext.test(line)))||!!((goWith||together)&&lastPlace&&!/\b(?:resonances|pluies lentes)\b/.test(lastPlace)&&
@@ -119,9 +163,11 @@ export function publicDirectionEscort(direction){
 export function acceptsPublicDirectionEscort(input){
  return /^(?:(?:ok|oui|d accord|bon|alors) )*(?:je te suis|allons y|alons y|on y va|on part|montre moi le chemin|tu peux me guider|peux tu me guider)(?: (?:maintenant|ensemble|stp))?$/.test(words(input));
 }
-export function escortAvailability(actor){
+const DEFERRED_BAR_LINE='Je ne peux pas quitter mon poste pendant mon quart. Si on se recroise après mon quart, on reparle du verre au Virage.';
+export function escortAvailability(actor,request=null){
  const p=actor?.plan;
  if(!p)return 'Je ne suis pas disponible.';
+ if((p.kind==='work'||p.communityDuty)&&request?.outing&&request.venue==='bar')return DEFERRED_BAR_LINE;
  if(p.kind==='work'||p.communityDuty)return 'Je ne peux pas quitter mon poste pendant mon quart. Demande-moi quand je termine.';
  if(!free.has(p.kind)||p.place==='home'||p.meetingId||p.playerRequest||p.serviceInterior||
    (p.directorTag&&p.directorTag!=='visit')||p.expansionSite)return 'J’ai déjà quelque chose de prévu. On peut se reprendre plus tard.';

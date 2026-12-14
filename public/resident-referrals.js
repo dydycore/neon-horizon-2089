@@ -273,3 +273,26 @@ export function actualResidentWhereabouts({speaker,input,history=[],roster=[],mi
  }
  return {confidence:'unknown',target:target.id,text:'Je ne sais pas où est '+name+' en ce moment. Je ne veux pas t’envoyer à un endroit sans l’avoir vu.'};
 }
+
+// A request to go get someone is not a question about their usual workplace.
+// This answer never changes a schedule, starts a trip, or sends a message.
+export function residentPickupReply({speaker,input,history=[],roster=[],seenNow,canShare,unavailable,canText}={}){
+ if(!speaker?.id||typeof input!=='string')return null;
+ const q=cleanWords(input);
+ const request=q.match(/^(?:stp |s il te plait )?(?:(?:est ce que )?(?:tu peux(?: tu)?|peux tu|tu pourrais|pourrais tu) aller|va|allez) (?:(le|la) )?chercher(?: (.*))?$/);
+ if(!request)return null;
+ const [,pronoun,tail='']=request,others=roster.filter(n=>n.id!==speaker.id&&n.name);
+ const object=tail.replace(/(?:^| )(?:(?:et|puis) (?:on|je|tu|nous)|pour)\b.*$/,'').replace(/ stp$/,'');
+ const names=pronoun&&!object?[]:namedResidents(object,others);
+ if(names.length>1)return {text:'Qui veux-tu que j’aille chercher en premier ? Donne-moi juste son prénom.'};
+ if(object&&(names.length!==1||identityWords(names[0])!==object))return null;
+ if(!pronoun&&!names.length)return null;
+ const target=names[0]||historicalResident(history,others,speaker.id);
+ if(!target)return {text:'Qui veux-tu que j’aille chercher ? Donne-moi son prénom.'};
+ const sight=seenNow?.(speaker.id,target.id);
+ if(sight?.here===true&&(!sight.place||sight.place==='street'||validPublic(sight.place,canShare)))
+  return {target:target.id,text:target.name+' est juste là. Tu peux lui parler directement.'};
+ const blocked=unavailable?.(speaker);
+ const alternative=canText?.(target.id)?' Si tu veux, demande-moi : « Envoie un message à '+target.name+'. »':'';
+ return {target:target.id,text:(blocked||'Je ne sais pas où est '+target.name+' en ce moment. Je ne vais pas partir à l’aveugle pour chercher cette personne.')+alternative};
+}

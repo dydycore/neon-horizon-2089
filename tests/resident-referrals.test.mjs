@@ -159,3 +159,55 @@ test('recognition distinguishes an acquaintance, a friend, a colleague, and a pr
  assert.equal(residentReputation({publicRole:true}),'public');
  assert.equal(residentReputation({publicRole:true,xp:55,project:18}),'district');
 });
+
+test('going to get Véga answers the actual request instead of repeating where she works',async()=>{
+ const {residentPickupReply}=await import('../public/resident-referrals.js');
+ const {contactHelpIntent}=await import('../public/city-phone.js');
+ const ines={id:'ines',name:'Inès'},vega={id:'vega',name:'Véga'};
+ const history=[{role:'assistant',content:'Je connais bien Véga.'}];
+ const ask=(input,extra)=>residentPickupReply({speaker:ines,input,roster:[ines,vega,...residents],history,...extra});
+ const q='VA LA CHERCHER  ET ON VA CHEC TOI OU OU TU VEUX FAIRE LE PARTY';
+ assert.equal(ask(q).target,'vega');
+ assert.match(ask(q).text,/Je ne sais pas où est Véga.*pas partir à l’aveugle/);
+ const busy=ask('Peux-tu aller chercher Vega ?',{
+  unavailable:()=> 'Je ne peux pas quitter mon poste pendant mon quart. Demande-moi quand je termine.',
+  canText:()=>true});
+ assert.match(busy.text,/pendant mon quart.*Envoie un message à Véga/);
+ assert.equal(contactHelpIntent(busy.text.split('« ')[1].split(' »')[0],[vega])?.target,'vega');
+ assert.match(ask('Va chercher Véga',{
+  seenNow:()=>({here:true,place:'street'})}).text,/Véga est juste là/);
+ assert.doesNotMatch(ask('Va chercher Véga',{
+  seenNow:()=>({here:true,place:'home'})}).text,/juste là|domicile|chez/);
+ assert.match(ask('Va la chercher',{history:[]}).text,/Qui veux-tu/);
+ assert.match(ask('Va chercher Véga et Théo').text,/Qui veux-tu/);
+ for(const input of ['Ne va pas chercher Véga','Je vais la chercher','Va chercher le café de Véga',
+  'Va chercher ta tasse','Va lui chercher un café','Où est Véga ?', 'Écris à Véga','Va chercher Véga sans me le dire'])
+  assert.equal(ask(input),null,input);
+});
+
+test('chat dispatch handles the pickup without routing to the phone, location, or model fallback',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {residentPickupReply}=await import('../public/resident-referrals.js');
+ const {escortAvailability}=await import('../public/resident-escort.js');
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const start=game.indexOf('async function sendMessage('),end=game.indexOf(' const item=npcGroundedObjectQuestion',start);
+ assert.ok(start>=0&&end>start);
+ const text='Va la chercher et on va chez toi',ines={id:'ines',name:'Inès',plan:{kind:'work'}};
+ const lines=[],notCalled=()=>assert.fail('unexpected contact, whereabouts, or movement');
+ const run=new Function('residentPickupReply','escortAvailability','n','text','recordResidentLine','notCalled',`
+  const chatNpc=n, dialogueRequests=new Map(), containsObviousSecret=()=>false, npcOverseerReference=()=>false;
+  const explore={}, cityRequests={witness:()=>{}}, life={get:()=>n,minute:600};
+  const histories={ines:[{role:'assistant',content:'Oui, je connais bien Véga.'}]};
+  const npcs=[n,{id:'vega',name:'Véga'}], observedResidentHere=()=>null;
+  const shareableResidentVenue=()=>false, residentWithinReach=()=>false, handleContactHelp=notCalled;
+  ${game.slice(start,end)}
+  notCalled();
+  }
+  return sendMessage(text);
+ `);
+ await run(residentPickupReply,escortAvailability,ines,text,(n,q,a)=>lines.push([n.id,q,a]),notCalled);
+ assert.equal(lines.length,1);
+ assert.equal(lines[0][1],text);
+ assert.match(lines[0][2],/pendant mon quart/);
+ assert.doesNotMatch(lines[0][2],/lieu de travail|message envoyé/);
+});

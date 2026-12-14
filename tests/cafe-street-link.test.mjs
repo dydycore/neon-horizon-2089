@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CAFE_SILL,cafeStreetLink,cafeViewOfStreet,carveCafeStreetVolume,createCafeThresholdFade} from '../public/cafe-street-link.js';
+import {CAFE_SILL,cafeStreetLink,cafeViewOfStreet,carveCafeStreetVolume,carveStreetInteriorVolume,createCafeThresholdFade} from '../public/cafe-street-link.js';
 import {buildInteriorCatalog,ensureSafeEntrances,streetDoorFor} from '../interiors.mjs';
 import {createCafeAuroresRoom} from '../cafe-aurores-room.mjs';
 
@@ -72,4 +72,16 @@ test('fade cancellation before crossing and reduced motion preserve the existing
  f.step(160);f.cancel();assert.equal(f.step(500),0);assert.equal(crossed,0);
  assert.equal(f.begin(520,()=>false,true),false);
  assert.equal(f.begin(550,()=>crossed++,true),true);assert.equal(crossed,1);assert.equal(f.busy,false);
+});
+
+test('the bakery reveal leaves its neighboring bay, pavement and upper sign intact',()=>{
+ const origin={door:{x:0,z:0},nx:1,nz:0,tx:0,tz:-1};
+ const vertex=(x,y,z)=>[x,y,z,1,0,0,.42,.24,.16,9];
+ const panel=(x,y,z)=>[...vertex(x,y,z),...vertex(x,y+.15,z),...vertex(x,y,z+.13)];
+ const removed=panel(-1,1,0);
+ const keep=[...panel(-1,3.6,0),...panel(-1,1,4),...panel(-1,-.20,0),...panel(.1,1,0),...panel(-8,1,0)];
+ const mesh=[...removed,...keep];
+ assert.equal(carveStreetInteriorVolume(mesh,origin,{halfWidth:3,near:.64,far:7.75,bottom:.04,top:3.35}),1);
+ assert.ok(mesh.slice(0,30).every(n=>n===0));
+ assert.deepEqual(mesh.slice(30),keep);
 });

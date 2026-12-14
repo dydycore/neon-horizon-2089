@@ -85,3 +85,25 @@ test('separate shifts can exchange an actual photo at named terminals without pr
  assert.equal(b.published()[0].image,pic.image);
  assert.equal(validateResidentPhotoAlbum(b.snapshot()),true);
 });
+
+test('the Observatoire attributes a remote catalog entry to Rémy, not a visit by Diego',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const src=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const setup=src.slice(src.indexOf('diegoAlbum=createResidentPhotoAlbum('),src.indexOf('function diegoArchiveRoute('));
+ const actions=new Map();
+ const create=new Function('createResidentPhotoAlbum','stored','lastPhysicalAction',
+  'let diegoAlbum;'+setup+';return diegoAlbum;');
+ const before=create(createResidentPhotoAlbum,{},actions);
+ const photo=before.take(snap),destination='building-5',capture=actions.get('diego');
+ assert.ok(before.transmitFromGallery(photo.id,{minute:665,location:loc,destination,present:true}));
+ const album=create(createResidentPhotoAlbum,{diegoAlbum:before.snapshot()},actions);
+ const catalog={minute:672,curator:'remy',venue:'bibliotheque',present:true,buildingId:destination};
+ assert.equal(album.deposit(photo.id,{...catalog,photographerPresent:false}),true);
+ assert.equal(actions.get('diego'),capture,'publication cannot manufacture an in-person action');
+ assert.equal(actions.get('remy').minute,672);assert.match(actions.get('remy').note,/catalogu/i);
+ assert.doesNotMatch(actions.get('remy').note,/avec Diego/);
+ const next=album.take({...snap,minute:2100});
+ assert.ok(album.deposit(next.id,{...catalog,minute:2106,photographerPresent:true}));
+ assert.match(actions.get('diego').note,/avec Rémy/);assert.equal(actions.get('remy').minute,2106);
+ assert.equal(album.published().length,2);
+});

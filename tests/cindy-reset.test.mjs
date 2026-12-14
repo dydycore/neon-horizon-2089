@@ -206,20 +206,26 @@ test('actual restart handler requires a choice and verified backup; successful r
   showModal(){this.open=true;}
   close(){this.open=false;}
  }
- function install({failBackup=false,allowed=true}={}){
-  const ui=new Element(),store=new Map([['game',JSON.stringify(save)],['browser-settings','settings-kept']]),history=[];
+ function install({failBackup=false,allowed=true,started=true,replay=false}={}){
+  const raw=JSON.stringify(save,null,2);
+  const ui=new Element(),store=new Map([['game',raw],['browser-settings','settings-kept']]),history=[];
   const $=s=>ui.querySelector(s);
   const host={document:{createElement:t=>new Element(t)},$:s=>$(s),textEl:(tag,text)=>Object.assign(new Element(tag),{textContent:text}),
+   prologueReplay:replay,resetIsolatedPrologue:()=>{history.push('isolated-restart');return true;},
    SAVE_KEY:'game',saveStorage:{setItem(k,v){history.push(k);if(failBackup&&k!=='game')return;store.set(k,v);},getItem:k=>store.get(k)||null},
    downloadLocalCheckpoint:()=>true,acquireWorld:async()=>allowed,importProjection:async()=>({projectCindyResetSave}),
-   currentSave:()=>save,explore:{worldConsequences:effects},dialogueRequests:{cancelAll:()=>history.push('cancel-dialogue')},
+   started,stored:save,loadedSaveRaw:raw,currentSave:()=>{if(!started)throw Error('save location not restored');return save;},explore:{worldConsequences:effects},dialogueRequests:{cancelAll:()=>history.push('cancel-dialogue')},
    stopNeighbourAI:()=>history.push('stop-ai'),worldSession:{release:()=>history.push('release')},
    location:{reload:()=>history.push('reload')}};
   new Function(...Object.keys(host),'let saveSwapInProgress=false;'+handler)(...Object.values(host));
   const choose=value=>{const select=$('#restartStatus').previous.children[0];select.value=value;select.onchange();};
   $('#restartGame').onclick();
-  return {$,history,store,choose};
+  return {$,history,store,choose,raw};
  }
+ const sandbox=install({replay:true});
+ assert.equal(sandbox.$('#confirmRestart').disabled,false,'the single replay button needs no selection');
+ await sandbox.$('#confirmRestart').onclick();
+ assert.deepEqual(sandbox.history,['isolated-restart']);assert.equal(sandbox.store.get('game'),sandbox.raw);
  const normal=install();
  await normal.$('#confirmRestart').onclick();assert.deepEqual(normal.history,[]);
  assert.equal(normal.$('#confirmRestart').disabled,true);
@@ -231,6 +237,18 @@ test('actual restart handler requires a choice and verified backup; successful r
  assert.deepEqual(reloaded.residents,save.residents);
  assert.equal(normal.store.get('browser-settings'),'settings-kept');
  assert.equal(reloaded.exploration.campaign,undefined);
+ const welcome=install({started:false});welcome.choose('cindy');await welcome.$('#confirmRestart').onclick();
+ assert.equal(welcome.store.get('game-before-cindy-reset'),welcome.raw,'backup from welcome keeps the existing bytes and position');
+ assert.equal(parseSaveImport(welcome.store.get('game')).save.exploration.arrivalPending,true);
+ assert.match(game,/if\(showArrival&&\(prologueReplay\|\|!qaMode&&stored\?\.exploration\?\.arrivalPending===true\)\)queueMicrotask\(openArrivalRoom\)/);
+ const full=install({started:false});full.choose('residents');await full.$('#confirmRestart').onclick();
+ assert.equal(full.history.at(-1),'reload');
+ const fullSave=parseSaveImport(full.store.get('game')).save;
+ assert.equal(fullSave.exploration.arrivalPending,true);
+ assert.equal(fullSave.exploration.location,undefined);
+ assert.equal(fullSave.exploration.campaign,undefined);
+ assert.equal(sessionClockView(fullSave.minute).time,'10:00');
+ assert.deepEqual(fullSave.godWorkshop,save.godWorkshop);
  const blocked=install({failBackup:true});blocked.choose('residents');await blocked.$('#confirmRestart').onclick();
  assert.deepEqual(blocked.history,['game-before-cindy-reset']);
  assert.deepEqual(JSON.parse(blocked.store.get('game')),save);
@@ -292,4 +310,32 @@ test('Noor’s third turn with a private thought does not block either restart s
   assert.deepEqual(strictReload(save),before);
   assert.deepEqual(save,before);
  }
+});
+
+
+test('restarting a replay clears exactly one session key and never touches the main save',()=>{
+ const code=game.slice(game.indexOf('function resetIsolatedPrologue(){'),game.indexOf('const restartDialog='));
+ const keys=[],session=new Map([['game','trial'],['other','untouched']]),main=new Map([['game','main-save']]);
+ for(const mode of [false,true]){
+  const fn=new Function('prologueReplay','qaMode','SAVE_KEY','saveStorage','dialogueRequests','stopNeighbourAI','worldSession','location',code+'return resetIsolatedPrologue();');
+  assert.equal(fn(mode,mode,'game', {removeItem:k=>{keys.push(k);session.delete(k);},getItem:k=>session.get(k)??null},{cancelAll(){}},()=>{}, {release(){}},{reload:()=>keys.push('reload')}),mode);
+ }
+ assert.deepEqual(keys,['game','reload']);
+ assert.equal(main.get('game'),'main-save');
+ assert.equal(session.get('other'),'untouched');
+});
+
+test('a deliberate restart preserves the world but makes the new laboratory pickup payable once again',async()=>{
+ const {createSurvival}=await import('../public/survival.js');
+ const {save}=fixture();
+ const witness=save.exploration.survival;witness.starterCredit40=true;witness.starterOpeningPaid=true;
+ const reset=strictReload(projectCindyResetSave(save,{scope:'cindy',restartClock:true}));
+ assert.equal(reset.exploration.survival.credits,0);
+ assert.equal(reset.exploration.survival.starterOpeningPaid,undefined);
+ const player=createSurvival(reset.exploration.survival);
+ assert.equal(player.claimArrivalCredits(),true);assert.equal(player.view.credits,40);
+ assert.equal(player.claimArrivalCredits(),false);assert.equal(player.view.credits,40);
+ const round=strictReload({...reset,exploration:{...reset.exploration,survival:player.snapshot()}});
+ assert.equal(createSurvival(round.exploration.survival).claimArrivalCredits(),false);
+ assert.deepEqual(reset.cityDirector,save.cityDirector);
 });

@@ -29,8 +29,10 @@ export function observeWorldScene({minute,actors,presence,portraits,objects=[],t
 }
 export function validWorldEvidence(rows,known,at){
  return Array.isArray(rows)&&rows.length<=5&&new Set(rows.map(r=>r?.id)).size===rows.length&&rows.every(r=>
-  exact(r,['id','place','appearance','visible','drink'])&&known(r.id)&&text(r.place,84)&&
+  exact(r,['id','place','appearance','visible','drink','recent'])&&known(r.id)&&text(r.place,84)&&
   (r.appearance===undefined||text(r.appearance,130))&&Array.isArray(r.visible)&&r.visible.length<=4&&r.visible.every(v=>text(v,84))&&
+  (r.recent===undefined||exact(r.recent,['kind','minute'])&&r.id==='oscar'&&r.recent.kind==='washed_cup'&&
+   Number.isInteger(r.recent.minute)&&r.recent.minute>=0&&Number.isInteger(at)&&r.recent.minute<=at&&at-r.recent.minute<=10)&&
   (r.drink===undefined||exact(r.drink,['drink','label','place','minute'])&&Object.hasOwn(beverageNames,r.drink.drink)&&
    r.drink.label===beverageNames[r.drink.drink]&&r.drink.place==='bar'&&Number.isInteger(r.drink.minute)&&
    r.drink.minute>=0&&(!Number.isInteger(at)||r.drink.minute<=at&&at-r.drink.minute<=45)));
@@ -55,7 +57,7 @@ export function publicObjectQuestion(latest,history=[]){
 }
 export function marksPrivateAside(text){
  const q=plain(text);
- return /\b(?:ca reste entre nous|garde (?:ca|cela) pour toi|ne (?:le |la )?(?:repete|dis) (?:ca |cela )?a personne|je te le dis en confidence|c est confidentiel)\b/.test(q);
+ return /\b(?:(?:ca|cela) reste entre (?:nous(?: deux)?|toi et moi|vous et moi)|gard(?:e|ons|ez) (?:ca|cela) entre (?:nous(?: deux)?|toi et moi|vous et moi)|garde (?:ca|cela) pour toi|ne (?:le |la )?(?:repete|dis) (?:ca |cela )?a personne|je te le dis en confidence|c est confidentiel)\b/.test(q);
 }
 export function isPrivateObservation(row){
  return row?.privateAside===true||row?.lines?.some(line=>marksPrivateAside(line?.[1]))===true;
@@ -121,4 +123,14 @@ export function unsupportedLibraryPhotoReferral(line){
  return libraryWords.test(q)&&eventImages.test(q)&&
  !/\b(?:pas de|aucun\w*|sans photo|ne (?:sais|peux|pourrai)|ne sont pas|n y (?:a|en a) pas|pas (?:encore )?(?:disponibles?|depose\w*|expose\w*))\b/.test(q)&&
  /\b(?:voir|consulter|trouver|regarder|disponibles?|depose\w*|expose\w*|pourras?|sont|n hesite pas|va |allez|se trouvent)\b/.test(q);
+}
+
+// Compare claims against each actor's own current observation, not the union.
+export function socialEvidenceStillPresent(before,now){
+ return before.length>0&&before.every(row=>{
+  const fresh=now.find(r=>r.id===row.id&&r.place===row.place);
+  return fresh&&row.visible.every(label=>fresh.visible.includes(label))&&
+   (!row.drink||fresh.drink?.drink===row.drink.drink&&fresh.drink?.minute===row.drink.minute)&&
+   (!row.recent||fresh.recent?.kind===row.recent.kind&&fresh.recent?.minute===row.recent.minute);
+ });
 }

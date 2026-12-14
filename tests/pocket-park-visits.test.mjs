@@ -66,3 +66,21 @@ test('save round-trip preserves people in both parks, but rejects sideways coord
   assert.deepEqual(parseSaveImport(prepareSaveExport(save).text).save,save);
   assert.throws(()=>prepareSaveExport({...save,residents:[{...save.residents[0],z:20}]}),/residents\[0\].x/);
 });
+
+test('at 18 h Freya can leave the busy garden without a five-minute street queue',async()=>{
+  const {auditDailyResidentFlow}=await import('../scripts/audit-daily-resident-flow.mjs');
+  const {REAL_GAME_MINUTES_PER_SECOND}=await import('../public/real-game-clock.js');
+  const passing=[];
+  const p=auditDailyResidentFlow({start:1065,end:1086,resumeAt:Infinity,rate:REAL_GAME_MINUTES_PER_SECOND,
+    verifiedPosts:true,lifeBalance:true,includeAuthoredWork:true,hydration:true,
+    minuteObserver:(minute,life)=>{
+      if(minute>=1080&&minute<=1082){
+        const freya=life.get('freya');
+        passing.push({minute,x:freya.x,destination:freya.plan.streetPoint,blockerStillInGarden:life.get('yuna').plan.pocketPark==='east-resonance'});
+      }
+    }});
+  assert.equal(p.residents.length,50);
+  assert.ok(passing.every(f=>f.blockerStillInGarden&&f.destination.x===5.24&&f.destination.z===23.475));
+  assert.ok(passing.at(-1).x<10,JSON.stringify({passing,episodes:p.episodes.filter(e=>e.id==='freya')}));
+  assert.ok(!p.episodes.some(e=>e.id==='freya'&&e.kind==='blocked-traffic'&&e.seconds>60));
+});

@@ -1,9 +1,10 @@
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createResidentEscort,escortAvailability,escortDecision,escortIdea,readEscortRequest} from '../public/resident-escort.js';
+import {createResidentEscort,createDeferredBarOutings,escortAvailability,escortDecision,escortIdea,readEscortRequest} from '../public/resident-escort.js';
 import {createStreetTransitions} from '../public/street-transitions.js';
 import {createInteriorMotion} from '../public/interior-motion.js';
+import {sanitizeConversationMessages} from '../public/conversation-memory.js';
 import {createPlayerGreetings} from '../public/player-greetings.js';
 const resident=(extra={})=>({id:'iris',name:'Iris',personality:'Curieuse',x:0,z:0,height:1,heading:0,
  energy:70,hunger:33,toilet:20,social:65,plan:{key:'leisure',kind:'leisure',place:'jardin'},...extra});
@@ -174,7 +175,7 @@ test('the real garden request handler refuses an on-duty actor and starts moveme
   const escort=createResidentEscort(),actor=resident({id:'yuna',name:'Yuna',x:14.5,z:-32,plan}),
    landmark={x:18.8,z:-32,name:'le fond du Jardin des résonances',spot:'quiet-resonance'},
    player={x:14.6,z:-31.1},lines=[],ui={hidden:true,textContent:''};
-  const deps={readEscortRequest,escortDecision,escortQuestion:null,escort,renderNpcs:[actor],life:{get:()=>actor,minute:400},
+  const deps={readEscortRequest,escortDecision,escortQuestion:null,escort,deferredBarOutings:createDeferredBarOutings(null,()=>true),renderNpcs:[actor],life:{get:()=>actor,minute:400},
    residentWithinReach:()=>true,explore:{indoors:false,escortAuthorized:()=>true,escortStorefronts:()=>[],escortScene:()=> 'street'},
    resolveGuideDoor:()=>null,requestedGardenEscort:()=>landmark,player,getRelationship:()=>({trust:90}),relationships:{},influence:{report:()=>null},
    escortCanStand:()=>true,finishEscort:()=>{},pendingEscort:null,escortBanner:ui,escortStatus:ui,escortDisposition:null,
@@ -206,7 +207,7 @@ test('Finn’s follow-up starts the real greenhouse escort only after approval a
  function run(open){
   const escort=createResidentEscort(),actor=resident({id:'finn',name:'Finn',x:5,z:-9,plan:{kind:'leisure',place:'jardin'}}),player={x:4.5,z:-8},
    target={x:6.28,z:-19.14,name:'Jardin des racines',aliases:['Serre des racines'],near:true,doorTarget:{buildingId:'building-28',venueId:'jardin'}},lines=[];
-  const deps={readEscortRequest,escortDecision,escortQuestion:null,escort,histories:{finn:[
+  const deps={readEscortRequest,escortDecision,escortQuestion:null,escort,deferredBarOutings:createDeferredBarOutings(null,()=>true),histories:{finn:[
    {role:'user',content:'tu devrais aller la planter dasns le jardin'},
    {role:'assistant',content:'Je n’ai pas de graine à planter ici. Si tu veux voir les bacs, ils sont à la Serre des racines.'}
   ]},renderNpcs:[actor],life:{get:()=>actor,minute:800},residentWithinReach:()=>true,
@@ -479,4 +480,103 @@ test('a known public address becomes a real guide offer only if the resident can
  assert.equal(publicDirectionEscort({...direction,row:{...direction.row,id:'apartment:cafe',kind:'apartment'}}),null);
  assert.equal(acceptsPublicDirectionEscort('ok je te suis'),true);
  assert.equal(acceptsPublicDirectionEscort('je ne veux pas te suivre'),false);
+});
+
+
+test('Inès does not agree to a drink during a real shift, and only a free resident starts the named bar route',async()=>{
+ const invitation='ONV A AU BAR ENSEMBLEM',follow='JE TE SUIS';
+ // Match the original typo exactly; unrelated or negated lines are still inert.
+ assert.deepEqual(readEscortRequest(invitation),{kind:'lead',reason:true,venue:'bar',outing:true});
+ assert.equal(readEscortRequest('Moi je ne veux pas aller au bar avec toi.'),null);
+ assert.equal(readEscortRequest('Tu connais quelqu’un au bar ?'),null);
+ assert.equal(readEscortRequest('« On va au bar ensemble »'),null);
+ const history=[{role:'user',content:invitation},{role:'assistant',content:'Je suis encore de quart.'}];
+ assert.deepEqual(readEscortRequest(follow,{history}),{kind:'lead',reason:true,venue:'bar',outing:true});
+ assert.equal(readEscortRequest(follow,{history:[...history,{role:'user',content:'Changeons de sujet'}]}).venue,undefined);
+ const {escortAvailability}=await import('../public/resident-escort.js');
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const body=game.slice(game.indexOf('function answerEscort('),game.indexOf('async function sendMessage('));
+ const run=(plan,input,open,thread=[...history],busy=false,barMemory=createDeferredBarOutings(null,id=>id==='ines'))=>{
+  const escort=createResidentEscort(),actor=resident({id:'ines',name:'Inès',x:12,z:-30,plan}),player={x:12,z:-29},
+   landmark={x:15,z:-29,name:'Le Virage',doorTarget:{buildingId:'building-1',venueId:'bar'}};
+  const lines=[],ui={hidden:true},calls=[],replyHost=busy?{textContent:''}:null;
+  const deps={readEscortRequest,escortAvailability,escortDecision,escortQuestion:null,escort,deferredBarOutings:barMemory,sanitizeConversationMessages,histories:{ines:thread},renderNpcs:[actor],life:{get:()=>actor,minute:720},
+   residentWithinReach:()=>true,explore:{indoors:false,escortAuthorized:()=>true,escortVenueRoute:id=>(calls.push(id),landmark),escortScene:()=> 'street'},
+   cityVenueOpenAt:()=>open,serviceCatalog:{},player,getRelationship:()=>({trust:90}),relationships:{},influence:{report:()=>null},
+   escortCanStand:()=>true,pendingEscort:null,escortBanner:ui,escortStatus:ui,escortDisposition:null,
+   recordResidentLine:(_n,_q,line)=>lines.push(line),$:()=>({scrollTop:0,scrollHeight:0}),closeChat:()=>{},saveLife:()=>{},
+  };
+  const answer=new Function(...Object.keys(deps),body+';return answerEscort;')(...Object.values(deps));
+  assert.equal(answer(actor,input,null,replyHost),true);
+  return {escort,lines,calls,replyHost};
+ };
+ const work={kind:'work',key:'work',place:'place'},free={kind:'leisure',key:'free',place:'place'};
+ for(const line of [invitation,follow]){
+  const active=run(work,line,true);
+  assert.match(active.lines[0],/ne peux pas quitter mon poste/);
+  assert.equal(active.escort.active,null);assert.deepEqual(active.calls,[]);
+ }
+ const closed=run(free,invitation,false);assert.equal(closed.escort.active,null);assert.match(closed.lines[0],/pas accessible/);
+ const walking=run(free,invitation,true);assert.equal(walking.escort.active.id,'ines');assert.deepEqual(walking.calls,['bar']);assert.match(walking.lines[0],/Le Virage/);
+ const thread=[];
+ const pending=createDeferredBarOutings(null,id=>id==='ines');
+ const during=run(work,invitation,true,thread,true,pending);
+ assert.match(during.replyHost.textContent,/on reparle du verre au Virage/);
+ assert.equal(thread.length,2);assert.equal(during.escort.active,null);
+ const resumed=JSON.parse(JSON.stringify(thread));
+ const saved=JSON.parse(JSON.stringify(pending.snapshot(720)));
+ const restored=createDeferredBarOutings(saved,id=>id==='ines');
+ const followAfterShift=run(free,follow,true,resumed,false,restored);
+ assert.match(followAfterShift.lines[0],/avait parlé d’un verre/);
+ assert.deepEqual(followAfterShift.calls,[]);assert.equal(followAfterShift.escort.active,null);
+ const recalled=run(free,'On fait quoi pour le verre?',true,[],false,restored);
+ assert.match(recalled.lines[0],/avait parlé d’un verre/);assert.equal(recalled.escort.active,null);
+ const expired=run(free,follow,true,resumed,false,createDeferredBarOutings(null,id=>id==='ines'));
+ assert.equal(expired.escort.active,null);assert.deepEqual(expired.calls,[]);
+ assert.match(expired.lines[0],/pas un rendez-vous confirmé/);
+ const confirmed=run(free,invitation,true,resumed,false,restored);
+ assert.equal(restored.has('ines',720),false);
+ const cancelled=run(free,'Laisse tomber le verre.',true,[],false,createDeferredBarOutings(saved,id=>id==='ines'));
+ assert.equal(cancelled.lines[0],'D’accord, on laisse tomber le verre.');assert.equal(cancelled.escort.active,null);
+ assert.equal(createDeferredBarOutings(saved,id=>id==='ines').has('ines',2160),false);
+ assert.equal(confirmed.escort.active.id,'ines');
+ const later=run(free,'Ça te dit de prendre un verre au Virage après ton quart?',true,[]);
+ assert.equal(later.escort.active,null);assert.deepEqual(later.calls,[]);
+
+});
+
+
+test('a deferred outing is remembered after unrelated chat and a serialized reload, without starting a trip on a reminder',()=>{
+ const invite='Ça te dit de prendre un verre au Virage après ton quart?';
+ const work=resident({plan:{kind:'work',key:'work',place:'place'}});
+ const request=readEscortRequest(invite);
+ assert.equal(request?.outing,true);
+ const later=escortAvailability(work,request);
+ assert.match(later,/après mon quart/);
+ const history=JSON.parse(JSON.stringify([
+  {role:'user',content:invite},{role:'assistant',content:later},
+  {role:'user',content:'Comment va la place?'},{role:'assistant',content:'Ça se passe bien.'}
+ ]));
+ assert.deepEqual(readEscortRequest('On fait quoi pour le verre?',{history}),{kind:'outing-memory',venue:'bar'});
+ assert.equal(readEscortRequest('On fait quoi pour le verre?',{history:[]}),null);
+ assert.equal(readEscortRequest('Je te suis',{history}).venue,undefined);
+ assert.equal(readEscortRequest('« On fait quoi pour le verre? »',{history}),null);
+ assert.equal(readEscortRequest('On fait quoi pour le verre?',{history:[...history,{role:'user',content:'Laisse tomber le verre.'}]}),null);
+ assert.equal(readEscortRequest('On va au bar plus tard, pas maintenant.'),null);
+});
+
+test('reloading an expired deferred drink cannot convert a stale short reply into assent to leave',()=>{
+ const invite='On va au bar ensemble';
+ const history=JSON.parse(JSON.stringify([
+  {role:'user',content:invite},
+  {role:'assistant',content:escortAvailability(resident({plan:{kind:'work',key:'work',place:'place'}}),readEscortRequest(invite))}
+ ]));
+ const saved=createDeferredBarOutings({ines:600},id=>id==='ines');
+ const hour=2040;
+ const reloaded=createDeferredBarOutings(JSON.parse(JSON.stringify(saved.snapshot(hour))),id=>id==='ines');
+ assert.equal(reloaded.has('ines',hour),false);
+ for(const reply of ['Je te suis','On y va']){
+  assert.deepEqual(readEscortRequest(reply,{history,deferredBar:reloaded.has('ines',hour)}),{kind:'outing-expired',venue:'bar'});
+ }
+ assert.equal(readEscortRequest(invite,{history,deferredBar:false}).venue,'bar');
 });

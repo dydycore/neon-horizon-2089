@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createInteriorRoom,layoutInteriorResidents} from '../interiors.mjs';
+import {createInteriorMotion} from '../public/interior-motion.js';
+import {interiorPlayerSeats} from '../public/player-seating.js';
+import {resolveVisibleResidentActivity as activity,visibleResidentThought} from '../public/visible-resident-activity.js';
+import * as cinemaSurface from '../public/cinema-surface.js';
+import {CINEMA_PROGRAM} from '../public/cinema-program.js';
+const {CINEMA_SURFACE,createCinemaSurfaceCases,cinemaAudienceProjection}=cinemaSurface;
+const room=createInteriorRoom({id:'cinema-test',venueIds:['cinema'],h:10},{type:'venue',venueId:'cinema'});
+const sacha={id:'sacha',profile:{index:1},plan:{kind:'leisure',place:'cinema',key:'1:leisure|visit'}};
+const diego={...sacha,id:'diego',profile:{index:2}};
+test('cinema visitors walk to distinct real chairs, face the screen and free the chairs on departure',()=>{
+ const fixtures=room.activityStations.filter(s=>s.audienceSeat);
+ assert.equal(fixtures.length,12);
+ assert.ok(fixtures.every(s=>s.approach.length&&Math.cos(s.heading)<-.99));
+ const seats=interiorPlayerSeats(room);
+ assert.equal(seats.length,12);
+ const playerStation=seats.find(s=>s.stationId===layoutInteriorResidents([sacha],room)[0].activityStationId).stationId;
+ const openRoom={...room,activityStations:room.activityStations.filter(s=>s.id!==playerStation)};
+ const engine=createInteriorMotion({layoutResidents:layoutInteriorResidents});
+ let actors,seenWalking=new Set();
+ for(let i=0;i<180;i++){
+  actors=engine.update({room:openRoom,residents:[sacha,diego],arrivingIds:i===0?['sacha','diego']:[],dt:.25});
+  for(const a of actors)if(a.walking)seenWalking.add(a.id);
+ }
+ assert.equal(seenWalking.size,2);
+ assert.equal(new Set(actors.map(a=>a.activityStationId)).size,2);
+ for(const a of actors)assert.ok(a.seatHeight&&a.motionPhase==='active'&&fixtures.some(s=>s.id===a.activityStationId)&&a.activityStationId!==playerStation);
+ for(let i=0;i<180;i++)actors=engine.update({room:openRoom,residents:[],dt:.25});
+ assert.deepEqual(actors,[]);
+});
+test('only changing composited frames for the active native attempt let a settled spectator report a film',()=>{
+ const source=createCinemaSurfaceCases();
+ const clip=CINEMA_PROGRAM.find(f=>f.id==='last-tram');
+ const roomId='building-1:venue:cinema',at=700;
+ const n={...layoutInteriorResidents([sacha],room)[0],motionPhase:'active'};
+ const context={indoors:true,venueId:'cinema',stations:room.activityStations};
+ const observe=screening=>activity(n,{...context,screening});
+ const idle=cinemaAudienceProjection({roomId,live:source.live()});
+ assert.equal(visibleResidentThought(n,observe(idle)),'J’attends que la projection commence.');
+ const c=source.start({roomId,film:clip.id,at});
+ assert.ok(c&&clip.duration>0);
+ const native={clip,roomId,sequence:c.sequence,attempt:c.attempts};
+ const current=()=>cinemaAudienceProjection({roomId,native,live:source.live()});
+ assert.equal(current(),'unconfirmed');
+ const frame={...native,at,screenId:CINEMA_SURFACE.id,visible:true,sample:456,sampleMask:31,mediaTime:.2};
+ assert.equal(source.observe(frame),false);
+ assert.equal(current(),'unconfirmed');
+ assert.equal(source.observe({...frame,mediaTime:.38,sample:516}),true);
+ assert.equal(observe(current()).label,'Regarde le film sur le grand écran');
+ assert.equal(activity({...n,x:n.x+.75},{...context,screening:current()}).pose,'idle');
+ assert.equal(cinemaAudienceProjection({roomId,native:{...native,attempt:99},live:source.live()}),'unconfirmed');
+ assert.equal(createCinemaSurfaceCases(source.snapshot()).live(),null);
+ source.stop(at,'done');
+ assert.equal(observe(current()).label,'Attend le début de la projection');
+});

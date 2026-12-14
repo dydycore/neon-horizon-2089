@@ -12,7 +12,7 @@ const kinds=new Set(['building','venue','apartment','outdoor']);
 const aliases={
  atelier:'atelier réparation bricolage',
  jardin:'jardin jardins parc serre botanique culture plantes',
- gare:'gare transport métro tram',
+ gare:'dépôt approvisionnement grossiste entrepôt livraison colis taxi transport',
  cafe:'café cafétéria boisson',
  bar:'bar salon écoute musique',
  archives:'archives mémoire collection',

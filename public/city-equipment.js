@@ -2,6 +2,7 @@
 // Neither text nor a model reply can create inventory or release a vehicle.
 export const DELAY=6, SERVICE_PRICE=6, TRIAL_MINUTES=120;
 const time=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e8;
+const cantineCook=id=>id==='tao'||id==='alba';
 const ingredientKey=s=>typeof s==='string'&&/^[a-z][a-z0-9-]{1,38}$/.test(s);
 const lotKey=s=>typeof s==='string'&&/^[a-z0-9:-]{1,65}$/.test(s);
 const exact=(v,k)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===k;
@@ -16,9 +17,23 @@ export function validateCityEquipment(s,known=()=>true){
     s.request.grant.expires===s.request.grant.at+TRIAL_MINUTES)));
 }
 function validIngredient(r,known){
- return exact(r,'actor,at,decided,ingredient,lot,phase')&&r.actor==='tao'&&known('tao')&&time(r.at)&&ingredientKey(r.ingredient)&&(r.ingredient==='fruit-toit'||r.phase==='requested')&&
+ return exact(r,'actor,at,decided,ingredient,lot,phase')&&cantineCook(r.actor)&&known(r.actor)&&time(r.at)&&ingredientKey(r.ingredient)&&(r.ingredient==='fruit-toit'||r.phase==='requested')&&
   (r.phase==='requested'?r.decided===null&&r.lot===null:r.phase==='allowed'?time(r.decided)&&r.decided>=r.at&&r.lot===null:
     r.phase==='received'&&time(r.decided)&&r.decided>=r.at&&/^fruit-toit:[0-9]{1,9}:[1-3]$/.test(r.lot));
+}
+// Read-only public status. Never expose internal approvals or claim a
+// recipe was sold because it was delivered, or because its lot was archived.
+export function cantineIngredientProgress(request,lots=[]){
+ if(!validIngredient(request,()=>true))return null;
+ const kind=request.ingredient==='fruit-toit'?'roof':'unknown';
+ let stage=request.phase==='requested'?'source':'handoff';
+ if(request.phase==='received'){
+  const lot=Array.isArray(lots)?lots.find(l=>l?.id===request.lot&&time(l.receivedAt)&&l.receivedAt>=request.decided):null;
+  if(!lot)stage='history';
+  else if(!time(lot.preparedAt)||lot.preparedAt<lot.receivedAt)stage='kitchen';
+  else stage=time(lot.servedAt)&&lot.servedAt>=lot.preparedAt?'served':'ready';
+ }
+ return {requester:request.actor,kind,stage};
 }
 const duplicate=r=>r&&{...r,grant:r.grant&&{...r.grant}};
 export function createCityEquipment({saved,onChange,onIngredient}={}){
@@ -26,7 +41,7 @@ export function createCityEquipment({saved,onChange,onIngredient}={}){
  let row=duplicate(restored?.request??null),ingredient=restored?.ingredient?{...restored.ingredient}:null,clock=null,cargoKey=null,walking=0;
  const view=()=>duplicate(row),ingredientView=()=>ingredient&&{...ingredient};
  function askIngredient({actor,item,minute,prepared}={}){
-  if(ingredient||actor!=='tao'||!ingredientKey(item)||!time(minute)||prepared!==true)return false;
+  if(ingredient||!cantineCook(actor)||!ingredientKey(item)||!time(minute)||prepared!==true)return false;
   ingredient={actor,ingredient:item,at:minute,decided:null,lot:null,phase:'requested'};onIngredient?.(ingredientView());return true;
  }
  function reviewIngredient({minute,scenarioOK,sourceOK}={}){
@@ -35,7 +50,7 @@ export function createCityEquipment({saved,onChange,onIngredient}={}){
  }
  function receiveIngredient(lot){
   if(ingredient?.phase!=='allowed'||!/^fruit-toit:[0-9]{1,9}:[1-3]$/.test(lot?.id)||lot.grower!=='player'||
-    !time(lot.receivedAt)||lot.receivedAt<ingredient.decided||typeof lot.receivedBy!=='string')return false;
+    !time(lot.receivedAt)||lot.receivedAt<ingredient.decided||Number(lot.id.split(':')[1])!==lot.receivedAt||!cantineCook(lot.receivedBy))return false;
   ingredient.lot=lot.id;ingredient.phase='received';onIngredient?.(ingredientView());return true;
  }
  function emit(){onChange?.(view());}

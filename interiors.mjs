@@ -38,7 +38,7 @@ const floorCountFor=b=>Math.max(3,Math.min(24,Math.floor((Number.isFinite(b?.h)?
 const floorFor=(b,type,id)=>type==='lobby'?0:b.roomFloors?.[type==='venue'?'venues':'apartments']?.[id]??(type==='venue'?1:Math.min(4,b.floorCount||floorCountFor(b)));
 const PHOTON=[.24,.84,.92],FRAME=[.12,.19,.24];
 const METAL=[.23,.3,.34],DARK=[.065,.105,.14],WOOD=[.48,.32,.19],WHITE=[.8,.83,.78],WARM=[1,.79,.49],COOL=[.55,.82,.95];
-const VENUE_NAMES={atelier:'Ateliers des Lucioles',jardin:'Serre des racines',gare:'Halte du métro aérien',cafe:'Café des aurores',bar:'Le Virage · Bar du quartier',archives:'Archives des voix',place:'Maison des possibles',observatoire:'Observatoire des étoiles',marche:'Marché circulaire',fabrique:'Fabrique partagée',galerie:'Galerie des reflets',seuil:'Chambre du seuil',cantine:'Cantine des voisins',boulangerie:'Boulangerie des matins',sport:'Salle des mouvements',cinema:'Cinéma des lucarnes',musique:'Studio des échos',jeux:'Arcade des possibles',bibliotheque:'Mnémothèque des voix',laverie:'Laverie des nuages',hopital:'Hôpital des aurores',belvedere:'Belvédère des vents',epicerie:'Épicerie des saisons',ecole:'École des horizons',police:'Poste de quartier',electronique:'Électronique des étincelles',vetements:'Vestiaire des couleurs',consigne:'Consigne circulaire',pawnshop:'Comptoir des trouvailles'};
+const VENUE_NAMES={atelier:'Ateliers des Lucioles',jardin:'Serre des racines',gare:'Centre d’approvisionnement',cafe:'Café des aurores',bar:'Le Virage · Bar du quartier',archives:'Archives des voix',place:'Maison des possibles',observatoire:'Observatoire des étoiles',marche:'Marché circulaire',fabrique:'Fabrique partagée',galerie:'Galerie des reflets',seuil:'Chambre du seuil',cantine:'Cantine des voisins',boulangerie:'Boulangerie des matins',sport:'Salle des mouvements',cinema:'Cinéma des lucarnes',musique:'Studio des échos',jeux:'Arcade des possibles',bibliotheque:'Mnémothèque des voix',laverie:'Laverie des nuages',hopital:'Hôpital des aurores',belvedere:'Belvédère des vents',epicerie:'Épicerie des saisons',ecole:'École des horizons',police:'Poste de quartier',electronique:'Électronique des étincelles',vetements:'Vestiaire des couleurs',consigne:'Consigne circulaire',pawnshop:'Comptoir des trouvailles'};
 
 // Public rooms use their own architecture, not a recolored residential corridor.
 const VENUE_ARCHITECTURE={
@@ -232,6 +232,29 @@ export function interiorResidentPosition(n,room){
 }
 
 const intersects=(p,c,r=.31)=>Math.abs(p.x-c.x)<c.w/2+r&&Math.abs(p.z-c.z)<c.d/2+r;
+// Pick a real, shared standing area away from the doorway, without moving furniture.
+function friendChatStations(venueId,{width,depth,spawn,exit,colliders},kind='friend-chat'){
+ const offers=[[2.9,3.85],[-2.9,3.85],[2.9,-3.85],[-2.9,-3.85],[1.5,2.5],[-1.5,2.5]];
+ for(const x of [3.75,-3.75,3,-3,2.25,-2.25,1.5,-1.5,4.5,-4.5,5.25,-5.25])
+  for(let z=-6;z<=6;z+=.25)offers.push([x,z]);
+ const clear=(x,z)=>Math.abs(x)<width/2-.45&&Math.abs(z)<depth/2-.45&&
+  Math.hypot(x-exit.x,z-exit.z)>1.65&&Math.hypot(x-spawn.x,z-spawn.z)>1.65&&
+  !colliders.some(c=>intersects({x,z},c,.34));
+ const spot=offers.flatMap(([x,z])=>[[x,z,0,1],[x,z,1,0]])
+  .find(([x,z,dx,dz])=>[-.60,-.4,-.2,0,.2,.4,.60].every(d=>clear(x+dx*d,z+dz*d)));
+ if(!spot)return [];
+ const [x,z,dx,dz]=spot,angle=Math.atan2(dx,dz);
+ return [-.60,.60].map((d,i)=>{
+  const point={x:x+dx*d,z:z+dz*d};
+  return {id:venueId+':'+kind+'-'+i,...point,heading:angle+i*Math.PI,pose:'idle',kinds:[kind],approach:[point]};
+ });
+}
+// A planned outing has a small shared place to stand, without blocking a
+// work station, doorway or the room's existing fixed friendship meeting.
+function outingChatStations(venueId,room){
+ const occupied=(room.activityStations||[]).map(s=>({x:s.x,z:s.z,w:1.02,d:1.02}));
+ return friendChatStations(venueId,{...room,colliders:[...room.colliders,...occupied]},'outing-chat');
+}
 export const stationClear=(room,s)=>!room.colliders.some((c,i)=>i!==s.supportCollider&&intersects(s,c));
 
 /** Furnishing-based, capacity-one visual assignments. Input residents and saves never change.
@@ -257,10 +280,23 @@ const HOME_DRAWING=Object.freeze({
 });
 function indoorActivityKind(n,room){
  const p=n.plan;
- if(p?.waterDuty&&p.place===room.venueId)return 'food-water';
- if(p?.kind==='work'&&p.place===room.venueId&&['collect','deliver','cook','wash','stock','cargo-build','cargo-test','cart-return'].includes(p.foodDuty))return 'food-'+p.foodDuty;
+ if(p?.kind==='social'&&p.place===room.venueId&&p.outingId)return 'outing-chat';
+ if(p?.kind==='social'&&p.place===room.venueId&&p.calendarVenue===room.venueId&&p.meetingId)return 'friend-chat';
+ if(p?.kind==='social'&&p.place===room.venueId&&(['jade:nova','oscar:tao','ada:freya'].includes(p.meetingId)||room.venueId==='epicerie'&&p.meetingId==='axel:orion'||room.venueId==='observatoire'&&p.meetingId==='lyra:selene'))return 'friend-chat';
+ if(room.venueId==='observatoire'&&p?.place==='observatoire'&&p.kind==='leisure'&&
+   (['clouds','stars','lights'].includes(p.opticalVisit)||p.label==='Observe le front de nuages'))return 'cloud-lookout';
+ if(room.venueId==='belvedere'&&p?.place==='belvedere'&&p.kind==='leisure')return 'belvedere-lookout';
+ if(room.venueId==='archives'&&p?.place==='archives'&&p.kind==='leisure'&&p.label==='Regarde des archives d’images')return 'archive-viewing';
+ if(room.venueId==='fabrique'&&p?.place==='fabrique'&&p.kind==='errand'&&p.directorTag==='materials'&&p.serviceInterior===true)return 'material-depot';
+ if(room.venueId==='electronique'&&p?.place==='electronique'&&p.kind==='errand'&&p.label==='Choisit des pièces pour réparer un appareil')return 'electronics-display';
+ if(room.venueId==='police'&&p?.place==='police'&&p.kind==='errand'&&p.label==='Passe au bureau des objets retrouvés du quartier')return n.policeBenchVisit?'police-bench':'police-guide';
+ if(room.venueId==='laverie'&&p?.place==='laverie'&&p.kind==='errand')return n.laundryBenchVisit?'laundry-bench':'errand';
+ if(p?.waterDuty&&p.place==='home'&&room.type==='apartment'&&room.residentId===n.id)return 'home-water';
+ if(p?.waterDuty&&p.place===room.venueId)return p.kind==='work'&&room.venueId==='cafe'?'food-water-staff':'food-water';
+ if(p?.kind==='work'&&p.place===room.venueId&&['collect','deliver','cook','wash','stock','stock-bowl','cargo-build','cargo-test','cart-return','locker','flour','flour-receive','flour-order','moulin','soup','soil','soil-receive'].includes(p.foodDuty))return 'food-'+p.foodDuty;
  if(n.id==='oscar'&&p?.kind==='work'&&p.place==='cafe'&&room.venueId==='cafe')return 'cafe-counter';
  if(room.type!=='apartment'||room.residentId!==n.id||p?.place!=='home'||p.kind!=='leisure')return p?.kind||'idle';
+ if(p.audiobookStep==='note'&&p.homeTask==='project')return 'project';
  if(p.homeTask==='personal'||p.stage==='personal-home'){
   if(Object.hasOwn(HOME_READING,n.id)&&p.label===HOME_READING[n.id])return 'home-reading';
   if(Object.hasOwn(HOME_DRAWING,n.id)&&p.label===HOME_DRAWING[n.id])return 'home-drawing';
@@ -289,8 +325,12 @@ export function layoutInteriorResidents(residents=[],room){
   if(checkout)preferred.sort((a,b)=>Number(!!b.bowlCashier)-Number(!!a.bowlCashier));
   if(community||orderedDelivery)preferred.sort((a,b)=>Number(!!a.fallbackTask)-Number(!!b.fallbackTask));
   const offset=preferred.length&&!community&&!orderedDelivery&&!checkout?hash(`${n.id}:${room.id}`)%preferred.length:0;
-  let station;
-  for(let i=0;i<preferred.length;i++){const candidate=preferred[(i+offset)%preferred.length];if(available(candidate)){station=candidate;break;}}
+  const choices=[...preferred.slice(offset),...preferred.slice(0,offset)];
+  if(room.venueId==='atelier'&&kind==='work'){
+   const rank=s=>n.id==='nova'?(s.atelierSketch?0:s.pose==='sit-work'?1:2):(s.atelierSketch?1:0);
+   choices.sort((a,b)=>rank(a)-rank(b));
+  }
+  const station=choices.find(available);
   let position;
   if(station){
    used.add(station.id);
@@ -305,6 +345,26 @@ export function layoutInteriorResidents(residents=[],room){
   const height=Number.isFinite(n.height)?Math.max(.75,Math.min(1.25,n.height)):1;
   position.labelHeight=station?.seatHeight?station.seatHeight+1.32*height:2.2*height;
   placed.push(position);out.set(n.id,{...n,...position,walking:false,interior:true});
+ }
+ // The visitor walks to a clear point within talking distance of the real advisor.
+ // Only her target changes; the existing path engine moves her, and the advisor stays put.
+ const visitor=out.get('nova'),peer=out.get(visitor?.plan?.consultationPeer)||(visitor?.plan?.consultationPeer&&room.consultationReference?.id===visitor.plan.consultationPeer?room.consultationReference:null);
+ if(visitor&&!visitor.held&&peer&&!peer.held&&!peer.busy&&!peer.sleeping&&visitor.plan.place===room.venueId){
+  const ownSeat=peer.supportCollider??room.activityStations?.find(s=>s.id===peer.activityStationId)?.supportCollider;
+  const others=placed.filter(p=>p.x!==visitor.x||p.z!==visitor.z);
+  const free=p=>Math.abs(p.x)<room.width/2-.45&&Math.abs(p.z)<room.depth/2-.45&&
+   [room.spawn,room.exit].every(s=>!s||Math.hypot(s.x-p.x,s.z-p.z)>1.55)&&
+   !room.colliders.some(c=>intersects(p,c,.37))&&others.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>.89);
+  const direct=p=>[.15,.3,.45,.6,.75,.9].every(weight=>{
+   const at={x:p.x+(peer.x-p.x)*weight,z:p.z+(peer.z-p.z)*weight};
+   return !room.colliders.some((c,i)=>i!==ownSeat&&!c.consultationBody&&(!Number.isFinite(c.h)||c.h>1.49)&&intersects(at,c,.03));
+  });
+  const near=[1.5,1.9,2.3,2.7,3.1].flatMap(d=>Array.from({length:16},(_,i)=>{
+   const t=i*TAU/16;return {x:peer.x+d*Math.cos(t),z:peer.z+d*Math.sin(t)};
+  })).filter(p=>free(p)&&direct(p));
+  near.sort((a,b)=>Math.hypot(a.x-visitor.x,a.z-visitor.z)-Math.hypot(b.x-visitor.x,b.z-visitor.z));
+  if(near.length)out.set(visitor.id,{...visitor,...near[0],heading:Math.atan2(peer.x-near[0].x,peer.z-near[0].z),
+   activityPose:'idle',activityStationId:null,activityApproach:[],seatHeight:undefined,workHeight:undefined});
  }
  return residents.map(n=>out.get(n.id)).filter(Boolean);
 }
@@ -388,9 +448,11 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
  const tableMode=consequenceMode('tableMode','cafe',['quiet','optional_story']);
  const floor=type==='lobby'?0:['venue','apartment'].includes(type)?floorFor(building,type,type==='venue'?venueId:residentId):(request.floor??0);
  if(!Number.isInteger(floor)||floor<0||floor>(building.floorCount||floorCountFor(building)))throw new RangeError('Unknown building floor.');
- if(type==='venue'&&venueId==='cafe')return createCafeAuroresRoom(building,{
-  floor,streetEntry:Boolean(building.storefronts?.some(f=>f.venueId===venueId)),options,
- });
+ if(type==='venue'&&venueId==='cafe'){
+  const cafe=createCafeAuroresRoom(building,{floor,streetEntry:Boolean(building.storefronts?.some(f=>f.venueId===venueId)),options});
+  if(options.foodStations){cafe.activityStations.push(...friendChatStations(venueId,cafe));cafe.activityStations.push(...outingChatStations(venueId,cafe));}
+  return cafe;
+ }
  const floorSelection={type:floor===0?'lobby':'landing',floor};
  const elevatorStops=type==='elevator'?Array.from({length:(building.floorCount||floorCountFor(building))+1},(_,level)=>({floor:level,label:level===0?'RDC':`Étage ${level}`,active:level===floor})):null;
  const sceneBuildingId=type==='apartment'?(building.homeSceneOrigins?.[residentId]||building.id):building.id;
@@ -400,7 +462,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
  const distinctEnvelope=type==='venue'&&['cafe','hopital','atelier','bibliotheque'].includes(venueId);
  const roomWidth=distinctEnvelope?architecture.width:16,roomDepth=distinctEnvelope?architecture.depth:20;
  const spawn={x:0,z:roomDepth/2-3,yaw:0},exit={x:0,z:roomDepth/2-2};
- const signs=[],fixtures=[],modelProps=[],homeAnchors={},sanitaryFixtures=[],basinMeshes=[];let privacyCabin=null,homeBath=null;
+ const signs=[],fixtures=[],modelProps=[],homeAnchors={},sanitaryFixtures=[],basinMeshes=[];let privacyCabin=null,homeBath=null,openingBed=null;
  const ops=[],colliders=[],activityStations=[],hotspots=[type==='landing'?{id:'exit',label:'Retour à l’ascenseur',kind:'elevator',floor,x:0,z:8}:type==='lobby'?{id:'exit',label:'Retour dans la rue',kind:'exit',x:0,z:8}:{id:'exit',label:floor===0?'Retour au hall':`Retour au palier ${floor}`,kind:'floor',floor,selection:floorSelection,x:0,z:8}];
  const streetEntry=type==='venue'&&building.storefronts?.some(f=>f.venueId===venueId);
  if(streetEntry){hotspots[0].kind='exit';hotspots[0].label='Sortir par la devanture';}
@@ -863,7 +925,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    cylinder(x+.04,1.48,z-.15,.035,.12,PHOTON,.46,6);
    box(x,1.02,z-.29,.52,.08,.07,PHOTON,.46);box(x,.65,z+.275,.24,.32,.035,DARK);
    cylinder(x,.67,z+.303,.08,.025,PHOTON,.46,6);furniture('drinking-fountain',x,z,.88,.64,1.58);
-   hotspots.push({id:`${venueId}-water`,kind:'water',networkTap:true,publicFountain:venueId==='cantine',label:'Utiliser l’abreuvoir',x,z:z+1.1,interactionAnchor:{x,y:1.3,z}});
+   hotspots.push({id:`${venueId}-water`,kind:'water',networkTap:true,publicFountain:['cantine','gare'].includes(venueId),label:'Utiliser l’abreuvoir',x,z:z+1.1,interactionAnchor:{x,y:1.3,z}});
    station(x,z+1.1,Math.PI,'drink-water',['food-water'],{id:venueId+':water'});
   }
   function sanitaryPod(x,z){
@@ -884,6 +946,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    hotspots.push({id:`${venueId}-toilet`,kind:'toilet',label:'Utiliser les sanitaires',x,z:privacyCabin?.outside.z??z+1.45,interactionAnchor:{x,y:privacyCabin?.55:.78,z:privacyCabin?z+.03:z+.18}});
   }
   if(venueId==='cantine')drinkingFountain(5.6,7.25);
+  else if(venueId==='gare')drinkingFountain(3.5,6.5);
   else if(venueId==='cafe'){sanitaryPod(4.4,-5.35);drinkingFountain(1.05,-6.35);}
   else if(venueId==='bar'){sanitaryPod(5.75,7.2);drinkingFountain(-6.2,6.4);}
   else if(venueId==='bibliotheque'){sanitaryPod(-5.03,8.1);drinkingFountain(5.6,8.55);}
@@ -1211,6 +1274,22 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   const sorting=cycleVisual('sort_parts');for(let i=0;i<3;i++){const x=-6.7+i*.9;box(x,1.04,3.7,.7,.09,1.1,METAL);for(let j=0;j<4;j++){const xx=x+(sorting.stage>1?(j%2)*.23-.12:Math.sin(j*2+i)*.2),zz=3.7+(j<2?-.22:.22);box(xx,1.13,zz,.17,.1,.16,PALETTES[i].cloth);}}
   const radio=cycleVisual('repair_radio');cylinder(5.5,1.43,-2.5,.025,.6,METAL,0,6);box(5.5,1.18,-2.12,.09,.09,.03,radio.phase==='cooldown'?[.35,.9,.5]:[.9,.4,.18],.6);box(5.25,1.37,-2.5,.93,.06,.66,radio.stage>0?METAL:WOOD);
   plant(-7.8,6.4,.9);areaSign('OUTILS ET PIÈCES',-5.8,-7.64,2.7,3);areaSign('ASSEMBLAGE',5.8,-7.64,2.7,3);
+  // A separate drafting table gives the seventh worker a real assignment.
+  // Keep it behind the repair bay, outside the entrance and central aisle.
+  const sx=-3.05,sz=-5.28,w=2.28,d=1.28;
+  obstacle(sx,sz,w,d);
+  const graphite=[.17,.28,.31],edge=[.33,.42,.43],glass=[.26,.46,.49];
+  rounded(sx,.86,sz,w,.15,d,.13,graphite,9);
+  for(const dx of [-.81,.81])box(sx+dx,.405,sz,.19,.81,.92,edge,9);
+  box(sx,.95,sz-.04,1.33,.043,.74,glass,9);
+  for(const dx of [-.35,.35])box(sx+dx,.976,sz-.04,.014,.008,.56,p.accent,.53);
+  const seatZ=sz+1.12;
+  obstacle(sx,seatZ,.72,.69);
+  const sketchSeat={supportCollider:colliders.length-1,seatHeight:.565};
+  box(sx,.488,seatZ,.74,.15,.66,p.cloth,6);
+  box(sx,.24,seatZ,.22,.48,.29,edge,9);
+  box(sx,1.0,seatZ+.27,.70,.58,.10,graphite,9);
+  station(sx,seatZ,Math.PI,'sit-work',['work'],{...sketchSeat,atelierSketch:true,observableLabel:'Dessine à sa table de dessin'});
  }
  function jardin(){
   if(venueId==='jardin'&&options?.foodStations)station(-5.8,2.42,0,'work',['food-collect','food-cart-return'],{workHeight:1,observableLabel:'Poste de collecte et retour du chariot'});
@@ -1272,10 +1351,22 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   // General indoor workers use the front planting beds. Named greenhouse
   // workers retain their exact beds, so a free worker never claims their task.
   for(const x of [-5.8,5.8])for(const dx of [-.62,.62])
-   station(x+dx,5.59,Math.PI,'work',['work'],{workHeight:1.02,observableLabel:'Vérifie l’état des semis dans le bac'});
+   station(x+dx,5.59,Math.PI,'work',venueId==='jardin'&&x>0&&dx>0?['work','food-moulin']:['work'],
+    {workHeight:1.02,observableLabel:venueId==='jardin'&&x>0&&dx>0?'Utilise le moulin du Jardin':'Vérifie l’état des semis dans le bac'});
+  if(venueId==='jardin'){
+   // A fixed countertop grinder, not a new planter or a second water system.
+   const x=6.42,z=4.80,bronze=[.50,.43,.33],frame=[.24,.36,.37];
+   rounded(x,1.085,z,.68,.12,.54,.07,frame,9);
+   cylinder(x,1.295,z,.181,.33,bronze,9,18);
+   rounded(x,1.475,z,.43,.08,.39,.07,[.69,.72,.63],9);
+   cylinder(x,1.53,z,.13,.065,[.26,.39,.38],9,16);
+   box(x,1.268,z+.192,.17,.127,.041,frame,9);
+   box(x,1.332,z+.215,.086,.025,.013,[.47,.94,.68],.80);
+   box(x+.29,1.165,z+.045,.092,.067,.192,[.68,.53,.34],9);
+  }
  }
  function platformBench(x,z){
-  obstacle(x,z,3.8,1);
+  const supportCollider=colliders.length;obstacle(x,z,3.8,1);
   const blue=[.24,.39,.43],alloy=[.46,.55,.58],graphite=[.17,.24,.29];
   rounded(x,.47,z,3.8,.18,1,.12,z===5?blue:alloy,z===5?6:9);
   for(const dx of [-1.45,1.45]){
@@ -1291,29 +1382,66 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    box(x,tall?.94:.75,z-.40,3.64,tall?.78:.40,.14,graphite,9);
    box(x,tall?.95:.78,z-.315,3.49,tall?.65:.33,.043,blue,tall?6:9);
   }
+  return supportCollider;
+ }
+ // One small model, with a physical printed face for each packaging sample.
+ // These are examples, never inventory or a second pickup interaction.
+ function depotSampleCrate(text,x,bottom,z,color,{width=.65,inward=false}={}){
+  const depth=.46,height=.32,y=bottom+height/2;
+  box(x,y,z,width,height,depth,color,9);
+  box(x,bottom+height-.027,z,width+.027,.052,depth+.021,FRAME,9);
+  for(const dx of [-width*.30,width*.30])
+   box(x+dx,bottom+height+.005,z,.036,.014,depth-.037,METAL,9);
+  const face=inward?-1:1;
+  signs.push({text,x,y:y-.012,z:z+face*(depth/2+.006),yaw:inward?Math.PI:0,width:width-.07,kind:'crate-label'});
+  furniture('depot-sample-crate',x,z,width,depth,height);
  }
  function gare(){
-  for(const x of [-5.8,5.8])for(const z of [5,1,-4])platformBench(x,z);
+  const benches=[];
+  for(const x of [-5.8,5.8])for(const z of [5,1,-4]){
+   const supportCollider=platformBench(x,z);
+   if(z!==5)benches.push({x,z,supportCollider});
+  }
   for(const x of [-5.8,5.8]){screen(x,3,-9.45,3,1.45);box(x,3.96,-9.4,3.5,.1,.1,p.accent,1.5);}
-  for(let i=0;i<4;i++){const x=-7+i*.75;box(x,.35,-7.6,.52,.7,.5,PALETTES[i].cloth);box(x,.8,-7.6,.2,.18,.06,METAL);}
+  // Put the packaging examples on one reachable shelf under the board,
+  // rather than under the repair bench or in the dispatch path.
+  recoveryCounter(0,-8.98,3.38,.60,.87,[.43,.59,.62]);
+  for(const [i,name] of ['TERRE','ENGRAIS','COMPOSANTS','CARTOUCHES'].entries())
+   depotSampleCrate(name,(i-1.5)*.77,.87,-8.98,PALETTES[i].cloth,{width:.72});
   for(const z of [-7,-3,1,5])for(const x of [-7.7,7.7])box(x,.03,z,.1,.05,2.8,p.second,.8);
   screen(5.8,2.2,-7.9,1.4,2.3);obstacle(5.8,-7.9,1.6,.5);
-  // A route map, platform clock and paired ticket validators identify a station.
-  box(0,2.25,-9.72,5.3,1.1,.08,WHITE);box(0,2.25,-9.66,4.6,.045,.02,p.cloth);
-  for(let i=0;i<7;i++){const x=-2.1+i*.7;box(x,2.25,-9.63,.07,.16,.02,p.second);box(x,2.04,-9.63,.38,.055,.02,METAL);}
-  for(const x of [-6.5,6.5]){block(x,.62,8.5,.45,1.24,.45,METAL);box(x,1.28,8.5,.48,.08,.5,p.cloth);box(x,1.33,8.55,.25,.025,.22,p.accent,.5);}
-  // A real route-monitoring desk, outside the passenger aisle.
+  // Logistics board plus separated repair and dispatch equipment bays.
+  box(0,2.25,-9.72,5.3,1.1,.08,FRAME);
+  for(const x of [-1.35,0,1.35])for(const y of [1.94,2.12,2.30])
+   box(x,y,-9.66,1.06,.055,.02,y>2.2?p.cloth:METAL,y>2.2?.6:9);
+  areaSign('COMMANDES · LOTS · TOURNÉES',0,-9.61,2.57,4.25);
+  for(const x of [-7.05,6.5]){
+   recoveryCounter(x,8.5,1.22,.58,.86,[.43,.59,.62]);
+   depotSampleCrate(x<0?'FARINE':'SOUPES',x,.86,8.49,x<0?[.52,.36,.23]:[.24,.38,.39],{width:.88,inward:true});
+  }
+  // Equipment inspection stays outside the pickup lane.
   recoveryCounter(-4.45,-7.9,2.7,1.06,.98,[.56,.72,.73]);
   for(const x of [-5.08,-3.82]){
    photonSlate(x,1.01,-7.86,.60,.37);
-   station(x,-6.95,Math.PI,'work',['work'],{workHeight:.98,observableLabel:'Consulte le tableau des départs'});
+   station(x,-6.95,Math.PI,'work',['work'],{workHeight:.98,observableLabel:'Vérifie le matériel des tournées'});
   }
   if(options?.foodStations){
-   station(-6.28,-6.95,Math.PI,'work',['food-collect'],{workHeight:.98,observableLabel:'Prend la caisse pour la Cantine'});
-   hotspots.push({id:'echo-gare-depot',kind:'echo-wholesale',label:'Écho · Suivre les commandes du grossiste',x:-3.12,z:-6.77,interactionAnchor:{x:-3.82,y:1.10,z:-7.86}});
-   areaSign('RETRAIT DES LIVRAISONS',-4.45,-8.52,2.05,2.6);
+   // Depot pickup is in a dedicated recessed bay near the entrance:
+   // the central aisle and the repair bench stay independent.
+   const depotX=-3.15,depotZ=4.30;
+   recoveryCounter(depotX,depotZ,1.68,.72,.98,[.50,.68,.70]);
+   photonSlate(depotX+.45,1.02,depotZ,.45,.31);
+   box(depotX-.31,1.08,depotZ,.46,.20,.33,[.44,.47,.49]);
+   box(depotX-.31,1.09,depotZ+.17,.30,.035,.012,p.accent,1.9);
+   station(depotX,depotZ+.94,Math.PI,'work',['food-collect'],{workHeight:.98,observableLabel:'Prend la livraison réservée au dépôt'});
+   hotspots.push({id:'echo-gare-depot',kind:'echo-wholesale',label:'Écho · Suivre les commandes du grossiste',x:depotX+.60,z:depotZ+.90,interactionAnchor:{x:depotX+.45,y:1.10,z:depotZ}});
+   areaSign('RETRAIT DES LIVRAISONS',depotX,depotZ-.45,1.85,2.1);
   }
-  areaSign('QUAI · SALLE D’ATTENTE',0,-9.6,3.1,4.6);
+  // Seats share the authored bench collision and leave the depot and tap separate.
+  for(const {x,z,supportCollider} of benches)for(const dx of [-1.19,0,1.19])
+   station(x+dx,z+.04,0,'sit-social',['leisure','social'],{supportCollider,seatHeight:z===-4?.6085:.56,platformSeat:true});
+  areaSign('EMBALLAGES TÉMOINS',0,-9.23,1.57,2.6);
+  areaSign('CENTRE D’APPROVISIONNEMENT',0,-9.6,3.25,4.8);
  }
  function cafe(){
   for(const x of [-3.8,3.8])for(const z of [2.6,-1.3]){
@@ -1372,6 +1500,15 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    photonSlate(x+.26,1.108,6.69,.62,.41);
    station(x,5.85,0,'work',['work'],{workHeight:1.0,observableLabel:'Vérifie l’index des cartouches de mémoire'});
   }
+  // A small public catalogue display on the existing memory bank does not
+  // consume a staff desk or the separate document interactions.
+  for(const side of [-1,1]){
+   const face=side*6.04;
+   box(face,1.29,-.70,.12,.58,.82,DARK,9);
+   box(face-side*.07,1.29,-.70,.019,.46,.69,tint(p.accent,.45),.75);
+   for(let i=0;i<4;i++)box(face-side*.084,1.42-i*.072,-.78+i*.047,.015,.023,.32-i*.047,p.accent,.8);
+   station(side*5.16,-.70,side*Math.PI/2,'work',['archive-viewing'],{workHeight:1.18,archiveViewing:true});
+  }
   art(-5.8,3.45,-9.45);plant(6.3,7.4);
  }
  function refugePedestals(x,z,w,d,top,frame,trim,guide){
@@ -1403,7 +1540,8 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   memoryReadingTable(-5.8,-.6);
   rounded(-5.17,.85,-.60,.62,.22,.45,.08,graphite,9);
   box(-5.16,.96,-.60,.41,.036,.24,glow,1.42);
-  box(-4.84,.82,-.60,.017,.054,.29,[.17,.31,.29],9);for(const dz of [-1.25,1.25])virageChair(-5.8,-.6+dz,Math.sign(dz),true);
+  box(-4.84,.82,-.60,.017,.054,.29,[.17,.31,.29],9);
+  const refugeSeats=[-1.25,1.25].map(dz=>({dz,...virageChair(-5.8,-.6+dz,Math.sign(dz),true)}));
   for(const x of [-6.45,-5.2]){cylinder(x,.76,-.6,.24,.035,WHITE);sphere(x,.88,-.6,.13,[.71,.44,.22]);}
   obstacle(-5.8,-6.4,3.7,1.8);
   shopPlinth(-5.8,-6.4,3.7,1.8,1.24,[.35,.38,.35],steel,[.83,.65,.38],false);
@@ -1486,6 +1624,9 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   box(6.6,1.8,5.35,.85,.85,.7,WHITE);cylinder(6.6,2.51,5.35,.38,.65,[.27,.61,.72],4,12);cylinder(6.6,2.87,5.35,.17,.08,METAL);
   box(6.6,1.71,5.73,.16,.1,.12,p.accent);box(6.6,1.4,5.76,.62,.035,.25,DARK);
   for(let i=0;i<3;i++)cylinder(5.7,1.46+i*.07,5.8,.11,.12,WHITE);
+  station(3.2,5.4,Math.PI/2,'drink-water',['food-water'],{id:'place:water'});
+  if(options?.foodStations)for(const [i,{dz,...seat}] of refugeSeats.entries())
+   station(-5.8,-.6+dz,dz>0?Math.PI:0,'sit-eat',['meal'],{...seat,id:'place:refuge-meal-'+i,workHeight:.75,observableLabel:'Mange son repas de secours'});
   // Keep the Refuge's existing west-facing approach. The capsule rotates,
   // but the Café toilet retains its true dimensions and palette.
   const refugeWc=addPrivacyCabin({id:'refuge-wc',hotspotId:'refuge-toilet',name:'du Refuge',x:6.29,z:-.85,turn:1});
@@ -1496,8 +1637,8 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   hotspots.push(
    {id:'refuge-rest',kind:'rest',label:'Dormir sur la banquette du refuge',x:-3.2,z:4.9},
    {id:'refuge-meal',kind:'meal',echoEndpoint:true,label:'Écho · Prendre un repas gratuit',x:-3.2,z:-.6,interactionAnchor:{x:-5.16,y:1.0,z:-.60}},
-   {id:'refuge-water',kind:'water',label:'Boire au point d’eau du refuge',x:3.2,z:5.4},
-   {id:'refuge-wash',kind:'wash',label:'Se laver au point d’eau du refuge',x:3.2,z:6.6},
+   {id:'refuge-water',kind:'water',label:'Boire à la fontaine du Refuge',x:3.2,z:5.4,networkTap:true,publicFountain:true},
+   {id:'refuge-wash',kind:'wash',label:'Se laver au point d’eau du refuge',x:3.2,z:6.6,networkTap:true},
    {id:'refuge-toilet',kind:'toilet',label:'Utiliser les sanitaires du refuge',...refugeWc.outside,interactionAnchor:{x:refugeWc.x-.03,y:.55,z:refugeWc.z}}
   );
  }
@@ -1513,6 +1654,8 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    photonSlate(x,1.01,-7.55,.69,.44);
    station(x,-6.62,Math.PI,'work',['work'],{workHeight:.98,observableLabel:'Compare les mesures à la console optique'});
   }
+  // Use the free side of each existing optical instrument, outside its base.
+  for(const x of [-5.8,5.8])station(x-Math.sign(x)*1.92,-3.9,Math.sign(x)*Math.PI/2,'idle',['cloud-lookout'],{cloudLookout:true});
  }
  function marche(){
   for(const x of [-5.8,5.8])for(const z of [-5.5,3.3]){
@@ -1526,14 +1669,31 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    rounded(x,3.77,z,4,.14,2.8,.14,dark,9);
    box(x,3.693,z,3.36,.018,.36,shine,.65);
    box(x,3.754,z+1.401,3.68,.018,.012,light,.50);
-   for(let i=0;i<12;i++){const xx=x-1.45+(i%4)*.96,zz=z-.7+Math.floor(i/4)*.7;sphere(xx,1.48,zz,.19,PALETTES[(i+seed)%6].accent);}
+   if(options.foodStations&&x>0&&z<0){
+    areaSign('JARDINAGE',x,z-.73,2.45,2.50);
+    for(const dx of [-.95,.95])box(x+dx,1.25,z+1.256,1.53,.041,.018,dx<0?[.80,.57,.31]:[.39,.77,.62],9);
+   }else for(let i=0;i<12;i++){const xx=x-1.45+(i%4)*.96,zz=z-.7+Math.floor(i/4)*.7;sphere(xx,1.48,zz,.19,PALETTES[(i+seed)%6].accent);}
   }
   for(const x of [-5.8,5.8])bakeryShelf(x,-9,true);
   for(const x of [-5.8,5.8])for(const z of [-5.5,3.3])
    station(x,z+1.64,Math.PI,'work',['work'],{workHeight:1.25,observableLabel:'Vérifie les produits de l’étal'});
+  if(options?.foodStations){
+   station(-3.1,4.05,-Math.PI/2,'serve',['food-soil'],{workHeight:1.25,observableLabel:'Dépose la caisse de jardinage au Marché'});
+   station(-4.30,4.98,0,'work',['food-soil-receive'],{workHeight:1.25,observableLabel:'Réceptionne les produits de jardinage'});
+   // The court-facing ends of the existing front stalls offer two standing meal spots.
+   // Keep employee and soil stations separate, and leave the middle aisle clear.
+   for(const side of [-1,1])
+    station(side*3.23,-5.5,side*Math.PI/2,'eat',['meal'],{workHeight:1.25,marketMealCounter:true});
+  }
  }
  function fabrique(){
   for(const x of [-5.8,5.8]){desk(x,4.7,1);shelf(x,-9,false);block(x,.52,-2,3.7,1.04,2.6,METAL);}
+  // The public pickup counter is separate from the employee repair stations.
+  const depotX=-4.48,depotZ=4.7;
+  box(depotX,1.035,depotZ+.17,.56,.19,.32,[.40,.54,.56]);
+  box(depotX,1.14,depotZ+.21,.43,.04,.22,p.accent,.8);
+  areaSign('DÉPÔT DE MATÉRIAUX',-5.5,depotZ-.3,2.75,3);
+  station(depotX,depotZ+1.20,Math.PI,'work',['material-depot'],{workHeight:.94,materialDepot:true});
   // Repair cradle and two articulated robot arms, assembled from simple solids.
   for(const x of [-6.8,4.8]){cylinder(x,1.3,-2,.4,.55,p.second);box(x,1.95,-2,.3,1.1,.3,p.accent);sphere(x,2.5,-2,.24,METAL);box(x+.55,2.5,-2,1.1,.2,.22,p.second);box(x+1.05,2.21,-2,.14,.6,.15,METAL);}
   box(-5.6,1.35,-1.6,1,.55,.8,p.cloth);sphere(-5.6,1.85,-1.6,.32,METAL);box(-5.6,1.9,-1.28,.48,.12,.04,p.accent,1);
@@ -1617,12 +1777,22 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   box(0,2.7,-9.85,3.1,3.1,.08,DARK);screen(-5.8,3,-9.45,2.6,1.4);screen(5.8,3,-9.45,2.6,1.4);
   // A shallow alcove and concentric ceiling frames make this a contemplative
   // chamber, rather than a shop counter with unexplained colored blocks.
+  openingBed={eye:{x:-5.50,y:1.02,z:-8.50,yaw:Math.PI*.69,pitch:.105},
+   stand:{x:-4.25,z:-8.43,yaw:-2.66,pitch:-.09}};
   obstacle(-5.8,-8.5,2.3,1.4);
   rounded(-5.8,.072,-8.5,2.25,.144,1.37,.10,[.17,.23,.30],9);
   box(-5.8,.287,-8.5,2.08,.31,1.22,[.23,.30,.36],9);
   rounded(-5.8,.50,-8.5,2.3,.12,1.4,.118,[.47,.52,.53],9);
   box(-5.8,.435,-7.797,1.93,.021,.013,[.76,.59,.33],.36);
-  sphere(-5.8,.91,-8.5,.31,p.cloth);
+  rounded(-6.57,.603,-8.5,.42,.105,.87,.05,[.61,.66,.67],6);
+  rounded(-5.49,.57,-8.5,1.45,.095,1.25,.06,[.23,.32,.36],6);
+  box(-4.75,.69,-7.45,.48,.075,.49,METAL,9);
+  box(-4.75,.33,-7.45,.29,.65,.31,METAL,9);
+  box(-4.78,.737,-7.45,.27,.016,.34,[.83,.77,.62],0);
+  box(-4.33,.83,-7.27,.24,.16,.34,[.10,.24,.28],9);
+  box(-4.33,.922,-7.27,.12,.013,.19,[.4,.91,.88],1.5);
+  hotspots.push({id:'seuil_opening_trace',kind:'seuil-opening-clue',label:'Lire le relevé au chevet',x:-4.75,z:-7.45,interactionAnchor:{x:-4.78,y:.75,z:-7.45}},
+   {id:'seuil_opening_recorder',kind:'seuil-opening-clue',label:'Consulter l’enregistreur du lit',x:-4.33,z:-7.27,interactionAnchor:{x:-4.33,y:.91,z:-7.27}});
   for(let i=0;i<8;i++){const w=15-i*1.2,d=18-i*1.4,y=5.02-i*.065;for(const x of [-w/2,w/2]){box(x,y,0,.045,.08,d,METAL);box(x,y-.047,0,.02,.015,d-.2,COOL,.25);}for(const z of [-d/2,d/2]){box(0,y,z,w,.08,.045,METAL);box(0,y-.047,z,w-.2,.015,.02,WARM,.25);}}
   // Calibration controls are anchored beside their instrument, not in the aisle.
   scientificCounter(4.36,-7.95,2.75,1.03,1.02,[.85,.60,.32]);
@@ -1630,7 +1800,8 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    photonSlate(x,1.045,-7.9,.59,.40);
    station(x,-7.0,Math.PI,'work',['work'],{workHeight:1.02,observableLabel:'Vérifie les mesures à la console du Seuil'});
   }
-  areaSign('CHAMBRE DU SEUIL',0,-9.7,4.7,3.3);
+  areaSign('LABORATOIRE DU SEUIL',0,-9.7,4.7,6.0);
+  signs.push({text:'LABORATOIRE DU SEUIL',x:7.83,y:2.85,z:1.7,yaw:-Math.PI/2,width:5.4,kind:'area'});
  }
  function virageRoundTable(x,z){
   obstacle(x,z,1.6,1.6);
@@ -1754,6 +1925,13 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   for(let j=0;j<6;j++)cylinder(-6.8+j*.4,1.01,-9.05,.18,.12,WHITE,0,10);
   for(let j=0;j<4;j++)box(4.6+j*.8,1.2,-9.08,.6,.54,.7,WHITE);
   if(options?.foodStations){
+  if(options?.cantineLocker){
+   const x=-3.05,z=7.18;
+   recoveryCounter(x,z,1.12,.54,.90,[.37,.77,.66],true);
+   box(x,1.03,z,.90,.22,.39,[.11,.23,.27]);
+   box(x,1.035,z-.203,.72,.055,.022,p.accent,1.2);
+   station(x,z-.87,0,'work',['food-locker'],{workHeight:.96,observableLabel:'Récupère la caisse au guichet intérieur'});
+  }
   station(-6.9,-4.05,Math.PI,'serve',['work'],{workHeight:.96});
   station(-5.8,-3.0,Math.PI,'serve',['food-deliver'],{workHeight:.96,observableLabel:'Dépose la caisse de denrées'});
   hotspots.push({id:'roof-fruit-receipt',kind:'activity',label:'Remettre une récolte',x:-5.8,z:-2.05});
@@ -1771,6 +1949,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   shopPlinth(handoff.x,handoff.z,1.02,.66,handoff.y,[.12,.27,.29],[.45,.60,.61],[.28,.85,.71]);
   box(handoff.x,handoff.y+.008,handoff.z,.49,.015,.31,[.15,.28,.31],9);
   station(handoff.x,-4.08,0,'serve',['work'],{workHeight:handoff.y,bowlCashier:true,observableLabel:'Accueille au comptoir de la Cantine'});
+  station(handoff.x+.96,handoff.z,Math.PI/2,'serve',['food-stock-bowl'],{workHeight:handoff.y,observableLabel:'Dépose un bol préparé au terminal d’Écho'});
 
   }
   const cooking=cycleVisual('cook_meal');box(4.25,1.02,-5.3,.65,.045,.65,WOOD);cylinder(4.25,1.07,-5.3,.24,.035,WHITE);if(cooking.stage>0){sphere(4.2,1.15,-5.3,.11,[.84,.5,.2]);sphere(4.38,1.15,-5.25,.09,[.31,.6,.22]);}
@@ -1816,11 +1995,27 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    bakeryShelf(x,-9);for(const j of [-1,0,1])cylinder(x+j,3.1,-6,.18,.9,METAL);
   }
   plant(-6.8,7.8);plant(6.8,7.8);
+  // The delivery point is on the customer side, outside the aisle and
+  // the oven workstations. Only a carried order can be placed there.
+  recoveryCounter(-2.63,6.62,1.18,.68,.88,[.85,.65,.37]);
+  station(-2.63,7.56,Math.PI,'work',['food-flour'],{workHeight:.88,observableLabel:'Remet le sac de farine à la boulangerie'});
+  station(-2.63,5.68,0,'work',['food-flour-receive','food-flour-order'],{workHeight:.88,observableLabel:'Réceptionne le sac de farine du fournil'});
+
   for(const x of [-5.8,5.8]){
-   station(x,-4.49,Math.PI,'work',['work'],{workHeight:1.05,observableLabel:'Vérifie la cuisson devant le four'});
+   station(x,-4.49,Math.PI,'work',['work','food-bake'],{workHeight:1.05,observableLabel:'Vérifie la cuisson devant le four'});
    station(x,4.67,Math.PI,'work',['work'],{workHeight:1.25,observableLabel:'Vérifie les produits sur le comptoir'});
   }
+  // Two actual stools beyond the display, with a passage between them.
+  if(options?.foodStations){
+   block(5.62,.45,6.86,3.16,.90,.66,METAL);
+   rounded(5.62,.93,6.86,3.22,.12,.73,.14,WOOD,9);
+   for(const x of [4.65,6.63]){
+    const seat=chair(x,5.84,-1);
+    station(x,5.84,0,'sit-eat',['meal'],{...seat,workHeight:.99,bakeryMealSeat:true});
+   }
+  }
  }
+
  // Reconstructed from the archived before/after captures; gameplay anchors stay put.
  function recoveryCounter(x,z,w,d,height,accent,closed=false){
   const graphite=[.14,.19,.22],edge=[.31,.41,.46],brushed=[.46,.53,.57];
@@ -1874,13 +2069,21 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    station(x,8.55,Math.PI,'work',['work'],{workHeight:1.02,observableLabel:'Consulte le programme d’entraînement'});
    station(x,-5.96,Math.PI,'work',['work'],{workHeight:1.30,observableLabel:'Vérifie le matériel d’entraînement'});
   }
+  // Floor-only warm-up bays leave the central aisle and staffed machines free.
+  for(const x of [-2.85,2.85]){
+   rounded(x,.012,-1,1.46,.022,1.75,.14,p.cloth,9);
+   for(const dx of [-.57,.57])box(x+dx,.027,-1,.035,.005,1.34,p.accent,.25);
+   station(x,-1,0,'stretch',['leisure'],{gymWarmup:true});
+  }
  }
  function cinema(){
   screen(0,3.05,-9.5,13,3.4,[.42,.68,.92]);
   for(const x of [-5.8,5.8])for(const z of [5.5,1.3,-3]){
    for(const dx of [-1,1]){
     const xx=x+dx,cloth=z<0?[.20,.32,.37]:z<4?[.27,.34,.43]:[.35,.30,.35],shell=[.18,.23,.27];
+    const supportCollider=colliders.length;
     obstacle(xx,z,1.45,1.4);
+    station(xx,z-.035,Math.PI,'sit-social',['leisure'],{supportCollider,seatHeight:.6325,audienceSeat:true});
     box(xx,.33,z,1.25,.22,1.19,shell,9);
     rounded(xx,.535,z-.035,1.22,.195,1.14,.15,cloth,6);
     rounded(xx,.995,z+.50,1.24,.94,.27,.12,shell,9);
@@ -1970,9 +2173,19 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   for(const x of [-5.8,5.8])for(const z of [-5.8,-1.5]){
    block(x,1,z,3.5,2,2.3,WHITE);for(const dx of [-.9,.9]){box(x+dx,1.1,z+1.18,1.45,1.7,.05,METAL);sphere(x+dx,.95,z+1.23,.55,DARK);sphere(x+dx,.95,z+1.32,.37,[.12,.31,.4],.2);box(x+dx,1.75,z+1.24,.7,.1,.03,p.accent,.7);}
   }
-  for(const x of [-5.8,5.8]){table(x,4.4);for(let j=0;j<4;j++)box(x,.82+j*.1,4.4,1.3,.09,.9,PALETTES[j].cloth);bench(x,7.5);shelf(x,-9,false);}
+  const waitingBenches=[];
+  for(const x of [-5.8,5.8]){
+   table(x,4.4);for(let j=0;j<4;j++)box(x,.82+j*.1,4.4,1.3,.09,.9,PALETTES[j].cloth);
+   waitingBenches.push({x,supportCollider:colliders.length});bench(x,7.5);shelf(x,-9,false);
+  }
   for(const x of [-5.8,5.8])for(const z of [-5.8,-1.5])
    station(x,z+1.61,Math.PI,'work',['work'],{workHeight:1.26,observableLabel:'Vérifie le panneau de commande de la laveuse'});
+  for(const x of [-5.8,5.8]){
+   // Face an actual washer door rather than the seam between the machines.
+   station(x-Math.sign(x)*.9,.13,Math.PI,'work',['errand'],{workHeight:1.26,laundryVisit:'check'});
+  }
+  for(const {x,supportCollider} of waitingBenches)for(const dx of [-.92,.92])
+   station(x+dx,7.56,0,'sit-social',['laundry-bench'],{supportCollider,seatHeight:.56,laundryVisit:'bench'});
  }
  function hopital(){
   const clinical=[.75,.84,.8],medical=[.2,.55,.56];
@@ -2016,6 +2229,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
  function belvedere(){
   for(const x of [-5.8,5.8]){
    bench(x,5.5);plant(x,1.4,1.4);block(x,.35,-5.3,2.8,.7,2.8,WOOD);cylinder(x,1.35,-5.3,.11,1.9,METAL);box(x,2.3,-5.7,.7,.55,2.2,WHITE);box(x,2.3,-4.55,.65,.5,.08,p.accent,.8);
+   station(x-Math.sign(x)*2.20,-5.3,Math.sign(x)*Math.PI/2,'idle',['belvedere-lookout'],{belvedereLookout:true});
    box(x,3.2,-9.7,4,3.6,.08,[.11,.25,.35],.6);for(let j=0;j<8;j++){const h=.8+(j%4)*.35;box(x-1.7+j*.48,2+h/2,-9.55,.3,h,.04,[.14,.21,.28]);sphere(x-1.7+j*.48,2+h,-9.48,.045,p.second,1);}
   }
   for(const x of [-7.75,7.75])for(const z of [-6,0,6])box(x,2.8,z,.06,3,3.7,[.1,.23,.32],.5);
@@ -2026,7 +2240,14 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
   }
  }
  function epicerie(){
-  if(options?.foodStations)station(-3.05,4.7,Math.PI,'work',['food-collect'],{workHeight:.92,observableLabel:'Achète la denrée au comptoir'});
+  if(options?.foodStations){
+   const x=-2.26,z=7.34;
+   recoveryCounter(x,z,1.04,.52,.94,[.41,.72,.61]);
+   photonSlate(x+.27,1.0,z,.35,.26);
+   box(x-.22,1.03,z,.30,.17,.31,[.20,.30,.32],9);
+   box(x-.22,1.10,z-.159,.24,.022,.015,p.accent,1.6);
+   station(x,6.44,0,'work',['food-collect'],{workHeight:.94,observableLabel:'Prend la denrée au comptoir de retrait'});
+  }
   // Dry goods occupy two low, open gondolas rather than six bookcases.
   for(const z of [-5.8,-1.3]){
    const x=-5.8;obstacle(x,z,3.5,1.15);furniture('grocery-gondola',x,z,3.5,1.15,1.7);
@@ -2064,6 +2285,17 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    rounded(x,1.34,-3.8,.9,.08,1.35,.10,[.54,.59,.52],9);
    box(x,1.242,-3.143,.67,.021,.014,[.80,.61,.34],.42);cylinder(x,1.52,-3.8,.28,.28,[.59,.45,.28],0,10);}
   areaSign('ÉPICERIE SÈCHE',-5.8,-9.72,2.25,3.5);areaSign('PRODUITS FRAIS',5.8,-9.72,2.7,3.3);station(-5.8,3.4,0,'serve',['work'],{workHeight:.92});
+  if(options?.foodStations)station(-3.65,3.5,-1.55,'serve',['food-soup'],{workHeight:.92,observableLabel:'Remet la caisse de soupes au personnel de l’épicerie'});
+  // Small shared meal counter, separate from stock aisles and the checkout.
+  if(options?.foodStations){
+   block(5.8,.45,-.10,3.2,.90,.72,METAL);
+   rounded(5.8,.93,-.10,3.28,.12,.78,.14,p.cloth,9);
+   for(const x of [4.6,5.8,7]){
+    const seat=chair(x,1.07,1);
+    station(x,1.07,Math.PI,'sit-eat',['meal'],{...seat,workHeight:.99,groceryMealSeat:true});
+   }
+  }
+
  }
  function ecole(){
   if(building.address){
@@ -2094,10 +2326,18 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    station(-5.8,z+1.27,Math.PI,'sit-work',['work'],{...seat,workHeight:.94,observableLabel:'Consulte les signalements au bureau'});
   }
   bench(5.8,5);bench(5.8,1.3);
+  const publicBench=colliders.length-1;
+  for(const x of [5.05,6.55])station(x,1.33,0,'sit-social',['police-bench'],
+   {supportCollider:publicBench,seatHeight:.56,policeVisit:'bench'});
+
   for(const x of [-5.8,5.8]){
    shelf(x,-8.9,true);screen(x,3.4,-9.4,2.6,1.2);for(let j=0;j<3;j++)box(x-1+j,2.4,-9.3,.5,.3,.025,WHITE,.4);
   }
   block(5.8,.7,-4,3.4,1.4,1.5,METAL);for(let j=0;j<4;j++)box(4.6+j*.8,1.52,-4,.5,.23,.6,PALETTES[j].cloth);plant(6.7,7.8);
+  box(5.8,1.82,-3.29,2.32,.32,.1,FRAME,9);
+  areaSign('ACCUEIL · SIGNALEMENTS',5.8,-3.229,1.82,2.25);
+  station(5.8,-2.62,Math.PI,'idle',['police-guide'],{policeVisit:'guide'});
+
  }
  function electronique(){
   modelProps.push({name:'TV_2',x:5.8,y:1.5,z:5.1,scale:1,yaw:0});
@@ -2105,6 +2345,14 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    block(x,.7,z,3.7,1.4,2,METAL);box(x,1.45,z,3.8,.1,2.1,DARK);for(const dx of [-.9,.9]){screen(x+dx,2.1,z-.3,1.2,.85,PALETTES[mod(seed+Math.round(z),6)].accent);box(x+dx,1.59,z-.31,.075,.18,.10,METAL);box(x+dx,1.56,z+.45,.9,.06,.42,WHITE);}
   }
   for(const x of [-5.8,5.8]){screen(x,3.4,-9.5,3.5,1.8);for(let j=0;j<5;j++)box(x-1.3+j*.65,2,-9.4,.35,.4,.15,p.second,.3);}
+  for(const x of [-5.8,5.8]){
+   // Front tables are public displays; staff keep the rear service counters.
+   for(const dx of [-1.42,-.98].map(d=>d*Math.sign(x)))for(const dz of [-.35,.10]){
+    box(x+dx,1.57,5.55+dz,.31,.14,.23,[.18,.28,.33],9);
+    for(const j of [-1,1])box(x+dx+j*.09,1.65,5.55+dz,.04,.025,.17,p.accent,.25);
+   }
+   station(x-Math.sign(x)*2.32,5.35,Math.sign(x)*Math.PI/2,'repair',['electronics-display'],{workHeight:1.50,electronicsDisplay:true});
+  }
   for(const x of [-5.8,5.8])for(const z of [-.5,-6])
    station(x,z+1.44,Math.PI,'work',['work'],{workHeight:1.50,observableLabel:'Vérifie le matériel au comptoir électronique'});
  }
@@ -2211,6 +2459,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
     for(let i=0;i<3;i++)cylinder(x-.2+i*.28,1.53,z-.7,.09,.36,PALETTES[(seed+i)%6].accent);
     block(x+side*1.25,1.2,z-1.55,.85,2.4,.7,WHITE);box(x+side*1.25,1.3,z-1.17,.65,.08,.025,p.accent,.5);
     hotspots.push({id:'meal',kind:'meal',label:'Prendre un repas dans la cuisine',x:side*3.2,z});
+    station(side*3.2,z+.76,side*Math.PI/2,'drink-water',['home-water'],{id:'home:kitchen-water'});
     hotspots.push({id:'kitchen-water',kind:'water',networkTap:true,label:'Utiliser le robinet de la cuisine',x:side*3.2,z:z+.76,interactionAnchor:{x:x+.85,y:1.9,z:z-.23}});
     if(hasHousehold)station(side*3.3,z,side*Math.PI/2,'home-clean',['clean','meal'],{poses:{meal:'eat'},workHeight:1.2});
    }else if(kind==='bath'){
@@ -2278,21 +2527,21 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
     const point=venueId==='cafe'?{x:-1.1,z:-3.7}:options?.foodStations?{x:CANTINE_BOWL_COUNTER.x,z:-2.64,interactionAnchor:CANTINE_BOWL_COUNTER}:{x:2.95,z:-4.3};
     box(point.x-.43,1.22,point.z-.6,.32,.28,.15,METAL,9);
     box(point.x-.43,1.24,point.z-.515,.25,.19,.012,[.34,.84,.72],1.1);
-    hotspots.push({id:'food-register',kind:'activity',label:'Payer au comptoir',...point});
+    hotspots.push({id:'food-register',kind:'activity',label:venueId==='cantine'&&options?.foodStations?'Terminal d’achat · Écho':'Payer au comptoir',...point});
    }
    if(building.address&&['epicerie','boulangerie','marche','vetements','electronique'].includes(venueId)){
     const point=venueId==='epicerie'?{x:-3.05,z:4.7}:{x:-2.85,z:5.6};
     box(point.x-.6,.68,point.z-1.12,.14,1.3,.11,METAL,9);
     box(point.x-.6,1.31,point.z-1.1,.44,.34,.16,FRAME,9);box(point.x-.6,1.31,point.z-1.002,.39,.27,.015,[.34,.84,.72],1.15);
-    hotspots.push({id:'retail-counter',kind:'checkout',label:'Caisse · Voir le catalogue',...point});
+    hotspots.push({id:'retail-counter',kind:'checkout',label:'Terminal d’achat Écho · Voir le catalogue',...point});
    }
    if(['galerie','jardin','place','sport','cinema','musique','jeux','bibliotheque','belvedere'].includes(venueId))hotspots.push({id:'venue_leisure',kind:'leisure',label:'Profiter de cette activité',x:-3.2,z:1});
    ({atelier,jardin,gare,cafe,bar,archives,place,observatoire,marche,fabrique,galerie,seuil,cantine,boulangerie,sport,cinema,musique,jeux,bibliotheque,laverie,hopital,belvedere,epicerie,ecole,police,electronique,vetements,consigne,pawnshop,club_resonance:musique,atelier_reversible:fabrique,serre_semences:jardin}[venueId]||atelier)();
-   if(distinctEnvelope||venueId==='bar'||venueId==='cantine')publicUtilities();
+   if(distinctEnvelope||['bar','cantine','gare'].includes(venueId))publicUtilities();
    // These services used to exist in menus without a physical sanitary room.
    const campusWc={
     cantine:{x:-6,z:7.50,turn:0,name:'de la Cantine'},
-    gare:{x:-5.75,z:7,turn:0,name:'de la gare'},
+    gare:{x:-5.75,z:7,turn:0,name:'du centre d’approvisionnement'},
     sport:{x:-4.50,z:-4,turn:3,name:'du centre sportif'},
     laverie:{x:-4.50,z:2,turn:3,name:'de la laverie'},
     boulangerie:{x:-5,z:8,turn:3,name:'de la boulangerie'},
@@ -2358,6 +2607,10 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
    terminal(['consigne','pawnshop'].includes(venueId)?'activity':'venue',building.venueNames?.[venueId]||VENUE_NAMES[venueId]||'Examiner le lieu');
   }
  }
+ if(type==='venue'&&options?.foodStations&&['bibliotheque','epicerie','observatoire','place','bar','cantine','cinema','ecole','galerie','jeux','sport','belvedere'].includes(venueId))
+  activityStations.push(...friendChatStations(venueId,{width:roomWidth,depth:roomDepth,spawn,exit,colliders}));
+ if(type==='venue'&&options?.foodStations&&['bar','jardin','marche','place'].includes(venueId))
+  activityStations.push(...outingChatStations(venueId,{width:roomWidth,depth:roomDepth,spawn,exit,colliders,activityStations}));
  if(type==='venue'){const tasks={cantine:[['cook_meal','Préparer un repas',3.2,-5.8]],atelier:[['sort_parts','Trier les pièces',-3.2,3.8],['repair_radio','Réparer un appareil',3.2,-2.3]],jardin:[['grow_planter','Cultiver le bac de droite',3.2,4]]};for(const [id,label,x,z]of tasks[venueId]||[])hotspots.push({id:'repeatable-'+id,activityId:id,kind:'repeatable',label,x,z});}
  if(type==='apartment'){const kitchen=hotspots.find(p=>p.kind==='meal');if(kitchen)hotspots.unshift({...kitchen,id:'repeatable-cook_meal',kind:'repeatable',activityId:'cook_meal',label:'Préparer un repas dans la cuisine'});}
  // Housing format enlarges the existing coherent layout and all collision,
@@ -2391,7 +2644,7 @@ export function createInteriorRoom(building,request={type:'lobby'},residents=[],
  const circulationPositions=distinctEnvelope||venueId==='bar'?authoredCirculation():null;
  const suffix=type==='lobby'?'':['landing','elevator'].includes(type)?`:${floor}`:':'+(type==='venue'?venueId:residentId);
  // Stations describe furniture; the presentation layer navigates walkable paths between them.
- return {id:`${sceneBuildingId}:${type}${suffix}`,...(streetEntry?{streetEntry}:{}),buildingId:building.id,type,floor,...(type==='venue'?{venueId}:{}),...(type==='apartment'?{residentId,...(options?.apartmentFormat?{homeAnchors}:{})}:{}),title,identity,signs,fixtures,modelProps,...(elevatorStops?{elevatorStops}:{}),width:roomWidth*(Number.isFinite(f)?f:1),depth:roomDepth*(Number.isFinite(f)?f:1),spawn,exit,colliders,hotspots,activityStations,...(circulationPositions?{circulationPositions}: {}),
+ return {id:`${sceneBuildingId}:${type}${suffix}`,...(streetEntry?{streetEntry}:{}),buildingId:building.id,type,floor,...(type==='venue'?{venueId}:{}),...(type==='apartment'?{residentId,...(options?.apartmentFormat?{homeAnchors}:{})}:{}),title,identity,signs,fixtures,modelProps,...(elevatorStops?{elevatorStops}:{}),width:roomWidth*(Number.isFinite(f)?f:1),depth:roomDepth*(Number.isFinite(f)?f:1),spawn,exit,colliders,hotspots,activityStations,...(openingBed?{openingBed}:{}),...(circulationPositions?{circulationPositions}: {}),
   ...(sanitaryFixtures.length?{sanitaryFixtures}:{}),...(privacyCabin?{privacyCabin}:{}),
   draw(api){for(const [name,args] of ops){if(typeof api?.[name]!=='function')throw new TypeError(`Missing geometry primitive: ${name}`);api[name](...args);}for(const fixture of sanitaryFixtures)drawStandardToilet(api,fixture);for(const basin of basinMeshes)drawStandardBasin(api,basin);}
  };

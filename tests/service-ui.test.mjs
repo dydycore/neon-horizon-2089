@@ -28,7 +28,7 @@ class NodeStub {
  setAttribute(k,v){this.attrs[k]=String(v);}addEventListener(k,fn){this.events[k]=fn;}showModal(){this.open=true;}close(){this.open=false;this.events.close?.();}
 }
 const descendants=node=>[node,...node.children.flatMap(descendants)];
-function domFixture(){const body=new NodeStub('body'),map=new Map();for(const [selector,tag]of [['#hud','section'],['.objective','aside'],['.district','div'],['#mapCanvas','canvas'],['#help','dialog'],['#coords','small'],['#map','dialog']]){const n=new NodeStub(tag);body.append(n);map.set(selector,n);}return {body,hidden:false,createElement:tag=>new NodeStub(tag),querySelector(sel){if(map.has(sel))return map.get(sel);return this.querySelectorAll(sel)[0]||null;},querySelectorAll(sel){const nodes=descendants(body);if(sel==='dialog[open]')return nodes.filter(n=>n.tagName==='DIALOG'&&n.open);if(sel.startsWith('#'))return nodes.filter(n=>n.id===sel.slice(1));return [];}};}
+function domFixture(){const body=new NodeStub('body'),map=new Map(),events=new Map();for(const [selector,tag]of [['#hud','section'],['.objective','aside'],['.district','div'],['#mapCanvas','canvas'],['#help','dialog'],['#coords','small'],['#map','dialog']]){const n=new NodeStub(tag);body.append(n);map.set(selector,n);}return {body,hidden:false,addEventListener:(type,fn)=>events.set(type,fn),dispatch:(type)=>events.get(type)?.(),createElement:tag=>new NodeStub(tag),querySelector(sel){if(map.has(sel))return map.get(sel);return this.querySelectorAll(sel)[0]||null;},querySelectorAll(sel){const nodes=descendants(body);if(sel==='dialog[open]')return nodes.filter(n=>n.tagName==='DIALOG'&&n.open);if(sel.startsWith('#'))return nodes.filter(n=>n.id===sel.slice(1));return [];}};}
 async function loadExploration(){let source=await readFile(new URL('../public/exploration.js',import.meta.url),'utf8');const names={'city-directory':'public/city-directory.js','resident-availability':'public/resident-availability.js','scene-focus':'public/scene-focus.js','interiors':'interiors.mjs','campaign':'campaign.mjs','models':'public/models.js','activities':'public/activities.js','relationships':'relationships.mjs','survival':'public/survival.js','interior-motion':'public/interior-motion.js','street-spaces':'public/street-spaces.js','player-held-object':'public/player-held-object.js','player-luggage':'public/player-luggage.js','player-seating':'public/player-seating.js','street-transitions':'public/street-transitions.js',experiences:'experiences.mjs','narrative-world':'narrative-world.mjs','world-consequences':'world-consequences.mjs','player-dossier':'public/player-dossier.js'};for(const [name,path]of Object.entries(names))source=source.replaceAll("'/"+name+".js'",JSON.stringify(new URL('../'+path,import.meta.url).href));return (await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).createExploration;}
 const createExploration=await loadExploration();
 function setup(saved={},streetFrontages=false,startMinute=1100,lifeOptions={}){
@@ -66,7 +66,15 @@ test('stale shop buttons recheck closing, actual presence, occupation and curren
   f.setService('epicerie');buy.onclick();assert.deepEqual(f.explore.snapshot().survival,before);assert.match(panel(f).textContent,/Guichet fermé/);
   openService(f,'epicerie');f.explore.openShop();const absent=findButton(f,'Acheter · Pain');f.putStaff('tao','cafe');absent.onclick();assert.deepEqual(f.explore.snapshot().survival,before);assert.match(f.toasts.at(-1),/indisponible/);
   openService(f,'epicerie');waitForStaff(f,'epicerie');f.explore.openShop();const busy=findButton(f,'Acheter · Pain');f.statuses.get('epicerie').staffBusyIds=['tao'];busy.onclick();assert.deepEqual(f.explore.snapshot().survival,before);
-  openService(f,'epicerie');waitForStaff(f,'epicerie');f.explore.openShop();const moved=findButton(f,'Acheter · Pain');openService(f,'cafe');enter(f,'cafe');moved.onclick();assert.deepEqual(f.explore.snapshot().survival,before);assert.match(f.toasts.at(-1),/lieu où vous l’avez ouvert/);
+  openService(f,'epicerie');waitForStaff(f,'epicerie');f.explore.openShop();const moved=findButton(f,'Acheter · Pain');openService(f,'cafe');enter(f,'cafe');
+  f.explore.openShop();
+  const cafeMenu=panel(f).textContent,toastCount=f.toasts.length,saveCount=f.saves;
+  moved.onclick();
+  assert.deepEqual(f.explore.snapshot().survival,before);
+  assert.equal(f.explore.current.venueId,'cafe');
+  assert.equal(panel(f).textContent,cafeMenu);
+  assert.equal(f.toasts.length,toastCount,'a detached button does not overwrite current feedback');
+  assert.equal(f.saves,saveCount,'a detached purchase cannot write a checkpoint');
   enter(f,'epicerie');openService(f,'epicerie');waitForStaff(f,'epicerie');f.explore.openShop();click(panel(f),'Acheter · Pain');assert.equal(f.explore.snapshot().survival.credits,before.credits-2);
  }finally{f.finish();}
 });
@@ -488,21 +496,24 @@ test('Cantine counter follows the same Jardin lot and removes the special after 
 test('le comptoir affiche et débite le vrai bol azur, jamais le bol du Jardin',async()=>{
  const {createCityFoodChain,cantineMealId}=await import('../public/city-food-chain.js');
  const {createCityDirector}=await import('../public/city-director.js');
+ const {createVenueBudgets}=await import('../public/venue-budgets.js');
  const f=setup({survival:{...createSurvivalState(),credits:30}},true,3000);
  try{
   const clerk='alba';
   let hasWater=false,base=1,saveCount=0;
-  const chain=createCityFoodChain({known:id=>!!f.sim.get(id),findClerk:()=>clerk,harvests:()=>[],
-   operations:{pickCook:()=> 'tao',at:(id,task)=>id==='tao'&&task==='cook',hasStaple:()=>base>0,
+  const chain=createCityFoodChain({known:id=>!!f.sim.get(id),findClerk:()=>clerk,harvests:()=>[],terminalOpen:()=>true,
+   operations:{pickCook:()=> 'tao',pickStocker:()=> 'tao',at:(id,task)=>id==='tao'&&['cook','stock-bowl'].includes(task),hasStaple:()=>base>0,
     takeStaple:()=>base>0&&!!base--,hasWater:()=>hasWater,withWater:fn=>hasWater&&fn()&&(hasWater=false,true)}});
-  const ledger=createCityDirector({residents:f.sim.residents,fresh:false});
+  const ledger=createCityDirector({residents:f.sim.residents,fresh:false,venueOpenAt:()=>true,retailTerminalOpen:()=>true});
+  const budgets=createVenueBudgets({venues:()=>[{id:'cantine',kind:'commerce',operatorId:clerk}],administrator:'echo'});
+  ledger.installVenueBudgets(budgets);const startingBalance=budgets.get('cantine').balance;
+  f.host.cantineTerminalOpen=()=>true;
   f.host.cantinePreparedOnly=true;
   f.host.gardenMenu=()=>chain.menu(f.sim.minute);
   const src=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
   const implementation=src.slice(src.indexOf('function purchaseGardenMeal('),src.indexOf('function atRetailCounter('));
-  const {createCantineBowlService}=await import('../public/player-service-animation.js');
-  f.host.purchaseGardenMeal=new Function('explore','life','document','worldSession','player','cantineMealId','SURVIVAL_PRODUCTS','foodChain','cityDirector','soundscape','saveLife','cantineBowlService',implementation+';return purchaseGardenMeal;')(
-   f.explore,f.sim,f.document,{owned:true},f.host.player,cantineMealId,SURVIVAL_PRODUCTS,chain,ledger,{cue(){}},()=>saveCount++,createCantineBowlService());
+  f.host.purchaseGardenMeal=new Function('explore','life','document','worldSession','player','cantineMealId','SURVIVAL_PRODUCTS','foodChain','cityDirector','soundscape','saveLife',implementation+';return purchaseGardenMeal;')(
+   f.explore,f.sim,f.document,{owned:true},f.host.player,cantineMealId,SURVIVAL_PRODUCTS,chain,ledger,{cue(){}},()=>saveCount++);
   openService(f,'cantine',clerk);enter(f,'cantine');waitForStaff(f,'cantine',clerk);
   const till=f.explore.room.hotspots.find(x=>x.id==='food-register');
   Object.assign(f.host.player,{x:till.x,z:till.z+1.05,yaw:0,pitch:0});
@@ -513,8 +524,8 @@ test('le comptoir affiche et débite le vrai bol azur, jamais le bol du Jardin',
   assert.equal(findButton(f,'Acheter · Bol aux baies azur'),undefined);
   assert.equal(f.host.purchaseGardenMeal(lot.id,clerk),null);
   hasWater=true;
-  for(let m=3002;m<=3011;m++)chain.advance({minute:m});
-  f.sim.minute=3011;f.explore.tick(2,true);
+  for(let m=3002;m<=3013;m++)chain.advance({minute:m});
+  f.sim.minute=3013;f.explore.tick(2,true);
   assert.match(panel(f).textContent,/Baies azur du toit du 101/);
   const buy=findButton(f,'Acheter · Bol aux baies azur');
   assert.ok(buy&&!buy.disabled,panel(f).textContent);
@@ -524,7 +535,183 @@ test('le comptoir affiche et débite le vrai bol azur, jamais le bol du Jardin',
   assert.equal(f.explore.snapshot().survival.inventory.repas_jardin,0);
   assert.equal(f.explore.snapshot().survival.credits,24);
   assert.equal(chain.status()[0].buyerId,'player');
-  assert.equal(ledger.journal().filter(e=>e.action==='retail_sale').length,1);
+  assert.equal(ledger.journal().filter(e=>e.action==='retail_sale').length,0);
+  assert.equal(budgets.get('cantine').balance,startingBalance+6);
+  assert.equal(chain.status()[0].clerkId,'echo');
   assert.equal(saveCount,1);
+ }finally{f.finish();}
+});
+
+test('le menu de la Cantine suit le vol ou l’attente et retire la ligne après réception',async()=>{
+ const {describeCantineFreight}=await import('../public/city-supply.js');
+ const f=setup({},true,3000);
+ try{
+  let job={id:'cantine-1027',status:'carrying',source:'gare',carrier:'miko'};
+  const planKey='food:miko:deliver:cantine-1027';
+  let ride={work:true,owner:'miko',to:'venue:cantine',planKey,phase:'aboard'},venueOpen=true;
+  f.host.cantinePreparedOnly=true;
+  f.host.gardenMenu=()=>({ready:0,portions:[],transport:[describeCantineFreight(job,{ride,planKey,name:'Miko',venueOpen})].filter(Boolean)});
+  openService(f,'cantine','alba');enter(f,'cantine');waitForStaff(f,'cantine','alba');
+  const till=f.explore.room.hotspots.find(x=>x.id==='food-register');
+  Object.assign(f.host.player,{x:till.x,z:till.z+1.05,yaw:0,pitch:0});
+  f.explore.tick(1,true);f.explore.interact();
+  assert.match(panel(f).textContent,/Miko transporte la caisse en vol de service/);
+  assert.doesNotMatch(panel(f).textContent,/Poste principal encombré|Les deux postes de remise sont encombrés/);
+  venueOpen=false;ride=null;
+  f.explore.tick(2,true);
+  assert.match(panel(f).textContent,/Miko garde la caisse jusqu’à la réouverture/);
+  assert.doesNotMatch(panel(f).textContent,/en vol de service/);
+  job=null;f.explore.tick(3,true);
+  assert.doesNotMatch(panel(f).textContent,/cantine-1027|garde la caisse/);
+ }finally{f.finish();}
+});
+
+test('le comptoir distingue le lot de fruits et la caisse, même avec une remise en attente',async()=>{
+ const {describeCantineFreight}=await import('../public/city-supply.js');
+ const f=setup({},true,3000);
+ try{
+  let fruit={id:'banane-region:575:1:5',status:'carrying',source:'region',carrier:'nami'};
+  const staples={id:'cantine-1027',status:'carrying',source:'gare',carrier:'miko'};
+  f.host.cantinePreparedOnly=true;
+  f.host.gardenMenu=()=>({ready:0,portions:[],transport:[
+   describeCantineFreight(staples,{name:'Miko',venueOpen:true}),
+   describeCantineFreight(fruit,{kind:'produce',name:'Nami',venueOpen:true,inside:true,atPost:true,receiverReady:true})
+  ].filter(Boolean)});
+  openService(f,'cantine','alba');enter(f,'cantine');waitForStaff(f,'cantine','alba');
+  const till=f.explore.room.hotspots.find(x=>x.id==='food-register');
+  Object.assign(f.host.player,{x:till.x,z:till.z+1.05,yaw:0,pitch:0});
+  f.explore.tick(1,true);f.explore.interact();
+  assert.match(panel(f).textContent,/Épicerie · arrivage régional · Nami est au poste de remise/);
+  assert.match(panel(f).textContent,/Centre d’approvisionnement · Miko transporte la caisse/);
+  fruit=null;f.explore.tick(2,true);
+  assert.doesNotMatch(panel(f).textContent,/banane-region:575:1:5/);
+  assert.match(panel(f).textContent,/cantine-1027/);
+ }finally{f.finish();}
+});
+
+test('le comptoir du Café actualise la vaisselle et son bouton sans rouvrir le menu',()=>{
+ const f=setup({survival:{...createSurvivalState(),credits:30}},true,600);
+ try{
+  let dishes={dirty:0,washed:0,carried:0,working:false},returned=0;
+  f.host.cafeDishView=()=>({...dishes});
+  f.host.returnCafeCup=()=>{returned++;dishes={...dishes,carried:dishes.carried-1,dirty:dishes.dirty+1};return 'Tasse déposée.';};
+  openService(f,'cafe','oscar');enter(f,'cafe');waitForStaff(f,'cafe','oscar');
+  const till=f.explore.room.hotspots.find(x=>x.id==='food-register');
+  Object.assign(f.host.player,{x:till.x,z:till.z+1.05,yaw:0,pitch:0});
+  f.explore.openShop();
+  const status=f.document.querySelector('#cafeDishState'),back=findButton(f,'Rapporter une tasse');
+  assert.equal(status.hidden,true);assert.equal(back.hidden,true);
+  dishes={dirty:2,washed:0,carried:1,working:true};f.explore.tick(1,true);
+  assert.equal(f.document.querySelector('#cafeDishState'),status);
+  assert.equal(findButton(f,'Rapporter une tasse'),back);
+  assert.equal(status.hidden,false);assert.match(status.textContent,/2 tasses à laver.*lave une tasse à l’évier/);
+  assert.equal(back.hidden,false);assert.equal(back.disabled,false);
+  dishes={dirty:1,washed:1,carried:1,working:false,counterTurn:true};
+  f.setService('cafe',{venueOpen:true,scheduledOpen:true,deskOpen:false,staffBusyIds:['oscar'],status:'busy',label:'Accueil momentanément occupé'});
+  f.explore.tick(2,true);
+  assert.match(status.textContent,/1 tasse à laver.*1 tasse lavée.*Priorité au comptoir/);
+  assert.match(panel(f).textContent,/Accueil momentanément occupé\. Permanences prévues/);
+  assert.doesNotMatch(panel(f).textContent,/Prochaine permanence prévue/);
+  Object.assign(f.host.player,{x:till.x+4,z:till.z});
+  f.explore.tick(3,true);assert.equal(back.disabled,true);back.onclick();assert.equal(returned,0);
+  Object.assign(f.host.player,{x:till.x,z:till.z+1.05});
+  f.explore.tick(4,true);assert.equal(back.disabled,false);back.onclick();back.onclick();
+  assert.equal(returned,1);assert.equal(findButton(f,'Rapporter une tasse').hidden,true);
+  assert.match(f.document.querySelector('#cafeDishState').textContent,/2 tasses à laver/);
+ }finally{f.finish();}
+});
+
+test('la fontaine du Refuge partage la réserve sans retirer le repas de secours',async()=>{
+ const {createCityWater}=await import('../public/city-water.js');
+ const f=setup({survival:{...withNeeds({food:0,water:10}),credits:0,inventory:{}}});
+ try{
+  let network=createCityWater({version:1,raw:0,potable:0,drinks:[]}),drank=0;
+  f.host.networkTap=commit=>network.draw('lavabo',commit);
+  f.host.waterReserve=()=>network.view().potable;
+  f.host.onFoodIntake=item=>{if(item==='eau')drank++;};
+  f.host.echoServiceActive=()=>true;
+  f.setService('place',{venueOpen:true,deskOpen:false,alwaysAvailable:['refill','aid','refuge-meal']});
+  enter(f,'place');
+  const fountain=f.explore.room.hotspots.find(h=>h.id==='refuge-water');
+  Object.assign(f.host.player,{x:fountain.x,z:fountain.z+.4,yaw:0});
+  f.explore.openNeeds();assert.match(panel(f).textContent,/Fontaine à sec.*Le repas de secours reste gratuit/);
+  const before=f.explore.snapshot().survival;
+  click(panel(f),'Boire à l’abreuvoir');
+  assert.deepEqual(f.explore.snapshot().survival,before);
+  assert.equal(drank,0);assert.match(f.toasts.at(-1),/réseau est à sec/);
+  click(panel(f),'Demander l’accueil solidaire');
+  assert.equal(f.explore.survivalView.needs.food,55);assert.equal(f.explore.survivalView.needs.water,10);
+  assert.equal(f.explore.survivalView.inventory.eau,0);assert.equal(f.explore.survivalView.inventory.pain,0);assert.equal(f.explore.survivalView.credits,0);
+  network=createCityWater({version:1,raw:0,potable:1,drinks:[]});
+  f.explore.openNeeds();click(panel(f),'Boire à l’abreuvoir');
+  assert.equal(f.explore.survivalView.needs.water,48);assert.equal(network.view().potable,0);
+  assert.equal(drank,1);assert.equal(f.explore.survivalView.inventory.eau,0);
+  click(panel(f),'Boire à l’abreuvoir');
+  assert.equal(f.explore.survivalView.needs.water,48);assert.equal(drank,1);
+ }finally{f.finish();}
+});
+
+test('au Refuge, la fontaine et le lavabo restent deux services distincts quand les deux sont à portée',async()=>{
+ const {createCityWater}=await import('../public/city-water.js');
+ const f=setup({survival:withNeeds({food:10,water:12,hygiene:14})});
+ try{
+  const network=createCityWater({version:1,raw:0,potable:2,drinks:[]});
+  f.host.networkTap=commit=>network.draw('lavabo',commit);
+  f.host.waterReserve=()=>network.view().potable;
+  f.setService('place',{venueOpen:true,deskOpen:false,alwaysAvailable:['refill','wash','aid']});
+  enter(f,'place');
+  const fountain=f.explore.room.hotspots.find(h=>h.id==='refuge-water'),sink=f.explore.room.hotspots.find(h=>h.id==='refuge-wash');
+  Object.assign(f.host.player,{x:fountain.x,z:fountain.z+.35});
+  f.explore.openNeeds();
+  assert.ok(findButton(f,'Boire à l’abreuvoir'));
+  assert.ok(findButton(f,'Se laver les mains'),'a reachable sink is not hidden by the nearer fountain');
+  click(panel(f),'Se laver les mains');
+  assert.equal(f.explore.survivalView.needs.hygiene,100);
+  assert.equal(f.explore.survivalView.needs.water,12);
+  assert.equal(network.view().potable,1);
+  Object.assign(f.host.player,{x:sink.x,z:sink.z+.8});
+  f.explore.openNeeds();
+  assert.equal(findButton(f,'Boire au lavabo'),undefined);
+  assert.equal(findButton(f,'Boire à l’abreuvoir'),undefined);
+  assert.ok(findButton(f,'Se laver les mains'));
+  Object.assign(f.host.player,{x:fountain.x,z:fountain.z-.8});
+  f.explore.openNeeds();assert.equal(findButton(f,'Se laver les mains'),undefined);
+  click(panel(f),'Boire à l’abreuvoir');
+  assert.equal(f.explore.survivalView.needs.water,50);
+  assert.equal(network.view().potable,0);
+  click(panel(f),'Demander l’accueil solidaire');
+  assert.equal(f.explore.survivalView.needs.food,55);
+  assert.equal(network.view().potable,0);
+ }finally{f.finish();}
+});
+
+test('a paused elevator does not deliver the passenger until the remaining ride has played',()=>{
+ const f=setup();try{
+  openService(f,'epicerie');const bid=f.explore.catalog.venueBuilding.epicerie;
+  assert.ok(f.explore.visitBuildingRoom(bid,{type:'venue',venueId:'epicerie'}));
+  assert.equal(f.explore.current.type,'elevator');
+  f.setNow(200);f.explore.tick(.2,true);
+  f.sim.paused=true;f.setNow(400);f.explore.tick(.4,true);
+  f.setNow(4000);f.explore.tick(4,true);
+  assert.equal(f.explore.current.type,'elevator');
+  f.sim.paused=false;f.setNow(4100);f.explore.tick(4.1,true);
+  assert.equal(f.explore.current.type,'elevator');
+  f.setNow(7000);f.explore.tick(7,true);
+  assert.equal(f.explore.current.venueId,'epicerie');
+ }finally{f.finish();}
+});
+
+
+test('hiding the tab does not finish a cabin trip even when no hidden frames are drawn',()=>{
+ const f=setup();try{
+  openService(f,'epicerie');
+  assert.ok(f.explore.visitBuildingRoom(f.explore.catalog.venueBuilding.epicerie,{type:'venue',venueId:'epicerie'}));
+  f.setNow(100);f.explore.tick(.1,true);
+  f.document.hidden=true;f.document.dispatch('visibilitychange');
+  f.setNow(5000);f.document.hidden=false;f.document.dispatch('visibilitychange');
+  f.explore.tick(5,true);
+  assert.equal(f.explore.current.type,'elevator');
+  f.setNow(7900);f.explore.tick(7.9,true);
+  assert.equal(f.explore.current.venueId,'epicerie');
  }finally{f.finish();}
 });

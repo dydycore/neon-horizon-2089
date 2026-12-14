@@ -198,7 +198,7 @@ const ROWS = [
 'Élio aime ses silences mais voudrait les enregistrer ; elle lui demande à qui ils appartiendraient alors.',
 'Un carillon a été déplacé de quelques mètres après qu’une voisine a décrit ses nuits.',
 'Quel son aimerais-tu pouvoir éteindre sans te justifier ?',['pause','ombre']],
-['axel','Axel','Mécanicien des rails','Concis, énergique, donne d’abord ce qui fonctionne puis ce qui ne fonctionne pas.',
+['axel','Axel','Technicien du matériel de livraison','Concis, énergique, donne d’abord ce qui fonctionne puis ce qui ne fonctionne pas.',
 'Il peut interrompre un service lorsqu’un doute technique sérieux reste ouvert, même si les tableaux annoncent de bons résultats.',
 'Il défend le temps de maintenance contre les gains de disponibilité affichés à court terme.',
 'Le travail invisible devient très visible lorsqu’on ne le fait plus.',
@@ -949,6 +949,32 @@ export const ARRIVAL_APPEARANCE = Object.freeze({
   alternatives:['mode rétro','reconstitution','tradition vestimentaire','autre communauté','choix personnel','origine encore inconnue'],
   speech:'Les PNJ entendent seulement les mots effectivement adressés à chacun. Certains termes anciens leur semblent familiers par les archives, d’autres appellent une clarification. Ne pas caricaturer les fautes de frappe du joueur.'
 });
+// A reaction to fictional clothing, never to the player's real appearance.
+const arrivalLookPersonal=Object.freeze({
+ enzo:'C’est une tenue d’époque ou t’as parié que personne n’oserait te le demander ?',
+ nils:'Je ne reconnais pas cette tenue. Attends, reste là une seconde : tu cherches quelqu’un ?',
+ emma:'Attends, la coupe de ta chemise... On voit pas ça ici. C’est comme ça que tu t’habilles d’habitude ?',
+ noor:'Je ne reconnais pas la coupe. Je te laisse un peu de place, d’accord ?'
+});
+const arrivalLookFollowups=Object.freeze({
+ fascinated:'Cette coupe me trotte encore dans la tête. C’est courant, là d’où tu viens ?',
+ amused:'J’essaie encore de savoir si c’est rétro ou si c’est nous qui sommes en retard.',
+ costume:'J’ai pensé à un costume l’autre fois. Je me demande encore si c’était voulu.',
+ skeptical:'Je trouve encore la coupe inhabituelle. Ça ne me dit pas d’où tu viens.',
+ suspecting:'Je n’ai pas l’habitude de cette tenue. Je préfère te demander plutôt que deviner.',
+ protective:'Ça peut attirer des regards, ici. Tu n’as pas à te justifier.'
+});
+export function arrivalWardrobeRemark(npcId,{playerLook,history=[]}={}){
+ const r=getLoreProfile(npcId)?.arrivalReaction;
+ if(playerLook!=='arrival'||!r||r.stance==='indifferent')return '';
+ const lines=loreHistoryEntries(history,npcId);
+ const first=arrivalLookPersonal[npcId]||r.firstLook;
+ const firstIndex=lines.findLastIndex(m=>m.role==='assistant'&&m.content===first);
+ if(firstIndex<0)return lines.some(m=>m.role==='assistant'&&m.content===arrivalLookFollowups[r.stance])?'':first;
+ const again=arrivalLookFollowups[r.stance];
+ return again&&lines.slice(firstIndex+1).filter(m=>m.role==='user').length>=3&&
+  !lines.some(m=>m.role==='assistant'&&m.content===again)?again:'';
+}
 const LORE_REACTION_ROWS = [
   [
     "nova",
@@ -1331,6 +1357,10 @@ const loreProfiles = ROWS.map(([id,name,role,voice,culture,tension,belief,bond,m
 export const LORE_PROFILES = loreFreezeDeep(loreProfiles);
 const LORE_BY_ID = new Map(LORE_PROFILES.map(profile=>[profile.id,profile]));
 
+const SEUIL_OPENING_CLUES=loreFreezeDeep([
+  {id:'seuil_opening_trace',title:'Le feuillet au chevet',text:'Les deux relevés portent la même heure, mais les courbes ne se superposent pas. Le capteur de la porte de service est resté fermé.',certainty:'observation',holders:[],requires:[],triggers:[],reply:''},
+  {id:'seuil_opening_recorder',title:'L’enregistreur du lit',text:'Deux impulsions au sol sont enregistrées à la même seconde. La colonne « Origine » est vide. Rien n’indique encore d’où venaient les impulsions.',certainty:'observation',holders:[],requires:[],triggers:[],reply:''},
+]);
 export const CLUES = loreFreezeDeep([
   {id:'place_aurora',title:'Le nom du lieu',text:'Plusieurs habitants nomment ce lieu Aurora, quartier des Passerelles. Il s’agit d’un nom confirmé localement, pas encore d’une adresse dans le monde de départ de Cindy.',certainty:'confirmed_local',holders:['nova','ilan','vega'],requires:[],triggers:['place','arrival'],reply:'Ce quartier s’appelle Aurora. Nous disons les Passerelles pour cette partie de la ville. Si ce nom ne te situe nulle part, ce n’est pas une faute de ta part : je ne sais pas de quel lieu tu viens.'},
   {id:'year_2089',title:'Une date recoupée',text:'Le calendrier civil et un relevé astronomique local portent l’année 2089. Cela date le monde observé ; cela ne prouve pas, à soi seul, un voyage dans le temps.',certainty:'corroborated',holders:['ada','lyra'],requires:[],triggers:['time','arrival'],reply:'Notre calendrier civil indique 2089. Les relevés astronomiques sont cohérents avec cette date. Je peux te dire quand nous pensons être ; je ne peux pas déduire de cela comment tu nous as rejoints.'},
@@ -1354,11 +1384,29 @@ function loreCredentialText(value){
    || /\bbearer\s+[a-z0-9._~+\/-]{8,}=*/i.test(value)
    || /\b(?:[a-z0-9]+_)*(?:password|passwd|pwd|mot[\s_-]+de[\s_-]+passe|cl[ée]\s*(?:d['’]?\s*)?(?:api|secr[èe]te)|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|token|jeton(?:\s+d['’]acc[èe]s)?)\b["'’]?\s*(?::|=|est\b|is\b|c['’]est\b)\s*["'’]?\S+/i.test(value));
 }
+// Residents can discuss in-world technology, but not their own implementation
+// or the player/game framing. Also used to keep old bad turns out of recall.
+export function npcMetaFiction(text, speaker) {
+  if(typeof text!=='string')return false;
+  const w=text.normalize('NFKD').replace(/\p{M}|\p{Cf}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  return /\b(?:open ?ai|chat ?gpt|gpt \d+|pnj|npc|quatrieme mur|fourth wall|neon horizon)\b/.test(w)
+    ||/\b(?:personnages? (?:jouables?|non joueurs?|(?:du|dans (?:le|ce|cette|un|une)|de (?:ce|notre)) (?:jeu|simulation)|fictifs?|fictives?)|(?:le|la) (?:joueur|joueuse) (?:me|nous|qui me|qui nous|controle|derriere l ecran)|(?:dans|de) (?:ce|le) jeu (?:je|j|mes|mon role)|(?:on|nous|je|j) (?:est|sommes|vit|vivons|vis|habite|existons|existe|suis) dans (?:un|une|ce|cette) (?:jeu|simulation)|(?:aurora|mon monde|notre monde|ce monde|ma ville|notre ville|cette ville) (?:n est qu|est|serait) (?:en fait |en realite |juste |une? )*(?:jeu(?: video)?|simulation)|(?:je suis|je ne suis qu|j suis|moi je suis) (?:une? )?(?:modele de langage|programme informatique)|(?:anime|animee|controle|controlee|genere|generee|pilote|pilotee|incarne|incarnee) par (?:une? |l )?(?:ia|intelligence artificielle|un joueur|une joueuse|le joueur|la joueuse)|(?:as|i am|i m) (?:an? )?(?:language model|npc|(?:video )?game character))\b/.test(w)
+    ||/\b(?:je suis|j suis|nous sommes|on est) (?:un|une|des) personnages? de jeux? video\b/.test(w)
+    ||/\b(?:(?:mes|nos) repliques (?:sont|ont ete) (?:deja )?(?:ecrites|codees|programmees|generees) (?:dans|par) (?:mon|notre|le|un) (?:script|code|modele|algorithme)|(?:mon|notre) (?:script|code source) (?:dicte|decide|genere|choisit) (?:ce que|tout ce que|mes repliques|nos repliques)|(?:recharger|charge|recharge|charger) (?:ma|notre) sauvegarde pour (?:que je|qu on|refaire))\b/.test(w)
+    ||/\b(?:derriere (?:l|son|un) ecran (?:commande|controle|pilote|dicte|decide de) (?:mes|nos) (?:gestes|actions|choix|mouvements|reactions)|(?:les?|des) developpeurs? (?:du jeu|de la simulation) (?:a|ont) (?:code|programme|ecrit) (?:mes|nos) (?:gestes|actions|choix|mouvements|reactions|repliques)|(?:j ai ete|on m a) (?:codee?|programmee?) par (?:les?|des) developpeurs?)\b/.test(w)
+    ||/\b(?:(?:i|we) (?:live|exist) (?:inside|in) (?:a|the|this) (?:computer )?(?:simulation|video game)|(?:aurora|(?:my|our|this) (?:world|city)) (?:is|is only|is just|is actually|is really|is in fact) (?:a|the) (?:computer )?(?:simulation|(?:video )?game))\b/.test(w)
+    ||/\b(?:(?:control(?:e|es|ent)|guid(?:e|es|ent)|pilot(?:e|es|ent)) (?:(?:tout|chacun) (?:de )?)?(?:mes|nos|mon|notre) (?:gestes|actions|mouvements|personnage) (?:avec|via) (?:une|la|ta|sa|leur) manette|(?:controls?|guides?) (?:my|our) (?:actions|movements|character) (?:with|using) (?:a|the|your|their) (?:gamepad|game controller|controller))\b/.test(w)
+    ||/\b(?:toute la ville (?:est|n est qu) (?:en fait |en realite |juste |une? )*(?:jeu video|simulation)|(?:je vis|nous vivons|on vit) dans une ville qui (?:est|n est qu) (?:une? )?(?:jeu video|simulation)|(?:le joueur|la joueuse) (?:dirige|commande|controle) chacun de (?:mes|nos) (?:pas|gestes|mouvements))\b/.test(w)
+    ||/\b(?:un joueur|une joueuse|la personne qui joue) (?:controle|dirige|commande|pilote|decide de) (?:(?:chacun|tous?|toutes) (?:de )?)?(?:mes|nos) (?:pas|gestes|actions|mouvements|choix)\b/.test(w)
+    ||/\b(?:controle|dirige|commande|pilote) (?:(?:chacun|tous?|toutes) (?:de )?)?(?:mes|nos) (?:pas|gestes|actions|mouvements) (?:depuis|derriere) (?:son|leur|un|l) ecran\b/.test(w)
+    ||/\b(?:joue|jouent) a aurora depuis (?:un|son|leur) ordinateur\b/.test(w)
+    ||speaker!=='echo'&&/\b(?:(?:je suis|je ne suis qu|j suis|moi je suis) (?:une? )?(?:ia|intelligence artificielle|assistant virtuel|logiciel|ai)|(?:as|i am|i m) (?:an? )?ai)\b/.test(w);
+}
 // The workshop is an operator tool, never a person or principle the cast knows.
-export function npcOverseerReference(text) {
+export function npcOverseerReference(text, speaker) {
   if(typeof text!=='string')return false;
   const words=text.normalize('NFKD').replace(/\p{M}|\p{Cf}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-  return /\b(?:god|g o d|(?:maitr\w*|metr\w*|mtr) (?:du |des |de |d |d[ue]l )?jeu[x]?|maitr\w* d u jeu|game\s*master|master (?:of )?(?:the )?game|(?:regisseur|regie|administrateur|dieu) (?:de la |du |de l |des )?(?:jeu|simulation|serveur)|regisseur (?:en |derriere les )?coulisses|derriere (?:les coulisses|le decor) (?:du jeu|de la simulation)|(?:coordonne|controle|dicte|gere) les regles et les parcours)\b/.test(words);
+  return npcMetaFiction(text,speaker)||/\b(?:god|g o d|(?:maitr\w*|metr\w*|mtr) (?:du |des |de |d |d[ue]l )?jeu[x]?|maitr\w* d u jeu|game\s*master|master (?:of )?(?:the )?game|(?:regisseur|regie|administrateur|dieu) (?:de la |du |de l |des )?(?:jeu|simulation|serveur)|regisseur (?:en |derriere les )?coulisses|derriere (?:les coulisses|le decor) (?:du jeu|de la simulation)|(?:coordonne|controle|dicte|gere) les regles et les parcours)\b/.test(words);
 }
 export function npcUnknownReference(npcId) {
   if(['axel','kael','nils'].includes(npcId))return 'Ça ne me dit rien. Tu parles de quoi, exactement ?';
@@ -1515,7 +1563,7 @@ function loreTopicFor(message) {
   if(/(?:mes vetements|ma tenue|mon style|ma facon de m habiller|je suis habille|je suis habillee|pourquoi.*regardes|air.*ancien|air.*ancienne|tenue.*retro)/.test(m))return 'appearance';
   if(/(?:mnemotheque|bibliotheque|cadre prismatique|lecture prismatique|cartouches? de (?:memoire|recit)|ardoise photonique|\blivres?\b|\bpapier synthetique\b|pages? (?:de |en )?papier|comment.*(?:lire|ecrire|lisez|ecrivez)|vous (?:lisez|ecrivez))/.test(m))return 'future_reading';
   if(/(?:j ai (?:faim|soif)|je (?:voudrais|veux|dois) (?:manger|boire|dormir)|ou (?:puis je |je peux |peut on )?(?:manger|boire|dormir)|besoin de (?:manger|boire|dormir))/.test(m))return 'basic_need';
-  if(/(?:diantre|fichtre|sacrebleu|telephone fixe|minitel|ma facon de parler|mes mots|mon langage|mon accent|je parle.*bizarre|je parle.*ancien|tu comprends.*mots)/.test(m))return 'archaic_language';
+  if(/(?:diantre|fichtre|sacrebleu|telephone fixe|minitel|mecanicien(?:ne)? (?:automobile|de voitures?|de chars?)|ma facon de parler|mes mots|mon langage|mon accent|je parle.*bizarre|je parle.*ancien|tu comprends.*mots)/.test(m))return 'archaic_language';
   if(/(?:expression|ca veut dire|cela veut dire|vous dites|vous parlez|mot signifie|comment.*parle|langage|langue|reformule|comprends pas ce mot)/.test(m))return 'language';
   if(/(?:ou habites|tu habites|ton logement|ta maison|chez toi|tu vis ou)/.test(m))return 'home';
   if(/(?:ton vehicule|ta voiture|ton velo|tu te deplaces|comment.*deplaces|moyen de transport)/.test(m))return 'transport';
@@ -1523,7 +1571,7 @@ function loreTopicFor(message) {
   if(/(?:ton implant|tes implants|augmentation|caracteristique|ce que tu portes|ton equipement)/.test(m))return 'feature';
   if(/(?:ton reve|tes reves|ton desir|tes desirs|ambition|ton projet|tes projets|aspire|objectif personnel)/.test(m))return 'goal';
   if(/(?:ton passe|ta vie|ton histoire|ton vecu|ce qui t a marque|raconte.*toi|experience personnelle)/.test(m))return 'personal_story';
-  if(/(?:qui es|ton nom|presente.toi|tu es qui)/.test(m))return 'identity';
+  if(/(?:qui es|ton nom|presente.toi|tu es qui|^tu (?:es|est|ais) quoi$)/.test(m))return 'identity';
   if(/(?:quelle annee|en quelle|quelle epoque|quelle date|quel siecle|on est en combien|on est en quoi|2089|calendrier)/.test(m))return 'time';
   if(/(?:ou suis|ou on est|on est ou|ou sommes|je suis ou|quel endroit|quelle ville|nom du quartier|c est ou|ou je suis)/.test(m))return 'place';
   if(/(?:pourquoi.*(?:ici|la|arriv|moi)|comment.*(?:arriv|venu|venue|ici|atterri)|origine|sais.*arrivee|sais.*arrive|souviens plus|souviens pas|me reveill|m a amene|m a amenee|voyage.*temps|simulation|suis arrive|suis arrivee|suis la)/.test(m))return 'arrival';
@@ -1668,7 +1716,11 @@ function loreExpressionFor(message,profile,history) {
 }
 function lorePublicClue(clue) { return {id:clue.id,title:clue.title,text:clue.text,certainty:clue.certainty,source:clue.holders.map(id=>LORE_BY_ID.get(id)?.name||id).join(', '),sourceIds:[...clue.holders]}; }
 export function getLoreProfile(id) { return LORE_BY_ID.get(String(id))||null; }
-export function getJournalEntries(ids=[]) { const known=loreKnownIds(ids); return CLUES.filter(clue=>known.has(clue.id)).map(lorePublicClue); }
+export function getJournalEntries(ids=[]) {
+ const entries=ids instanceof Set?[...ids]:Array.isArray(ids)?ids:[];
+ const known=new Set(entries.map(item=>typeof item==='string'?item:item?.id));
+ return [...SEUIL_OPENING_CLUES,...CLUES].filter(clue=>known.has(clue.id)).map(lorePublicClue);
+}
 export function getNarrativeState(ids=[]) {
   const known=loreKnownIds(ids),where=known.has('place_aurora'),when=known.has('year_2089');
   const next=CLUES.filter(clue=>!known.has(clue.id)&&clue.requires.every(id=>known.has(id)));
@@ -2009,6 +2061,12 @@ export function getDemoDialogue(input={}) {
         'J’ai manqué un bout. Tu me parles de quelqu’un ou de quelque chose ici ?';
     }
   }
+  if(input.playerLook==='aurora'&&['origin_claim','origin_doubt','origin_retraction'].includes(topic)&&
+    /\b(?:ta tenue|tes vetements|ton allure|tes habits|ton style vestimentaire)\b/.test(loreNormalize(reply))){
+    reply=topic==='origin_retraction'?'D’accord, je prends ta correction en compte. Je ne vais pas répéter cette histoire.':
+     perception.sharedEvidence?'Ce que tu m’as montré mérite d’être recoupé. Ça ne veut pas dire que j’ai vu ton arrivée.':
+     {amused:'Ça ferait toute une histoire. Mais tu le dis au sens littéral ?',skeptical:'Je ne peux pas confirmer ça. Tu as quelque chose qu’on pourrait vérifier ensemble ?',protective:'Je ne sais pas si c’est possible, mais je peux t’écouter.',fascinated:'Tu veux dire que notre époque est ton futur ?',indifferent:'Je ne peux pas vérifier ça ici, mais ça ne nous empêche pas de jaser.'}[profile.arrivalReaction.stance]||'Je note ce que tu me dis, pas une conclusion. On peut regarder ce qu’on sait.';
+  }
   if(recall?.mode==='repeat'&&!clue&&!reactionTopic)reply=loreChooseFresh(loreRepeatOptions(profile,topic,reply),history,profile,input);
   const suggestions=reactionTopic?['Qu’est-ce qui te surprend dans ma tenue ?','Quel mot de mon époque te paraît étrange ?','Que faudrait-il vérifier pour comprendre mon arrivée ?']:topic==='language'?['Qu’est-ce qui est normal ici mais surprend les visiteurs ?',profile.question,'Que sais-tu de mon arrivée ?']:[`Que veut dire « ${EXPRESSIONS[profile.expressions[0]].term.replace(/[.!?]$/,'')} » ?`,profile.question,'Que sais-tu de mon arrivée ?'];
   const loreCategory={identity:'work',work:'work',goal:'goal',relationships:'social',home:'social',transport:'routine',passion:'culture',feature:'culture',personal_story:'social',story:'social',culture:'culture',philosophy:'culture',memory:'culture',technology:'culture',future_reading:'culture',language:'culture'}[topic];
@@ -2165,7 +2223,7 @@ export function getSocialCircle(npcId){
 export function getCharacterLifeProfile(npcId){
   const p=getLoreProfile(npcId);if(!p)return null;
   return {npcId:p.id,needs:LORE_NEEDS[p.id],work:p.role,passion:p.personal.passion,values:p.belief,desire:p.personal.goal,
-    formativeExperience:p.personal.experience,socialCircle:getSocialCircle(p.id),
+    formativeExperience:p.personal.experience,fear:RESIDENT_FEAR_CANON[p.id],socialCircle:getSocialCircle(p.id),
     knowledgeBoundary:'Connaît ces liens et leur histoire commune. Ne connaît pas pour autant les secrets, les pensées ou les conversations de ces personnes avec Cindy. Aucun partage de confidence du joueur par défaut.'};
 }
 
@@ -2372,8 +2430,8 @@ export function getOpenAIContext(input={}) {
   const publicWorld={institutions:WORLD_LORE.institutions,technologies:WORLD_LORE.technologies,readingCulture:WORLD_LORE.readingCulture,knownPlace:state.knownPlace,knownYear:state.knownYear};
   const privateKnowledge=profile.arrivalReaction.privateKnowledge;
   const privateContext=privateKnowledge?{level:privateKnowledge.level,canDiscuss:(privateKnowledge.canRevealAfter||[]).every(id=>known.has(id)),fact:(privateKnowledge.canRevealAfter||[]).every(id=>known.has(id))?privateKnowledge.fact:'Le personnage possède un doute privé. Ne pas nommer sa source, son indice ou son contenu avant déblocage. Il peut seulement être moins surpris.'}:null;
-  const person={name:profile.name,role:profile.role,voice:profile.voice,culture:profile.culture,tension:profile.tension,belief:profile.belief,bond:profile.bond,memory:profile.memory,question:profile.question,expressions:profile.culturalLinks,personal:profile.personal,arrivalReaction:{stance:profile.arrivalReaction.stance,firstLook:profile.arrivalReaction.firstLook,firstClaim:loreSafeFirstClaim(profile,known),repeatedClaim:profile.arrivalReaction.repeatedClaim,privateContext}};
-  return rules.join('\n')+'\n\nDIRECTION DE JEU INDIVIDUELLE — APPLIQUER, NE PAS RÉCITER\n'+JSON.stringify(loreActingDirection(profile,input))+'\n\nPROFIL DU PERSONNAGE\n'+JSON.stringify(person)+'\n\nCULTURE ET REPÈRES CONNUS\n'+JSON.stringify(publicWorld)+'\n\nOBSERVATIONS QUE CE PERSONNAGE PEUT RAPPORTER\n'+JSON.stringify(observations.map(clue=>({id:clue.id,title:clue.title,reply:clue.reply,certainty:clue.certainty,alreadyKnown:known.has(clue.id)})))+'\n\nPERCEPTION DE CE PNJ, PAS DES AUTRES\n'+JSON.stringify({appearance:ARRIVAL_APPEARANCE,...perception})+'\n\nJOURNAL PRIVÉ DÉCOUVERT PAR LE JOUEUR — PAS UNE INFORMATION AUTOMATIQUEMENT PARTAGÉE AVEC CE PNJ\n'+JSON.stringify(getJournalEntries(perception.sharedClueIds))+'\n\nRÉPONSE ATTENDUE POUR CE TOUR\n'+JSON.stringify(getDialoguePacing(input));
+  const person={name:profile.name,role:profile.role,voice:profile.voice,culture:profile.culture,tension:profile.tension,belief:profile.belief,bond:profile.bond,memory:profile.memory,question:profile.question,expressions:profile.culturalLinks,personal:profile.personal,arrivalReaction:{stance:profile.arrivalReaction.stance,firstLook:input.playerLook==='aurora'?'Tenue locale, aucun commentaire spontané.':profile.arrivalReaction.firstLook,...(input.playerLook==='aurora'?{}:{firstClaim:loreSafeFirstClaim(profile,known),repeatedClaim:profile.arrivalReaction.repeatedClaim}),privateContext}};
+  return rules.join('\n')+'\n\nDIRECTION DE JEU INDIVIDUELLE — APPLIQUER, NE PAS RÉCITER\n'+JSON.stringify(loreActingDirection(profile,input))+'\n\nPROFIL DU PERSONNAGE\n'+JSON.stringify(person)+'\n\nCULTURE ET REPÈRES CONNUS\n'+JSON.stringify(publicWorld)+'\n\nOBSERVATIONS QUE CE PERSONNAGE PEUT RAPPORTER\n'+JSON.stringify(observations.map(clue=>({id:clue.id,title:clue.title,reply:clue.reply,certainty:clue.certainty,alreadyKnown:known.has(clue.id)})))+'\n\nPERCEPTION DE CE PNJ, PAS DES AUTRES\n'+JSON.stringify({appearance:input.playerLook==='aurora'?{observable:'La personne porte actuellement une tenue locale. Ne la décris pas comme vêtue de son ancienne tenue.',speech:ARRIVAL_APPEARANCE.speech}:ARRIVAL_APPEARANCE,...perception})+'\n\nJOURNAL PRIVÉ DÉCOUVERT PAR LE JOUEUR — PAS UNE INFORMATION AUTOMATIQUEMENT PARTAGÉE AVEC CE PNJ\n'+JSON.stringify(getJournalEntries(perception.sharedClueIds))+'\n\nRÉPONSE ATTENDUE POUR CE TOUR\n'+JSON.stringify(getDialoguePacing(input));
 }
 
 loreFreezeDeep(WORLD_LORE);
@@ -2439,8 +2497,8 @@ const LORE_SOCIAL_GREETINGS = new Map([
 export function getArrivalScene() {
   return {title:'Quelque part, après.',eyebrow:'LE RÉVEIL',body:'Le sol est froid sous vos pas. Au-dessus, des lumières se déplacent sans un bruit familier. Vous êtes Cindy. Vous ne reconnaissez ni cet endroit, ni cette époque. Personne ne semble vous attendre. Une personne vous remarque, puis reprend sa route. Peut-être faut-il commencer par lui parler.',intro:'Où suis-je ? Quand sommes-nous ? Et pourquoi moi ?',objective:'Trouver un premier repère. Rencontrer les habitants. Ne pas confondre une trace et une réponse.',knownPlace:null,knownYear:null};
 }
-const greetingDestinations={cafe:'au café',cantine:'à la cantine',atelier:'à l’atelier',fabrique:'à la fabrique',gare:'à la gare',jardin:'au jardin',archives:'aux archives',place:'sur la place',marche:'au marché',boulangerie:'à la boulangerie',observatoire:'à l’observatoire',epicerie:'à l’épicerie'};
-const workRemarks={cafe:'Je viens de mettre l’eau à chauffer.',cantine:'J’ai les plateaux à finir.',atelier:'Il me reste une pièce à ajuster.',fabrique:'Je vérifie une pièce avant de la remettre en place.',gare:'Je dois vérifier le quai.',jardin:'Il me reste un bac à vérifier.',archives:'Je compare deux fiches.',place:'Je vérifie l’accès de la passerelle.',galerie:'Je règle encore la lumière.'};
+const greetingDestinations={cafe:'au café',cantine:'à la cantine',atelier:'à l’atelier',fabrique:'à la fabrique',gare:'au centre d’approvisionnement',jardin:'au jardin',archives:'aux archives',place:'sur la place',marche:'au marché',boulangerie:'à la boulangerie',observatoire:'à l’observatoire',epicerie:'à l’épicerie'};
+const workRemarks={cafe:'Je viens de mettre l’eau à chauffer.',cantine:'J’ai les plateaux à finir.',atelier:'Il me reste une pièce à ajuster.',fabrique:'Je vérifie une pièce avant de la remettre en place.',gare:'Je dois vérifier le matériel de livraison.',jardin:'Il me reste un bac à vérifier.',archives:'Je compare deux fiches.',place:'Je vérifie l’accès de la passerelle.',galerie:'Je règle encore la lumière.'};
 export function getGreeting(npcId,state={}) {
   const p=getLoreProfile(npcId);if(!p)return 'Bonjour.';
   const history=loreHistoryEntries(state.history,npcId);
@@ -2617,8 +2675,15 @@ function loreReactionReply(profile,topic,perception,history,message='',known=new
     if(perception.claimedOriginYear>=2020&&perception.claimedOriginYear<=2029&&Object.hasOwn(ERA_REACTIONS,profile.id))return ERA_REACTIONS[profile.id](perception.claimedOriginYear);
     return loreSafeFirstClaim(profile,known);
   }
+  if(topic==='appearance'&&input.playerLook==='aurora')return 'Ta tenue actuelle passe bien dans le quartier. Je n’y vois rien de particulièrement inhabituel.';
   if(topic==='appearance')return loreChooseFresh([`${reaction.firstLook} Une tenue différente peut venir d’une mode, d’un autre milieu ou d’une habitude. Elle ne me permet pas de lire ton origine.`,`Je peux remarquer que tes codes vestimentaires diffèrent des nôtres. Je ne peux pas en déduire une date, une intention ou une histoire personnelle. ${profile.belief}`],history,profile,input);
   if(topic==='archaic_language'){
+    if(/\bmecanicien(?:ne)? (?:automobile|de voitures?|de chars?)\b/.test(loreNormalize(message))){
+     if(profile.id==='axel')return 'Mécanicien, oui : moi, je m’occupe des chariots de livraison. Tu parlais des voitures de ton époque ?';
+     return reaction.stance==='amused'?'Mécanicien de chars ? Tu leur parles aussi quand ils ne démarrent pas ?':
+      reaction.stance==='indifferent'?'Je vois le genre de métier. Tu cherches quelqu’un pour réparer quelque chose ?':
+      'Tu veux dire pour les voitures au sol ? Pour les chariots de livraison, ici, il y a Axel.';
+    }
     const term=loreNormalize(message).match(/\b(diantre|fichtre|sacrebleu|telephone fixe|minitel)\b/)?.[1];
     if(term){
       if(['ada','remy','lucas','sora'].includes(profile.id))return `« ${term} », je connais ce mot par les archives. Tu l’emploies encore couramment ?`;
@@ -2629,7 +2694,7 @@ function loreReactionReply(profile,topic,perception,history,message='',known=new
     return replies[reaction.stance]||`Certains mots me sont moins familiers. Tu pensais à quelle expression ?`;
   }
   if(perception.wasRetracted)return 'Tu as corrigé ce que tu m’avais dit, je le prends en compte. Je ne vais pas continuer à raconter que tu viens du passé. Ta tenue et ton langage peuvent avoir d’autres explications.';
-  if(!perception.hasHeardPastClaim)return `${reaction.firstLook} Je n’ai pas encore entendu ton explication. De quelle partie de ton histoire parles-tu ?`;
+  if(!perception.hasHeardPastClaim)return `${input.playerLook==='aurora'?'Je préfère ne pas deviner.':reaction.firstLook} Je n’ai pas encore entendu ton explication. De quelle partie de ton histoire parles-tu ?`;
   if(perception.sharedEvidence)return `${reaction.repeatedClaim} Ce que tu m’as montré mérite d’être recoupé. Je peux revoir mon avis sans prétendre avoir assisté à ton arrivée.`;
   const endings={indifferent:'Je peux poursuivre la conversation sans avoir tranché ton origine.',costume:'Mon hypothèse de costume reste révisable, ce n’est pas un verdict sur toi.',suspecting:'Un soupçon n’est pas une preuve ; je peux enquêter sans te livrer une conclusion prématurée.',skeptical:'Je doute de l’explication, pas de ton droit à être entendue.',methodical:'Je sépare ce que tu me rapportes de ce que nous pouvons vérifier.',protective:'Je peux t’aider avant de comprendre entièrement ce qui t’est arrivé.',curious:'Je reste curieux sans prendre mon intérêt pour une preuve.',fascinated:'Mon émerveillement ne suffit pas à établir ton origine.',amused:'La plaisanterie ne doit pas remplacer l’attention.',reserved:'Je peux garder la question ouverte sans faire circuler ton récit.'};
   return `${reaction.repeatedClaim} ${endings[reaction.stance]}`;

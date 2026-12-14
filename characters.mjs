@@ -444,7 +444,7 @@ export const characters = [
   {
     "id": "axel",
     "name": "Axel",
-    "role": "Mécanicien des rails",
+    "role": "Technicien du matériel de livraison",
     "personality": "direct, énergique et consciencieux",
     "x": 5.800000000000001,
     "z": -19.8,
@@ -453,15 +453,15 @@ export const characters = [
       0.882243989999998,
       0.9
     ],
-    "intro": "Moi, c’est Axel. Je m’occupe des rails suspendus avant l’arrivée des premières navettes. Tu aimes comprendre comment les choses fonctionnent ?",
+    "intro": "Moi, c’est Axel. Je vérifie les chariots et les attaches avant les premières livraisons. Tu aimes comprendre comment les choses fonctionnent ?",
     "tips": [
       "Qui es-tu ?",
       "Parle-moi de ton métier.",
       "Tu aimes comprendre comment les choses fonctionnent ?"
     ],
-    "identity": "Je suis Axel, mécanicien des rails dans Aurora. Je m’occupe des rails suspendus avant l’arrivée des premières navettes. Je suis un personnage fictif de cette ville de 2089.",
-    "advice": "Si tu me demandes mon avis : prends le temps d’observer ce qui t’attire. Un rail bien réglé se reconnaît à son silence. Tu aimes comprendre comment les choses fonctionnent ?",
-    "story": "Un rail bien réglé se reconnaît à son silence. Je m’occupe des rails suspendus avant l’arrivée des premières navettes. Tu aimes comprendre comment les choses fonctionnent ?",
+    "identity": "Je suis Axel, technicien du matériel de livraison à Aurora. Je vérifie les chariots et les attaches avant les premières livraisons. Je suis un personnage fictif de cette ville de 2089.",
+    "advice": "Si tu me demandes mon avis : prends le temps d’observer ce qui t’attire. Une caisse bien fixée ne bouge pas dans les virages. Tu aimes comprendre comment les choses fonctionnent ?",
+    "story": "Une caisse bien fixée ne bouge pas dans les virages. Je vérifie les chariots et les attaches avant les premières livraisons. Tu aimes comprendre comment les choses fonctionnent ?",
     "height": 1.005,
     "style": 2,
     "skin": 5,

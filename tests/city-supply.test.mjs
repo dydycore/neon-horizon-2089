@@ -155,3 +155,93 @@ test('a paid wholesale crate waits when the depot is closed; no phantom pickup r
  assert.equal(supply.cantineCargo('miko'),null);assert.equal(units,16);assert.equal(charges,1);
  assert.equal(supply.events().filter(e=>e.type==='shop_supply').length,1);
 });
+
+test('le suivi du fret sépare le vol, la fermeture, la remise et le vrai reçu',async()=>{
+ const {describeCantineFreight}=await import('../public/city-supply.js');
+ const job=Object.freeze({id:'cantine-1027',source:'gare',status:'carrying',carrier:'miko'});
+ const key='food:miko:deliver:cantine-1027',flight={work:true,owner:'miko',to:'venue:cantine',planKey:key};
+ const show=(phase,ctx={})=>describeCantineFreight(job,{planKey:key,name:'Miko',venueOpen:true,ride:{...flight,phase},...ctx});
+ assert.equal(show('en_route').stage,'boarding');
+ assert.equal(show('aboard').stage,'in-flight');
+ assert.equal(show('holding').stage,'flight-hold');
+ assert.match(show('landed').detail,/doit encore être remise/);
+ assert.equal(show('completed',{venueOpen:false}).stage,'closed');
+ assert.equal(show('completed',{inside:true,atPost:true}).stage,'awaiting-receiver');
+ assert.match(show('completed',{inside:true,atPost:true,receiverReady:true}).detail,/reste à confirmer/);
+ assert.equal(show('completed',{inside:true}).nearCounter,true);
+ assert.equal(show('aboard',{ride:{...flight,phase:'aboard',work:false}}).stage,'in-transit');
+ assert.equal(show('aboard',{ride:{...flight,phase:'aboard',planKey:'ancienne-livraison'}}).stage,'in-transit');
+ assert.equal(describeCantineFreight(null),null);assert.equal(job.stage,undefined);
+});
+
+test('the electronics counter does not promise another component while a named bin is being resupplied',()=>{
+ const enzo=actor('enzo','electronique'),stock={materials:30,parts:{screen:0,cell:0}};
+ let payments=0;
+ const supply=createCitySupply({residents:[enzo],capacityStatus:()=>stock,paySupply:()=>{payments++;return true;}});
+ assert.match(supply.publicReply('enzo','Peux-tu commander des écrans ?', {minute:300,locate}),/commande/);
+ assert.equal(supply.report('enzo').pending.component,'screen');
+ assert.match(supply.publicReply('enzo','Il te reste des cellules en stock ?', {minute:301,locate}),/n’en reste plus.*pas dans le lot/i);
+ assert.match(supply.publicReply('enzo','Peux-tu commander des cellules ?', {minute:301,locate}),/commande est déjà en cours/);
+ assert.equal(payments,1);
+ assert.equal(supply.report('enzo').pending.component,'screen');
+});
+
+test('no second order is made and a crate waiting for collection is not described as already on the road',()=>{
+ const miko=actor('miko','gare'),alba=actor('alba','cantine');
+ let spent=0;
+ const supply=createCitySupply({residents:[miko,alba],capacityStatus:()=>({cantineFood:0}),
+  paySupply:()=>{spent++;return true;},cantineCourier:{available:()=>false}});
+ minutes(supply,1010,1025);
+ assert.equal(supply.transport().status,'waiting');
+ const reply=supply.publicReply('alba','Pas besoin de commander des portions.',{minute:1025,locate});
+ assert.match(reply,/ne passe pas une autre commande.*attend.*centre d’approvisionnement/i);
+ assert.doesNotMatch(reply,/déjà en route|en chemin/);
+ assert.equal(spent,1);
+});
+
+test('a paid Mnémothèque delivery waits for a free worker and credits only her or his actual receipt',async()=>{
+ const {createResidentSkills}=await import('../public/resident-skills.js');
+ const {createInteriorRoom,layoutInteriorResidents}=await import('../interiors.mjs');
+ const {readFile}=await import('node:fs/promises');
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const from=game.indexOf(' onAction:e=>{\n  if(e.type===\'shop_supply\'&&e.lot');
+ const code=game.slice(from,game.indexOf('}});',from)+1).replace('onAction:','');
+ for(const bothBusy of [false,true]){
+  const ada={...actor('ada','bibliotheque'),busy:true,profile:{index:3}},remy={...actor('remy','bibliotheque'),busy:bothBusy,profile:{index:4}};
+  const residents=[ada,remy],skills=createResidentSkills({residents}),practice=[];
+  const d=createCityDirector({residents});
+  const location={type:'venue',venueId:'bibliotheque',buildingId:'mnemo-qa'};
+  const room=createInteriorRoom({id:location.buildingId,venueIds:['bibliotheque'],h:10},location,residents);
+  const staged=layoutInteriorResidents(residents,room);
+  assert.equal(staged.length,2);
+  const inside=n=>staged.some(x=>x.id===n.id)?location:null;
+  const onAction=new Function('lastPhysicalAction','creditPractice','return '+code)(new Map(),(a,s,v,id,m)=>{
+   practice.push([a,v]);return skills.practice({actor:a,skill:s,mode:'work',variant:v,id,minute:m});
+  });
+  const seed={version:1,media:1,wear:0,orders:[{site:'bibliotheque',minute:630,remaining:0,reason:'Cartouches déjà payées.'}],visits:{},events:[]};
+  const options={residents,capacityStatus:d.capacityStatus,paySupply:d.paySupply,deliverSupply:d.deliverSupply,onAction};
+  let s=createCitySupply({...options,saved:seed});
+  const tick=m=>s.advance({minute:m,elapsed:1,locate:inside});
+  tick(640);
+  if(bothBusy){
+   assert.equal(s.report('bibliotheque').stock,1);assert.equal(s.report('bibliotheque').pending.remaining,0);
+   assert.equal(d.journal().filter(x=>x.action==='shop_supply').length,0);assert.deepEqual(practice,[]);
+   s=createCitySupply({...options,saved:s.snapshot()});remy.busy=false;tick(641);tick(642);
+  }
+  assert.equal(s.report('bibliotheque').stock,6);assert.equal(s.report('bibliotheque').pending,null);
+  assert.deepEqual(s.events().filter(x=>x.type==='shop_supply').map(x=>x.actor),['remy']);
+  assert.deepEqual(d.journal().filter(x=>x.action==='shop_supply').map(x=>x.npc),['remy']);
+  assert.deepEqual(practice,[['remy','reception-mnemo']]);
+  assert.deepEqual(residents.map(x=>x.credits),[30,30]);
+ }
+});
+
+test('a manager already speaking at the counter can still explicitly confirm a supply request',()=>{
+ const ada={...actor('ada','bibliotheque'),busy:true,held:true};
+ const save={version:1,media:1,wear:0,orders:[],visits:{},events:[]};
+ const {supplies}=setup([ada],{save});
+ supplies.advance({minute:630,elapsed:1,locate});assert.equal(supplies.report('bibliotheque').pending,null);
+ assert.match(supplies.publicReply('ada','Peux-tu commander des cartouches ?', {minute:631,locate}),/commande/);
+ assert.equal(supplies.report('bibliotheque').pending.quantity,5);
+ assert.equal(ada.credits,22);
+});

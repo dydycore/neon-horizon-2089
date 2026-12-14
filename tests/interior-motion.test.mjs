@@ -349,3 +349,79 @@ test('Cantine courier keeps the priority of the main lane, uses the side lane if
   if(expected)assert.ok(d(a,expected)<.28);
  }
 });
+
+test('the second regular Cantine worker walks to cover the till when the first starts cooking',()=>{
+ const room=createInteriorRoom(building,{type:'venue',venueId:'cantine'},[],{foodStations:true});
+ const counter=room.activityStations.find(s=>s.bowlCashier);
+ assert.ok(counter);
+ const residents=['alba','tao'].map((id,i)=>({...resident(id,'work',i),plan:{kind:'work',key:'d1-'+id,place:'cantine'}}));
+ const motion=engine();
+ let rows=motion.update({room,residents,dt:0});
+ const cashier=rows.find(n=>n.activityStationId===counter.id),relief=rows.find(n=>n.id!==cashier?.id);
+ assert.ok(cashier&&relief?.activityStationId);
+ const cooks=residents.map(n=>n.id===cashier.id?{...n,plan:{...n.plan,foodDuty:'cook',key:'cook-this-bowl'}}:n);
+ let walked=false;
+ for(let i=0;i<800;i++){
+  rows=motion.update({room,residents:cooks,dt:.05});
+  const n=rows.find(a=>a.id===relief.id);
+  if(n?.activityStationId===counter.id&&n.walking)walked=true;
+  if(n?.activityStationId===counter.id&&n.motionPhase==='active')break;
+ }
+ const holder=rows.find(a=>a.id===relief.id);
+ assert.ok(walked);
+ assert.equal(holder.activityStationId,counter.id);
+ assert.equal(holder.motionPhase,'active');
+ assert.ok(d(holder,counter)<.02);
+ assert.equal(holder.plan.key,relief.plan.key);
+});
+
+test('a busy Cantine worker does not walk away to cover the till until free',()=>{
+ const room=createInteriorRoom(building,{type:'venue',venueId:'cantine'},[],{foodStations:true});
+ const counter=room.activityStations.find(s=>s.bowlCashier);
+ const residents=['alba','tao'].map((id,i)=>({...resident(id,'work',i),plan:{kind:'work',key:'d1-'+id,place:'cantine'}}));
+ const motion=engine(),tick=()=>motion.update({room,residents,dt:.05});
+ let rows=tick();
+ const cashier=rows.find(n=>n.activityStationId===counter.id),relief=rows.find(n=>n.id!==cashier?.id);
+ assert.ok(cashier&&relief?.activityStationId);
+ const a=residents.find(n=>n.id===cashier.id),b=residents.find(n=>n.id===relief.id);
+ a.plan={...a.plan,foodDuty:'cook',key:'cook-this-bowl'};b.busy=true;
+ for(let i=0;i<320;i++){
+  rows=tick();const current=rows.find(n=>n.id===b.id);
+  assert.equal(current.activityStationId,relief.activityStationId);
+  assert.equal(current.walking,false);assert.ok(d(current,relief)<.02);
+ }
+ b.busy=false;let approach=false;
+ for(let i=0;i<640;i++){
+  rows=tick();const current=rows.find(n=>n.id===b.id);
+  if(current.walking&&current.activityStationId===counter.id)approach=true;
+  if(approach&&current.motionPhase==='active'&&d(current,counter)<.02)break;
+ }
+ assert.equal(approach,true);assert.ok(d(rows.find(n=>n.id===b.id),counter)<.02);
+});
+
+test('Marché diners reach separate physical counters before their meal is displayed', async () => {
+ const {resolveVisibleResidentActivity: activity}=await import('../public/visible-resident-activity.js');
+ const room=createInteriorRoom({...building,venueIds:[...venues,'marche']},{type:'venue',venueId:'marche'},[],{foodStations:true});
+ const counters=room.activityStations.filter(s=>s.marketMealCounter===true);
+ assert.equal(counters.length,2);
+ const diners=['nami','guest'].map((id,i)=>({...resident(id,'meal',i),plan:{kind:'meal',place:'marche',key:'lunch'}}));
+ const motion=engine(),walked=new Set();
+ motion.update({room,residents:[],dt:0});
+ let actors;
+ for(let i=0;i<400;i++){
+  actors=motion.update({room,residents:diners,dt:.05});
+  for(const actor of actors)if(actor.walking)walked.add(actor.id);
+ }
+ assert.deepEqual([...walked].sort(),['guest','nami']);
+ assertGeometry(actors,room);
+ assert.equal(actors.length,2);
+ assert.notEqual(actors[0].activityStationId,actors[1].activityStationId);
+ const context={indoors:true,venueId:'marche',stations:room.activityStations};
+ for(const actor of actors){
+  assert.ok(counters.some(c=>c.id===actor.activityStationId&&d(actor,c)<.30));
+  assert.equal(activity(actor,context).label,'Attend sa portion au comptoir du Marché');
+  assert.equal(activity({...actor,lastMealKey:'lunch'},context).pose,'eat');
+  assert.equal(activity({...actor,lastMealKey:'yesterday'},context).pose,'idle');
+  assert.notEqual(activity({...actor,x:actor.x+.5,lastMealKey:'lunch'},context).pose,'eat');
+ }
+});

@@ -78,3 +78,53 @@ test('reloading in the same minute does not let a resident reply twice or hold o
  assert.deepEqual(final.map(r=>[r.npcId,r.kind,r.minute]),[['iris','chat',603]]);
  assert.deepEqual(loaded.tick(at(604,{reply})),[]);
 });
+
+test('stock replies use the visited shop, not the resident’s plan or an ordinary mention of food',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {findShopProduct}=await import('../public/player-shop-orders.js');
+ const source=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const block=source.slice(source.indexOf('function textReply('),source.indexOf('function refreshTextBadge('));
+ const n={id:'leon',plan:{place:'boulangerie'}};let place=null,open=true,has=true;
+ const read=new Function('env','with(env){'+block+';return textReply;}')({
+  life:{get:()=>n,minute:720},normalizePlayerRequest:s=>s.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{Diacritic}/gu,''),
+  localWhereabouts:()=>null,npcOverseerReference:()=>false,localDirection:()=>null,localReferral:()=>null,
+  residentPresence:()=>place?{kind:'room',loc:{venueId:place}}:{kind:'street'},
+  findShopProduct,shopTerminalOpen:()=>open,playerShop:{isStocked:()=>has},placeNameLife:()=> 'la Boulangerie'
+ });
+ const ask=text=>read({npcId:'leon',text});
+ assert.equal(ask('Il reste du pain ?'),'Je ne suis pas sur place, je ne peux pas vérifier le rayon.');
+ place='boulangerie';
+ assert.equal(ask('J’aime le pain.'),undefined);
+ assert.equal(ask('As-tu mangé du pain ?'),undefined);
+ assert.equal(ask('Je reste pour manger du pain.'),undefined);
+ assert.equal(ask('As-tu du pain ?'),'Il en reste en rayon. Le terminal est ouvert.');
+ assert.equal(ask('Est-ce qu’il y a du pain ?'),'Il en reste en rayon. Le terminal est ouvert.');
+ assert.equal(ask('Il reste du pain ?'),'Il en reste en rayon. Le terminal est ouvert.');
+ open=false;
+ assert.equal(ask('Il reste du pain ?'),'La boutique est fermée pour le moment.');
+ open=true;has=false;
+ assert.equal(ask('Il reste du pain ?'),'Il ne reste plus de pain en rayon.');
+});
+
+test('a booked visit is recalled only when a text actually asks about meeting up',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const block=source.slice(source.indexOf('function textReply('),source.indexOf('function refreshTextBadge('));
+ let status='planned',otherLookups=0;
+ const read=new Function('env','with(env){'+block+';return textReply;}')({
+  life:{get:()=>({id:'leon'}),minute:602},normalizePlayerRequest:s=>s.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{Diacritic}/gu,''),
+  localWhereabouts:()=>null,npcOverseerReference:()=>false,localDirection:()=>{otherLookups++;return null;},localReferral:()=>null,
+  cityRequests:{meetings:()=>[{npc:'leon',venue:'cafe',at:640,status}]},
+  placeNameLife:()=> 'Café des Aurores',cinemaDate:()=> 'aujourd’hui à 10 h 40'
+ });
+ const ask=text=>read({npcId:'leon',text});
+ for(const line of ['Bonne journée, à demain !','C’est à quelle heure la séance ?','Demain je prépare une soupe.','Je n’aime pas les rendez-vous trop tôt.','Je ne suis pas emballé par notre rendez-vous.']){
+  assert.equal(ask(line),undefined,line);
+ }
+ assert.equal(otherLookups,5);
+ for(const line of ['À quelle heure est notre rendez-vous ?', 'On se retrouve où ?', 'On se voit demain ?', 'Rappelle-moi notre rendez-vous.', 'Notre rendez‑vous, c’est quand ?']){
+  assert.equal(ask(line),'On a déjà noté Café des Aurores, aujourd’hui à 10 h 40.',line);
+ }
+ status='cancelled';
+ assert.equal(ask('À quelle heure est notre rendez-vous ?'),undefined);
+});

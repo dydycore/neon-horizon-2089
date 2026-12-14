@@ -95,3 +95,51 @@ test('RM-02: a real unassigned counter keeps one dossier through appointment, hi
  reload();assert.equal(exp.mandate(id).backup,final.backup);assert.equal(exp.mandate(id).acceptedAt,assigned.acceptedAt);
  assert.equal(money(sim),cash);
 });
+
+test('an errand to drink cannot open or complete a public report exchange',()=>{
+ const speaker=actor('ines',0,'place'),keeper=actor('vega',1,'place');
+ const model=createCitySocial({residents:[speaker,keeper],extended:true,groundedOnly:true});
+ speaker.plan={kind:'errand',place:'place',key:'eau:ines:1348',stage:'boire',waterDuty:true};
+ keeper.plan={kind:'work',place:'place',key:'reception',serviceInterior:true,communityDuty:true};
+ assert.equal(model.scene(speaker,keeper,{place:'place',minute:1348})?.report??null,null);
+ const old=speaker.plan;
+ speaker.plan={kind:'leisure',place:'place',key:'pause'};
+ const offer=model.scene(speaker,keeper,{place:'place',minute:1348});
+ assert.ok(offer?.report?.topic==='passage');
+ model.started(speaker,keeper,{minute:1348,report:offer.report});
+ assert.equal(model.snapshot().dossiers[0].state,'pending');
+ keeper.plan={...keeper.plan,key:'eau:vega:1348',stage:'pause-eau-travail',waterDuty:true};
+ assert.equal(model.scene(speaker,keeper,{place:'place',minute:1348})?.report??null,null);
+ assert.equal(model.snapshot().dossiers[0].state,'pending');
+ speaker.plan=old;
+ assert.equal(model.scene(speaker,keeper,{place:'place',minute:1348})?.report??null,null);
+ speaker.plan={kind:'leisure',place:'place',key:'pause'};
+ keeper.plan={kind:'work',place:'place',key:'reception',serviceInterior:true,communityDuty:true};
+ const restored=createCitySocial({residents:[speaker,keeper],saved:model.snapshot(),extended:true,groundedOnly:true});
+ const resumed=restored.scene(speaker,keeper,{place:'place',minute:1349});
+ assert.match(resumed.lines[0],/avais demandé/);
+ restored.completed(speaker,keeper,{minute:1350,report:resumed.report,positive:true,reward:resumed.reward});
+ assert.equal(restored.snapshot().dossiers[0].state,'received');
+});
+
+test('a report topic cannot dominate a work break across different pairs; pending follow-ups still work',()=>{
+ const residents=[actor('kael',0),actor('maya',1),actor('malik',2),actor('anouk',3),
+  actor('ada',4,'archives'),actor('sora',5,'archives'),actor('remy',6,'archives')];
+ const model=createReports(residents);
+ const pairs=(list)=>list.flatMap((a,i)=>list.slice(i+1).map(b=>[a,b]));
+ const ready=(m,place,list)=>pairs(list).filter(([a,b])=>createReports(residents).scene(a,b,{place,minute:m}));
+ const fab= residents.slice(0,4), archives=residents.slice(4);
+ const minute=Array.from({length:120},(_,i)=>600+i).find(m=>ready(m,'fabrique',fab).length>=2&&ready(m,'archives',archives).length>0);
+ assert.ok(Number.isFinite(minute));
+ const [[a,b],[c,d]]=ready(minute,'fabrique',fab),[e,f]=ready(minute,'archives',archives)[0];
+ const scene=model.scene(a,b,{place:'fabrique',minute});
+ model.started(scene.report,minute);
+ assert.equal(model.scene(c,d,{place:'fabrique',minute:minute+1}),null);
+ assert.ok(model.scene(e,f,{place:'archives',minute:minute+1}),'a different topic can still come up');
+ const restored=createReports(residents,JSON.parse(JSON.stringify(model.snapshot())));
+ assert.equal(restored.scene(c,d,{place:'fabrique',minute:minute+1}),null,'does not reset on reload');
+ const follow=restored.scene(a,b,{place:'fabrique',minute:minute+1});
+ assert.match(follow.lines[0],/avais demandé/);
+ restored.complete(follow.report,minute+1);
+ assert.ok(restored.scene(c,d,{place:'fabrique',minute:minute+120}),'not permanently blocked');
+});

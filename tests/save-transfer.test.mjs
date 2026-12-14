@@ -234,3 +234,36 @@ test('a dry-reseau save keeps carried water and only restores tank supply after 
  water.advance(start+2,true);assert.deepEqual(reserve(),{raw:1,potable:1});
  assert.ok(water.draw('cafe',()=>true));assert.deepEqual(reserve(),{raw:1,potable:0});
 });
+
+
+test('a remembered but unconfirmed outing survives ordinary transfers, not conversation-free transfers',()=>{
+ const save=fixture(),minute=Math.floor(save.minute);
+ save.deferredBarOutings={ines:minute-1};
+ assert.deepEqual(parseSaveImport(prepareSaveExport(save,{exportedAt:stamp}).text).save.deferredBarOutings,{ines:minute-1});
+ assert.equal(parseSaveImport(prepareSaveExport(save,{includeConversations:false,exportedAt:stamp}).text).save.deferredBarOutings,undefined);
+ rejects({...save,deferredBarOutings:{ines:minute+1}},'INVALID_SAVE');
+ rejects({...save,deferredBarOutings:{unknown:minute-1}},'INVALID_SAVE');
+});
+
+
+test('the laboratory sheet is a fixed single document through save transfer, never freeform or an unread prologue',()=>{
+ const save=fixture();save.exploration.arrivalTrace=true;
+ assert.equal(parseSaveImport(prepareSaveExport(save,{exportedAt:stamp}).text).save.exploration.arrivalTrace,true);
+ rejects({...save,exploration:{...save.exploration,arrivalTrace:'arbitrary'}},'INVALID_SAVE');
+ rejects({...save,exploration:{version:1,arrivalPending:true,arrivalTrace:true}},'INVALID_SAVE');
+});
+
+
+test('a saved outfit must point to a garment actually paid for and received',()=>{
+ const save=fixture();
+ rejects({...save,wornTailorOrder:'anything'},'INVALID_SAVE');
+});
+
+test('fixed audiobook milestones survive save transfer without importing private dialogue',()=>{
+ const save=fixture();
+ save.residentAudiobooks={version:1,rows:[{id:'tao',book:'cuisine',heard:1080,noted:1081}]};
+ assert.deepEqual(parseSaveImport(prepareSaveExport(save,{exportedAt:stamp}).text).save.residentAudiobooks,save.residentAudiobooks);
+ assert.deepEqual(parseSaveImport(prepareSaveExport(save,{includeConversations:false,exportedAt:stamp}).text).save.residentAudiobooks,save.residentAudiobooks);
+ const altered=copy(save);altered.residentAudiobooks.rows[0].book='couture';
+ rejects(altered,'INVALID_SAVE');
+});

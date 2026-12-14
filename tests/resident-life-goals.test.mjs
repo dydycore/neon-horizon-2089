@@ -130,3 +130,28 @@ test('a terminal transcript never invents a second human participant',()=>{
  const [row]=trainingArchiveRows([{minute:3,mentorId:null,npc:who,subject:'Examen',transcript:[{speakerId:null,text:'Question',stage:'test'},{speakerId:who,text:'Réponse',stage:'réponse'}]}]);
  assert.deepEqual(row.people,[who]);assert.deepEqual(row.lines.map(l=>l[0]),['terminal-ecole',who]);
 });
+
+test('a brief interruption between samples cannot finish a practice session',()=>{
+ const n=resident('gare');
+ Object.assign(n.plan,{goalTrack:'short-core',goalTrackStep:1});
+ const goals=createResidentLifeGoals({residents:[n],saved:{version:1,rows:[{id:who,minute:200,step:0}]},places:PLACES});
+ const locate=()=>school('gare');
+ const at=(minute,available=true)=>goals.advance({minute,locate,station:()=>available});
+ for(let m=246;m<=251;m++)at(m);
+ assert.equal(goals.report(who,251).done,1);
+ // A short interruption is observed although less than one city minute has elapsed.
+ at(251.25,false);at(251.75,true);at(252);
+ assert.equal(goals.report(who,252).done,1);
+ for(let m=253;m<=258;m++)at(m);
+ assert.equal(goals.report(who,258).done,2);
+});
+
+test('leaving a visit for a short urgent break clears the old proof even within the minute',()=>{
+ const n=resident(),goals=createResidentLifeGoals({residents:[n]});
+ const at=minute=>goals.advance({minute,locate:()=>school('observatoire')});
+ at(240);at(241);
+ n.toilet=98;at(241.1);n.toilet=25;at(241.6);at(242);
+ assert.equal(goals.report(who,242).done,0);
+ at(243);at(244);
+ assert.equal(goals.report(who,244).done,1);
+});

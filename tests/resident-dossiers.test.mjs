@@ -91,3 +91,14 @@ test('profile workplace is public, separate from current presence and not sent i
  assert.equal(Object.hasOwn(summary,'workplace'),false);
  assert.equal(Object.hasOwn(summary,'currentJob'),false);
 });
+
+test('les fiches distinguent l’entretien du terminus et l’histoire de l’ancienne gare',()=>{
+ for(const id of ['orion','axel','leon','lou']){
+  const role=contributions[id];
+  assert.doesNotMatch([role.label,role.recipient,role.proof].join(' '),/\b(?:gare|rails?)\b/i,id);
+ }
+ assert.match(contributions.orion.label,/aires du terminus aérien/);
+ assert.match(contributions.axel.label,/matériel du terminus aérien/);
+ assert.doesNotMatch(contributions.orion.proof,/arrivée.*liaison/i);
+ assert.match(contributions.ada.label,/ancienne gare/);
+});

@@ -317,9 +317,9 @@ export function interiorSignDecals(api,signs=[]){
   if(typeof s?.text!=='string'||!s.text.trim()||![s.x,s.y,s.z].every(Number.isFinite))continue;
   const yaw=Number.isFinite(s.yaw)?s.yaw:0,nx=Math.sin(yaw),nz=Math.cos(yaw),tx=nz,tz=-nx;
   const width=Math.min(4.9,Math.max(.45,s.width||1.6));
-  const height=s.kind==='identity'?.52:s.kind==='area'?.32:s.kind==='consequence'?.24:.28;
+  const height=s.kind==='identity'?.52:s.kind==='area'?.32:s.kind==='consequence'?.24:s.kind==='crate-label'?.17:.28;
   const point=(u,v)=>[s.x+tx*u,s.y+v,s.z+tz*u],n=[nx,0,nz];
-  if(s.kind==='area'||s.kind==='consequence'){
+  if(s.kind==='area'||s.kind==='consequence'||s.kind==='crate-label'){
    const [a,b,c,d]=[point(-width/2,-height/2),point(width/2,-height/2),point(width/2,height/2),point(-width/2,height/2)];
    api.tri(a,b,c,n,[.09,.18,.19],9);api.tri(a,c,d,n,[.09,.18,.19],9);
   }

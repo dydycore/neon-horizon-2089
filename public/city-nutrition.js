@@ -1,10 +1,14 @@
+import {SURVIVAL_PRODUCTS} from './survival.js';
 // A fictional game variable. It is not a nutritional model of real people, a
 // reading of a real person's body, or a source of health/movement penalties.
 export const CITY_NUTRITION_LIMITS=Object.freeze({version:1,windowMinutes:360,maxChangeKg:4.2,maxWindowStepKg:.18,mealRefs:12,playerRefs:96,maxResidents:64});
 const PLAYER='player', WINDOW=CITY_NUTRITION_LIMITS.windowMinutes, MINUTES_PER_DAY=1440;
 const CAP=3.2, BAND=.095, STREAK=2, MAX_STREAK=6, MAX_MINUTE=1e8;
 const EXPENDITURE=Object.freeze({rest:1.62,idle:2.08,walk:3.12,run:4.12,work:2.74});
-const PORTIONS=Object.freeze({pain:.34,fruits:.29,soupe:.68,repas:1.02,repas_jardin:1.02,repas_marche:1.02,repas_azur:1.02,aid:.57,ferment:.24,eau:0});
+// Any consumable that restores hunger contributes to the simulated balance.
+// Keep authored rates for existing meals, plus the separate counter/refuge actions.
+const PORTIONS=Object.freeze({...Object.fromEntries(SURVIVAL_PRODUCTS.filter(p=>p.effects.food>0)
+ .map(p=>[p.id,Math.round(p.effects.food*13.5)/1000])),pain:.34,fruits:.29,soupe:.68,repas:1.02,repas_jardin:1.02,repas_marche:1.02,repas_azur:1.02,aid:.57,ferment:.24,eau:0});
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const nFinite=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b;
 const round1=x=>Math.round(x*10)/10||0;
@@ -102,22 +106,24 @@ export function createCityNutrition({residents=[],saved,playerBaseKg=68}={}){
  const npcs=new Map([...cast].map(([id])=>[id,(usable&&Object.hasOwn(saved.npcs,id)&&readRecord(saved.npcs[id],CITY_NUTRITION_LIMITS.mealRefs))||blank()]));
  const seen=new Map();
  let revision=0,previousMinute=null;
- function observe({minute,elapsedSeconds,residents:current=actors,enabled=true,discontinuous=false,playerActivity='idle'}={}){
+ function observe({minute,elapsedSeconds,residents:current=actors,enabled=true,discontinuous=false,foregroundMealStep=false,playerActivity='idle'}={}){
   if(!enabled||!nFinite(minute,0,MAX_MINUTE)||!Array.isArray(current)){previousMinute=null;seen.clear();return false;}
   const delta=previousMinute===null?0:minute-previousMinute;
   // Current city has a wall-time clock, plus bounded QA acceleration. Never
   // treat a browser suspension, rest action jump or clock realignment as play.
   // The caller flags explicit discontinuities independently of this cap.
   const live=!discontinuous&&nFinite(elapsedSeconds,0,2)&&elapsedSeconds>0&&delta>=0&&delta<=elapsedSeconds*8+.055;
-  if(!live)seen.clear();
+  // A short accepted frame can contain a genuine meal, but does not prove exertion.
+  const mealOnly=!live&&foregroundMealStep&&previousMinute!==null&&delta>0&&delta<=.1;
+  if(!live&&!mealOnly)seen.clear();
   previousMinute=minute;
   let changed=false;
   if(live&&delta>0&&accrue(player,delta,playerActivity))changed=true;
   for(const n of current){
    const record=npcs.get(n?.id);if(!record)continue;
    const now=sample(n),prev=seen.get(n.id);seen.set(n.id,now);
-   if(!live||!prev)continue;
-   if(delta>0&&accrue(record,delta,residentActivity(n,prev,now)))changed=true;
+   if(!(live||mealOnly)||!prev)continue;
+   if(live&&delta>0&&accrue(record,delta,residentActivity(n,prev,now)))changed=true;
    if(now.lastMeal&&now.lastMeal!==prev.lastMeal&&(now.lastMeal===now.mealPlan||now.lastMeal===prev.mealPlan)){
     const matching=now.lastMeal===now.mealPlan?now:prev;
     const units=matching.mealTag==='refuge'?.84:matching.place==='home'?.93:1.02;

@@ -111,3 +111,22 @@ test('ARCH-T12: revoking permission before the exam preserves prior work without
  assert.equal(exam.verified,true);assert.equal(pupil.xp,13);
  assert.notDeepEqual(exam.artifact.corrected,exam.artifact.independent);
 });
+
+test('a brief mentor interruption between samples cannot finish a class early',()=>{
+ const teacher=make('jade','work'),pupil=make('amir','errand'),residents=[teacher,pupil];
+ const t=createCityTraining({residents});
+ roll(t,400,416.5);
+ const before=t.report(pupil.id).session.elapsed;
+ assert.ok(before>=15);
+ teacher.busy=true;
+ t.advance({minute:416.55,locate});
+ assert.equal(t.report(pupil.id).session,null);
+ assert.equal(t.report(pupil.id).checkpoint.elapsed,before);
+ teacher.busy=false;
+ t.advance({minute:418,locate});
+ assert.equal(t.report(pupil.id).session.elapsed,before);
+ assert.equal(pupil.xp,12);
+ roll(t,419.5,425.5);
+ assert.equal(pupil.xp,13);
+ assert.equal(t.events().length,1);
+});

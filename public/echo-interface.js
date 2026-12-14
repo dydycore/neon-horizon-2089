@@ -36,9 +36,17 @@ export function echoReply(topic,state={}){
   return {message:reason,actions:coffee?.open===true?[route('cafe','À pied vers le Café')]:[]};
  }
  if(topic==='food'){
-  const bowls=count(cantine?.ready);
-  return {message:cantine?.open&&bowls>0?bowls+' portions sont prêtes à la Cantine. Le service se fait au comptoir.':"Je ne peux pas te promettre un repas à la Cantine maintenant. Au Refuge, le repas de secours est toujours gratuit et déjà prêt.",
-   actions:[...(cantine?.open&&bowls>0?[route('cantine','À pied vers la Cantine')]:[]),route('place','À pied vers le Refuge')]};
+  const bowls=count(cantine?.ready),available=cantine?.open===true&&bowls>0;
+  const fallback=' Au Refuge, le repas de secours est toujours gratuit et déjà prêt.';
+  const status=available?(bowls===1?'1 portion est prête':bowls+' portions sont prêtes')+' au terminal d’achat de la Cantine.':
+   cantine?.open===false?'La Cantine est fermée.':
+   cantine?.open!==true||bowls===null?'Je ne peux pas confirmer le stock du terminal pour le moment.':
+   cantine.awaitingDeposit===true?'Un bol est cuit, mais il n’a pas encore été déposé au terminal.':
+   cantine.cooking?.atPlate===true&&count(cantine.cooking.remaining)>0?'La cuisson est en cours : environ '+cantine.cooking.remaining+' min en jeu, puis il faut déposer le bol au terminal.':
+   cantine.preparing===true?'La cuisine a des ingrédients, mais le terminal n’a aucun bol prêt à distribuer.':
+   'Le terminal n’a aucun bol prêt à distribuer.';
+  return {message:status+(available?'':fallback),
+   actions:[...(available?[route('cantine','À pied vers la Cantine')]:[]),route('place','À pied vers le Refuge')]};
  }
  if(topic==='here')return {message:venue?.name&&venue?.label?text(venue.name)+' : '+text(venue.label):'Tu peux me retrouver sur les bornes et les ordinateurs du quartier. Demande-moi où boire, où manger, ou si le Café est ouvert.',actions:[]};
  return {message:"Je suis Écho. Je lis l’état des services d’Aurora. Dis-moi ce que tu cherches : de l’eau, un café, un repas ou un renseignement sur cet endroit.",actions:[]};

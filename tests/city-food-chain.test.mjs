@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCityFoodChain,validateCityFoodChain} from '../public/city-food-chain.js';
-import {createCityDirector} from '../public/city-director.js';
+import {createCityDirector,validateDirectorSave} from '../public/city-director.js';
+import {createVenueBudgets} from '../public/venue-budgets.js';
 const known=id=>['iris','tao','nova','elio'].includes(id);
 const fruits=[0,1,2].map(n=>({id:'banane:10:'+n,recipe:'banane',actor:'iris',created:80}));
 function setup(){
@@ -513,4 +514,210 @@ test('la Cantine garde sa seule personne à l’accueil pendant les tâches de r
  onStove=true;for(let m=616;m<=623;m++)c.advance({minute:m});
  assert.equal(c.menu(623).ready,1);assert.equal(spends,1);
  c.advance({minute:624});assert.equal(c.duty(staff),null,'revient à l’accueil après cuisson');
+});
+
+test('the Cantine spoken quote matches checkout and a competing diner cannot pay for the last bowl',()=>{
+ const f=setup(),chain=f.make();
+ f.location(true,'tao');chain.advance({minute:101});
+ f.location(false,'tao');for(let m=102;m<=140;m++)chain.advance({minute:m});
+ const resident=(id,kind,x)=>({id,name:id,x,z:0,credits:20,energy:70,hunger:80,route:[],
+  plan:{kind,place:'cantine',key:id+':meal'}});
+ const nova=resident('nova','meal',0),tao=resident('tao','work',1),elio=resident('elio','meal',2);
+ const d=createCityDirector({residents:[nova,tao,elio],preparedCantine:m=>chain.menu(m).ready,spokenMealCheckout:true,
+  resolveVenue:()=>({operatorId:'tao',ownerId:'tao'}),venueOpenAt:()=>true,onPaidMeal:chain.paidMeal});
+ assert.equal(chain.menu(150).ready,1);
+ const quote=d.marketScene(nova,tao,{place:'cantine',minute:150});
+ const competing=d.marketScene(tao,elio,{place:'cantine',minute:150});
+ assert.equal(quote.service.price,6);
+ assert.match(quote.lines[1].text,/^6 crédits/);
+ assert.equal(competing.service.price,6);
+ assert.equal(d.serveCounter({...quote.service,price:3},150),false);
+ assert.equal(nova.credits,20);
+ assert.equal(chain.menu(150).ready,1);
+ assert.equal(d.serveCounter(quote.service,150),true);
+ assert.equal(d.serveCounter(competing.service,150),false);
+ assert.equal(d.serveCounter(quote.service,151),false);
+ assert.equal(nova.credits,14);assert.equal(elio.credits,20);assert.equal(tao.credits,26);
+ assert.equal(chain.status()[0].buyerId,'nova');
+ assert.equal(chain.menu(151).ready,0);
+ const meals=d.journal().filter(e=>e.action==='meal');
+ assert.equal(meals.length,1);assert.equal(meals[0].cost,6);
+ assert.equal(meals[0].receipt.asked,6);
+});
+
+test('the NPC meal journal names the real received ingredient and never guesses a source',()=>{
+ const samples=[
+  ['banane:10:0','une banane du Jardin'],
+  ['banane-epicerie:100:1:1','une banane de l’épicerie'],
+  ['banane-region:100:1:1','une banane de la région, livrée par le grossiste'],
+  ['fruit-toit:100:1','un fruit du toit'],
+  ['baie-toit:100:1','une baie azur du toit'],
+ ];
+ for(const [id,text] of samples){
+  const fromRoof=/^(fruit|baie)-toit:/.test(id),f=setup(),lot={id,grower:fromRoof?'player':'iris',dispatchedAt:100,
+   receivedAt:fromRoof?100:125,receivedBy:'tao',preparedAt:140,preparedBy:'tao',servedAt:null,buyerId:null,clerkId:null,
+   carrier:null,moved:false,left:0};
+  const saved={version:3,lots:[lot]};assert.equal(validateCityFoodChain(saved,known),true,id);
+  const chain=f.make(saved);
+  f.location(false,'tao');
+  assert.equal(chain.paidMeal({minute:139,place:'cantine',clerkId:'tao',buyerId:'nova'}),null);
+  const n=(id,kind)=>({id,name:id,x:0,z:0,credits:30,energy:70,hunger:80,route:[],plan:{kind,place:'cantine',key:id+':origine'}});
+  const buyer=n('nova','meal'),clerk=n('tao','work'),second=n('elio','meal');
+  const d=createCityDirector({residents:[buyer,clerk,second],preparedCantine:minute=>chain.menu(minute).ready,
+   resolveVenue:()=>({operatorId:clerk.id,ownerId:clerk.id}),venueOpenAt:()=>true,onPaidMeal:chain.paidMeal});
+  assert.equal(d.consumeMeal(buyer,150),true);
+  assert.equal(chain.status()[0].id,id);
+  assert.equal(chain.status()[0].servedAt,150);
+  assert.ok(d.journal().find(e=>e.action==='meal').note.includes('Elle comprenait '+text+'.'));
+  assert.equal(buyer.credits,24);
+  assert.equal(d.consumeMeal(buyer,152),true);
+  assert.equal(buyer.credits,24);
+  assert.equal(d.consumeMeal(second,153),false);
+  assert.equal(second.credits,30);
+  assert.equal(chain.paidMeal({minute:153,place:'cantine',clerkId:'tao',buyerId:'elio'}),null);
+ }
+ const n={id:'nova',name:'nova',x:0,z:0,credits:30,energy:70,hunger:80,route:[],plan:{kind:'meal',place:'cantine',key:'no-origin'}};
+ const clerk={...n,id:'tao',name:'tao',plan:{kind:'work',place:'cantine',key:'clerk'}};
+ const d=createCityDirector({residents:[n,clerk],resolveVenue:()=>({operatorId:'tao',ownerId:'tao'}),
+  venueOpenAt:()=>true,onPaidMeal:()=>({id:'baie-toit:corrompu'})});
+ assert.equal(d.consumeMeal(n,151),true);
+ assert.doesNotMatch(d.journal().find(e=>e.action==='meal').note,/Elle comprenait/);
+});
+
+test('the physical courier never picks a different Garden fruit from the one withdrawn',()=>{
+ let stock=[{...fruits[0],created:119},fruits[1]],withdrawals=0;
+ const picked=[];
+ const chain=createCityFoodChain({known,harvests:()=>stock,findClerk:()=>null,
+  withdraw:(count,expected)=>{
+   assert.equal(count,1);
+   if(stock[0]?.id!==expected)return false;
+   withdrawals++;
+   stock.shift();return true;
+  },
+  operations:{pickCourier:()=> 'iris',at:()=>true,moved:()=>false},
+  onEvent:e=>{if(e.kind==='dispatch')picked.push(e.id);},
+ });
+ chain.advance({minute:115});chain.advance({minute:116});
+ assert.equal(withdrawals,0);
+ assert.deepEqual(chain.status(),[]);
+ assert.equal(chain.duty('iris'),null);
+ assert.equal(stock.length,2);
+ chain.advance({minute:119});
+ assert.equal(chain.duty('iris').id,fruits[0].id);
+ chain.advance({minute:120});
+ assert.equal(withdrawals,1);
+ assert.deepEqual(picked,[fruits[0].id]);
+ assert.equal(stock[0].id,fruits[1].id);
+ assert.equal(chain.duty('iris').id,fruits[0].id);
+ assert.ok(validateCityFoodChain(chain.snapshot(),known));
+});
+
+test('la Cantine débite un PNJ seulement si le même passage en caisse remet un bol réel',()=>{
+ const resident=(id,kind,x)=>({id,name:id,x,z:0,credits:30,energy:70,hunger:80,route:[],
+  plan:{kind,place:'cantine',key:id+':premier'}});
+ const nova=resident('nova','meal',0),tao=resident('tao','work',1),elio=resident('elio','meal',2);
+ const known=id=>[nova,tao,elio].some(n=>n.id===id);
+ const lots=[0,1].map(i=>({id:'banane:10:'+i,grower:'tao',dispatchedAt:100,receivedAt:125,receivedBy:'tao',
+  preparedAt:140,preparedBy:'tao',servedAt:null,buyerId:null,clerkId:null,carrier:null,moved:false,left:0}));
+ let atCounter=true,canPay=false,charges=0;
+ const chain=createCityFoodChain({saved:{version:3,lots},known,findClerk:()=>atCounter?'tao':null,operations:{}});
+ const director=createCityDirector({residents:[nova,tao,elio],preparedCantine:m=>chain.menu(m).ready,
+  resolveVenue:()=>({operatorId:'tao',ownerId:'tao'}),venueOpenAt:()=>true,
+  settlePreparedCantine:e=>chain.paidMeal({...e,settle:()=>{if(!canPay)return false;charges++;return e.settle();}})});
+ const failed=m=>{
+  assert.equal(director.consumeMeal(nova,m),false);
+  assert.equal(nova.credits,30);assert.equal(tao.credits,30);
+  assert.equal(chain.menu(m).ready,2);
+  assert.equal(director.journal().filter(e=>e.action==='meal').length,0);
+  assert.equal(charges,0);
+ };
+ failed(149);
+ canPay=true;atCounter=false;failed(149.5);
+ atCounter=true;
+ assert.equal(director.consumeMeal(nova,150),true);
+ assert.equal(nova.credits,24);assert.equal(chain.menu(150).ready,1);
+ nova.plan={...nova.plan,key:'nova:autre'};
+ assert.equal(director.consumeMeal(nova,150.7),false,'un changement de plan ne permet pas une seconde vente au même PNJ dans la minute');
+ assert.equal(nova.credits,24);assert.equal(chain.menu(150).ready,1);
+ assert.equal(director.consumeMeal(elio,150.8),true);
+ assert.equal(elio.credits,24);assert.equal(tao.credits,42);
+ assert.equal(chain.menu(151).ready,0);assert.equal(charges,2);
+ assert.deepEqual(chain.status().map(l=>l.buyerId),['nova','elio']);
+ assert.equal(director.journal().filter(e=>e.action==='meal').length,2);
+});
+
+test('Écho only sells a finished portion deposited by an employee at the terminal, including after reload',()=>{
+ let open=true,atDrop=false,atStove=true,base=1,water=1,paid=0;
+ const events=[];
+ const ctx={known,terminalOpen:()=>open,findClerk:()=> 'tao',onEvent:e=>events.push(e),
+  operations:{pickCook:()=> 'tao',pickStocker:(_m,cook)=>open?cook:null,
+   at:(who,task)=>who==='tao'&&(task==='cook'?atStove:task==='stock-bowl'&&atDrop),
+   hasStaple:()=>base>0,takeStaple:()=>base>0&&!!base--,
+   hasWater:()=>water>0,withWater:fn=>water>0&&fn()&&!!water--}};
+ let chain=createCityFoodChain(ctx);
+ const meal=chain.receiveRoofFruit({minute:620,clerkId:'tao',atCounter:true,take:()=>true});
+ const buy=(minute,settle=()=>{paid++;return true;})=>chain.purchase({id:meal.id,minute,clerkId:'echo',settle});
+ for(let minute=620;minute<=627;minute++)chain.advance({minute});
+ assert.equal(buy(627),null);
+ assert.equal(chain.menu(627).ready,0);
+ chain.advance({minute:628});chain.advance({minute:629});chain.advance({minute:630});
+ const cookingSave=chain.snapshot();
+ assert.equal(cookingSave.lots[0].preparedBy,'tao');
+ assert.equal(base+water,0);
+ assert.equal(chain.duty('tao').task,'stock-bowl');
+ assert.equal(chain.menu(630).awaitingDeposit,true);
+ assert.equal(buy(630),null);
+ chain=createCityFoodChain({...ctx,saved:cookingSave});
+ atStove=false;chain.advance({minute:631});
+ assert.equal(chain.menu(631).ready,0);
+ atDrop=true;chain.advance({minute:632});
+ assert.equal(chain.menu(631).ready,0);
+ assert.equal(chain.menu(632).ready,1);
+ assert.equal(chain.menu(632).awaitingDeposit,false);
+ chain=createCityFoodChain({...ctx,saved:chain.snapshot()});
+ open=false;assert.equal(buy(633),null);
+ open=true;assert.equal(buy(633,()=>false),null);
+ assert.equal(chain.menu(633).ready,1);
+ assert.equal(buy(633).clerkId,'echo');
+ assert.equal(buy(633),null);
+ assert.equal(paid,1);
+ assert.deepEqual(events.map(e=>e.kind),['receive','prepare','stock-bowl','serve']);
+ assert.equal(events[2].actor,'tao');
+ const snapshot=chain.snapshot();
+ assert.equal(validateCityFoodChain(snapshot,known),true);
+ assert.equal(validateCityFoodChain({...snapshot,lots:[{...snapshot.lots[0],stockedAt:633+1}]},known),false);
+});
+
+test('a resident can buy the terminal’s last bowl with the cook busy; no phantom second meal or invalid saved receipt',()=>{
+ const id='fruit-toit:620:1',row={id,grower:'player',dispatchedAt:620,receivedAt:620,receivedBy:'tao',left:0,carrier:null,moved:false,
+  preparedAt:628,preparedBy:'tao',stockedAt:631,servedAt:null,buyerId:null,clerkId:null};
+ let open=false;
+ const chain=createCityFoodChain({known,saved:{version:3,lots:[row]},terminalOpen:()=>open,operations:{}});
+ const buyer={id:'nova',name:'Nova',x:0,z:0,credits:12,energy:70,hunger:80,route:[],plan:{kind:'meal',place:'cantine',key:'nova:meal'}};
+ const owner={id:'tao',name:'Tao',x:1,z:0,credits:12,energy:70,hunger:20,route:[],busy:true,plan:{kind:'work',place:'cantine',key:'tao:cook',foodDuty:'cook'}};
+ const site={id:'cantine',kind:'commerce',ownerId:'tao',operatorId:'tao'};
+ const city=createCityDirector({residents:[buyer,owner],resolveVenue:()=>site,diningReputation:true,preparedCantine:m=>chain.menu(m).ready,
+  settlePreparedCantine:chain.paidMeal,preparedCantineTerminal:true,retailTerminalOpen:()=>open,venueOpenAt:()=>open});
+ const budget=createVenueBudgets({administrator:'echo',venues:()=>[site]});
+ city.installVenueBudgets(budget);
+ const balance=budget.get('cantine').balance;
+ assert.equal(city.consumeMeal(buyer,632),false);
+ assert.equal(buyer.credits,12);
+ open=true;
+ assert.equal(city.consumeMeal(buyer,633),true);
+ assert.equal(city.consumeMeal(buyer,634),true);
+ assert.equal(buyer.credits,6);
+ assert.equal(budget.get('cantine').balance,balance+6);
+ assert.equal(chain.menu(634).ready,0);
+ assert.equal(chain.status()[0].clerkId,'echo');
+ assert.equal(city.journal().filter(e=>e.action==='meal').length,1);
+ const rating=city.diningRows().find(r=>r.place==='cantine');
+ assert.equal(rating.meals,1,'one real terminal purchase contributes one opinion about the meal');
+ assert.equal(rating.customers,1);
+ assert.equal(city.diningStaff('tao').served,0,'a cook is not credited with personally serving someone at the terminal');
+ assert.equal(city.diningStaff('echo').served,0,'the machine does not receive a human service rating');
+ const snapshot=city.snapshot();
+ assert.equal(validateDirectorSave(snapshot,known),true);
+ const resumed=createCityDirector({residents:[buyer,owner],saved:snapshot,diningReputation:true});
+ assert.deepEqual(resumed.diningRows().find(r=>r.place==='cantine'),rating);
 });

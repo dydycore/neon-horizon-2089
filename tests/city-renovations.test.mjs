@@ -139,3 +139,30 @@ test('the selected tone actually changes the rear wall geometry without changing
  assert.equal(after.room.id,base.room.id);
  assert.deepEqual(after.room.colliders,base.room.colliders);
 });
+
+test('Kaël’s window repair neither advances nor debits while his real position is outside the Fabrique',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const game=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const routes=game.slice(game.indexOf('const locateNeighbour='),game.indexOf('function ambitionLocation('));
+ const wire=game.match(/renovation\.advance\(\{minute:life\.minute,elapsed,locate:\w+,paused:life\.paused\}\)/)?.[0];
+ assert.ok(routes&&wire);
+ const n=actor('kael','fabrique'),people=[n],loc=site('fabrique'),spends=[];
+ const director=createCityDirector({residents:people});
+ const hooks={residents:people,stock:director.capacityStatus,prepare:()=>({ok:true,install(){spends.push('installed');}}),invest:director.investInvention};
+ let renovation=createCityRenovations(hooks),view={kind:'room',loc};
+ const tick=new Function('life','elapsed','renovation','residentInterior','explore',routes+';'+wire);
+ const run=(first,last)=>{for(let minute=first;minute<=last;minute+=.5)
+  tick({minute,paused:false},.5,renovation,()=>loc,{residentLocator:()=>view});};
+ run(100,106);
+ assert.equal(renovation.reports()[0].phase,'build');
+ const before=renovation.snapshot(),balance=n.credits,stock=director.capacityStatus().materials;
+ view={kind:'street',position:{x:6,z:-37},waiting:true};run(106.5,115);
+ view={kind:'transit'};run(115.5,119);
+ assert.deepEqual(renovation.snapshot(),before);
+ assert.equal(n.credits,balance);assert.equal(director.capacityStatus().materials,stock);
+ renovation=createCityRenovations({...hooks,saved:JSON.parse(JSON.stringify(before))});
+ view={kind:'room',loc};run(119.5,145);
+ assert.equal(renovation.complete('fabrique_window'),true);
+ assert.deepEqual(spends,['installed']);
+ assert.equal(n.credits,balance-12);assert.equal(director.capacityStatus().materials,stock-2);
+});

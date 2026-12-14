@@ -7,7 +7,7 @@ const records={
  passage:{places:['place','ecole','cafe','street'],keepers:['vega','jade','ilan','emma','ines'],name:'relevé de la passerelle',detail:'J’ai distingué le passage au sol du trajet en hauteur.'},
  copies:{places:['archives','bibliotheque','street'],keepers:['sora','ada','lucas','freya','remy','uma'],name:'relevé des copies',detail:'Chaque version garde sa source. Les voix privées n’y sont pas.'}
 };
-const max=80;
+const max=80, REPORT_TOPIC_SPACING=20;
 const between=(a,b)=>a<b?a+':'+b:b+':'+a;
 const idFor=r=>between(r.requester,r.provider)+':'+r.topic;
 const validPlace=(n,r)=>r.places.includes(n.plan?.place)||n.plan?.kind==='work'&&r.keepers.includes(n.id);
@@ -24,7 +24,10 @@ export function createReports(residents=[],saved=[]){
  let revision=0;
  const obj=(r,state,minute)=>({...r,state,minute:Math.max(0,Math.min(1e8,Math.floor(minute)))});
  function eligible(a,b,{place,minute}={}){
-  if(!a||!b||a.walking||b.walking||a.held||b.held||!Number.isFinite(minute))return null;
+  if(!a||!b||!Number.isFinite(minute))return null;
+  // Sharing a room with a keeper does not mean either person can exchange a
+  // report. A verified water round owns that stop, even at the work venue.
+  if([a,b].some(n=>n.walking||n.held||n.plan?.waterDuty===true))return null;
   const key=between(a.id,b.id),prior=[...store.values()].find(r=>r.state==='pending'&&between(r.requester,r.provider)===key);
   let topic,provider,requester,mode;
   if(prior&&records[prior.topic].places.includes(place)){
@@ -38,6 +41,9 @@ export function createReports(residents=[],saved=[]){
     if(store.has(idFor({topic:id,requester:ri.id,provider:pi.id}))||store.has(idFor({topic:id,requester:pi.id,provider:ri.id})))continue;
     // Keep reports occasional and grounded in a reason to compare work.
     if(!rec.keepers.includes(ri.id)&&!validPlace(ri,rec))continue;
+    // Different colleagues still draw from the same fictional report.
+    // Previous receipts survive reload; a pending reply above can still proceed.
+    if([...store.values()].some(r=>r.topic===id&&r.minute<=minute&&minute-r.minute<REPORT_TOPIC_SPACING))continue;
     if((Math.floor(minute/30)+[...key].reduce((n,c)=>n+c.charCodeAt(0),0))%4!==0)continue;
     topic=id;provider=pi.id;requester=ri.id;mode=Math.floor(minute/180)%2?'ask':'offer';break;
    }

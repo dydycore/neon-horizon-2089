@@ -10,7 +10,7 @@ const PLAYER=Object.freeze({id:'player',name:'Cindy',kind:'player'});
 const rules=Object.freeze({
  wage:'wages',meal:'purchases',pantry:'purchases',materials:'purchases',houseware:'purchases',
  bar_drink:'purchases',craft_part:'purchases',craft_sale:'purchases',resident_gift:'support',
- property:'property',property_sale:'property',permit:'property',build:'property',
+ property:'property',property_sale:'property',resident_rent:'property',permit:'property',build:'property',
  tailor_supplies:'production',tailor_sale:'purchases',prototype:'production',shop_order:'production',regional_order:'production',regional_dispatch:'production',regional_sale:'production',producer_purchase:'production',own_harvest:'production',shop_supply:'production',delivery:'production',home_meal:'support',refuge:'support',bargain:'negotiation'
 });
 const zeroActions=new Set(['resident_gift','build','own_harvest','shop_supply','delivery','home_meal','refuge','bargain']);
@@ -64,9 +64,10 @@ function rowsForEconomy(journal,actors,byName,minute){
    if(action==='resident_gift')to=PLAYER;
   }else if(action==='wage'){
    to=actor;
-   const employer=note.match(/^Quart réglé par (.+?) · /);
+   const wageNote=note.replace(/^Rattrapage de salaire · /,'');
+   const employer=wageNote.match(/^Quart réglé par (.+?) · /);
    if(employer)from=partyNamed(employer[1],byName,actor.id);
-   else if(note.startsWith('Le fonds de garantie paie le quart : ')||note.startsWith('Bloc de travail accompli : '))from=TREASURY;
+   else if(wageNote.startsWith('Le fonds de garantie paie le quart : ')||wageNote.startsWith('Bloc de travail accompli : ')||wageNote.startsWith('Fonds de garantie : '))from=TREASURY;
   }else if(action==='property'||action==='property_sale'){
    const {other,site}=propertyEnd(rec,byName);
    if(action==='property'){from=actor;to=other;}
@@ -90,12 +91,15 @@ function rowsForEconomy(journal,actors,byName,minute){
    if(note.startsWith('La caisse de l’Épicerie paie le Jardin pour la récolte de ')){
     from={id:'epicerie',name:'Épicerie',kind:'venue'};to={id:'jardin',name:'Jardin',kind:'venue'};
    }else{from=actor;to=partyNamed(note.match(/^Achète la récolte du Jardin à (.+)\.$/)?.[1],byName,actor.id);}
-  }else if(action==='permit'||action==='shop_order'||action==='prototype'){
+  }else if(action==='resident_rent'||action==='permit'||action==='shop_order'||action==='prototype'){
    from=actor;to=TREASURY;
   }else if(checkoutActions.has(action)){
    from=actor;
    if(receipt&&numeric(receipt.units,8)>0){
-    to=receipt.ownerId===null?TREASURY:actors.get(receipt.ownerId)||null;
+    // A clerk or owner named on the ticket is not personally credited
+    // when the validated checkout paid the venue's separate account.
+    to=venue&&note.endsWith('Paiement à la caisse du lieu.')?{id:venue,name:'Caisse du lieu',kind:'venue'}:
+     receipt.ownerId===null?TREASURY:actors.get(receipt.ownerId)||null;
     if(to?.id===actor.id)to=null;
    }
   }

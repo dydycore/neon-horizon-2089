@@ -10,12 +10,12 @@ test('an extrovert asks a real friend, both get the same schedule, and arrival r
  const tao=n('tao'),alba=n('alba'),actions=[];
  tao.plan.directorTag=alba.plan.directorTag='visit';
  const model=createCityOutings({residents:[tao,alba],relation:()=>({friendship:64,familiarity:75}),
-  planAt:isFree,places:{bar:{},cafe:{}},memory:()=> 'Je voudrais sortir du quartier.',
+  planAt:isFree,places:{bar:{},cafe:{}},memory:()=> 'le quartier',
   onAction:e=>actions.push(e)});
  const proposal=model.scene(tao,alba,{place:'cafe',minute:time});
  assert.equal(proposal.lines.length,5);
  assert.equal(proposal.outing.status,'planned');
- assert.match(proposal.lines[0].text,/Je voudrais sortir du quartier/);
+ assert.match(proposal.lines[0].text,/On avait parlé du quartier/);
  assert.match(proposal.lines[2].text,/au bar/);
  assert.deepEqual(model.report('tao'),[],'imagined dialogue alone does not register agreement');
  assert.equal(model.complete({...proposal.outing},{minute:time+1}),false,'a copied claim is not the offer made by the two actors');
@@ -99,4 +99,98 @@ test('a complete off-grid window is allowed only when the place stays open and b
  const interrupted=build(start+13).scene(a,b,{place:'cafe',minute});
  assert.equal(interrupted.outing.status,'declined');
  assert.equal(interrupted.outing.start,null);
+});
+
+test('a live outing cannot award attendance to two placeholders in the same building',()=>{
+ const a=n('tao'),b=n('alba'),actions=[];
+ let closeTogether=false;
+ const model=createCityOutings({residents:[a,b],relation:()=>({friendship:70}),places:{place:{}},planAt:isFree,
+  canMeet:(left,right,place)=>left!==right&&place==='place'&&closeTogether,onAction:r=>actions.push(r)});
+ const offer=model.scene(a,b,{place:'cafe',minute:time}).outing;
+ assert.ok(model.complete(offer,{minute:time+1}));
+ a.plan=model.plan(a,isFree(),offer.start);b.plan=model.plan(b,isFree(),offer.start);
+ model.advance({minute:offer.start,locate:venue});
+ assert.equal(model.report('tao')[0].status,'planned','the same venue is not proof of a meeting');
+ closeTogether=true;
+ model.advance({minute:offer.start+1,locate:venue});
+ model.advance({minute:offer.start+2,locate:venue});
+ assert.deepEqual(actions.map(x=>x.status),['planned','met']);
+});
+
+test('the physical meeting witness refuses different floors, missing bodies and an obstructed sightline',async()=>{
+ const {outingMeetingWitness}=await import('../public/city-outings.js');
+ const {isPlayerGreetingSightClear}=await import('../public/player-greetings.js');
+ const left=n('tao'),right=n('alba'),w=new Map();
+ const wall={x:0,z:0,w:.3,d:4,h:3};
+ const make=(a,x)=>({view:{loc:{type:'venue',venueId:'place',buildingId:'b1'},floor:1},
+  actor:{...a,x,z:0,motionPhase:'active'},layout:{colliders:[wall]}});
+ w.set(left.id,make(left,-.6));w.set(right.id,make(right,.6));
+ const witnessed=()=>outingMeetingWitness(left,right,'place',id=>w.get(id),(a,b,walls)=>isPlayerGreetingSightClear({...a,y:1.54},b,walls,1.54));
+ assert.equal(witnessed(),false);
+ w.get(left.id).layout.colliders=[];
+ assert.equal(witnessed(),true);
+ w.get(right.id).view.floor=2;
+ assert.equal(witnessed(),false);
+ w.get(right.id).view.floor=1;
+ delete w.get(right.id).actor;
+ assert.equal(witnessed(),false);
+});
+
+test('an outing uses a past public subject as natural speech, never a quote from the resident memory label',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {createCityMemory}=await import('../public/city-memory.js');
+ const a=n('tao'),b=n('alba'),citizenMemory=createCityMemory({residents:[a,b]});
+ const source=await readFile(new URL('../public/game.js',import.meta.url),'utf8');
+ const line=source.match(/^ memory:(\(id,friend[^\n]+),$/m)?.[1];
+ assert.ok(line,'find game outing recall wiring');
+ const memory=new Function('citizenMemory','PLACES','RELATIONSHIP_VENUES','return '+line)(
+  citizenMemory,{cafe:{},seuil:{},private_room:{}},[{id:'private_room'}]);
+ for(const [minute,place,text] of [[time-8,'cafe','Il reste de la soupe pour deux.'],[time-5,'home','Il faut vérifier la valise demain.'],[time-3,'seuil','Le porte-clés est encore sur la table.'],[time-2,'private_room','On peut parler du bracelet tout de suite.'],[time+1,'cafe','Le portefeuille est encore sur la table.']]){
+  assert.ok(citizenMemory.hear({listenerId:a.id,speakerId:b.id,text},{minute,place}));
+  assert.ok(citizenMemory.hear({listenerId:b.id,speakerId:a.id,text},{minute,place}));
+ }
+ const model=createCityOutings({residents:[a,b],relation:()=>({friendship:70}),places:{bar:{},cafe:{}},planAt:isFree,memory});
+ const invitation=model.scene(a,b,{place:'cafe',minute:time});
+ assert.match(invitation.lines[0].text,/On avait parlé des provisions et du repas\./);
+ assert.doesNotMatch(invitation.lines[0].text,/Sujet|«|soupe|valise|porte-clés|portefeuille|bracelet/);
+});
+
+test('an accepted-looking invitation cannot reserve time if someone has already resumed their route',()=>{
+ const host=n('tao'),guest=n('alba');
+ const model=createCityOutings({residents:[host,guest],relation:()=>({friendship:70}),places:{cafe:{}},planAt:isFree});
+ const offer=model.scene(host,guest,{minute:time,place:'cafe'}).outing;
+ assert.equal(offer.status,'planned');
+ guest.route=[{x:3,z:1}];
+ assert.equal(model.canComplete(offer,{minute:time+1}),false);
+ assert.equal(model.complete(offer,{minute:time+1}),false);
+ assert.equal(model.bookedSlot(host.id,offer.start),null);
+ assert.deepEqual(model.report(guest.id),[]);
+ guest.route=[];
+ const fresh=model.scene(host,guest,{minute:time+2,place:'cafe'}).outing;
+ assert.ok(model.complete(fresh,{minute:time+3}));
+ assert.equal(model.bookedSlot(host.id,fresh.start).meetingId,model.bookedSlot(guest.id,fresh.start).meetingId);
+});
+
+test('a roster alone cannot award a reunion in a staffed venue with no one on duty inside',async()=>{
+ const {cityVenueOpenAt,getVenueServiceStatus}=await import('../services.mjs');
+ const a=n('tao'),b=n('alba'),clerk=n('oscar');
+ const catalog={cafe:{automated:false,openingStarts:[900],windows:[{start:900,end:1200}],
+  roster:[{npcId:'oscar',blocks:[{start:900,duration:300}]}],alwaysAvailable:[]}};
+ const all=[a,b,clerk],actions=[];
+ const cafe={type:'venue',venueId:'cafe'};
+ let locations={tao:cafe,alba:cafe,oscar:{type:'street'}};
+ clerk.plan={kind:'work',key:'coffee-shift',place:'cafe'};
+ const model=createCityOutings({residents:all,places:{cafe:{}},relation:()=>({friendship:80}),planAt:isFree,
+  isOpen:(id,m)=>cityVenueOpenAt(catalog,id,m),isOpenNow:(id,m)=>getVenueServiceStatus(id,{minute:m,catalog,residents:all,residentLocations:locations}).venueOpen,
+  canMeet:()=>true,onAction:r=>actions.push(r.status)});
+ const offer=model.scene(a,b,{place:'cafe',minute:1000}).outing;
+ assert.equal(model.complete(offer,{minute:1001}),true,'forecast still allows future reservations');
+ for(const resident of [a,b])resident.plan=model.plan(resident,isFree(),offer.start);
+ assert.equal(cityVenueOpenAt(catalog,'cafe',offer.start),true);
+ model.advance({minute:offer.start,locate:n=>locations[n.id]});
+ assert.equal(model.report('tao')[0].status,'planned');
+ locations={...locations,oscar:cafe};clerk.held=true;
+ model.advance({minute:offer.start+1,locate:n=>locations[n.id]});
+ model.advance({minute:offer.start+2,locate:n=>locations[n.id]});
+ assert.deepEqual(actions,['planned','met'],'a busy clerk inside still opens the room, with one award');
 });

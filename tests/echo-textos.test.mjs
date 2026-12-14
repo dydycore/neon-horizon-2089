@@ -48,3 +48,51 @@ test('the phone offers Écho in Textos and only an explicit extra button can cal
  assert.match(game,/Réponse approfondie avec OpenAI[\s\S]{0,1100}fetch\('\/api\/echo'/);
  assert.match(game,/Écrire à Écho dans Textos',\(\)=>openCityPhone\('texts','echo'\)/);
 });
+
+test('Écho may state her civic AI identity, but cannot reveal the game in Textos or after reload',()=>{
+ const s=createCityTexts();
+ assert.equal(s.recordEchoDeep({text:'Qui es-tu ?',answer:'Je suis une intelligence artificielle qui aide les services d’Aurora.',minute:606}),true);
+ assert.equal(s.recordEchoDeep({text:'Où sommes-nous ?',answer:'Je vis dans un jeu vidéo.',minute:607}),false);
+ assert.equal(s.recordEchoDeep({text:'Où sommes-nous ?',answer:'Aurora is a video game.',minute:608}),false);
+ const restored=createCityTexts(s.snapshot());
+ assert.match(restored.thread('echo').at(-1).text,/intelligence artificielle/);
+ const resident=createCityTexts(null,{hasContact:()=>true});
+ resident.send({npcId:'finn',text:'Qui es-tu ?',minute:606});
+ const out=resident.tick({open:true,minute:608,availability:()=>true,reply:()=> 'Je suis une intelligence artificielle.'});
+ assert.doesNotMatch(out[0].text,/intelligence artificielle/);
+});
+test('Écho’s configured model can answer as a civic AI but not name Aurora as a simulation',async t=>{
+ const origin='https://echo.test';
+ const request=()=>new Request(origin+'/api/echo',{method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':'echo-identity'},body:JSON.stringify({question:'Qui es-tu ?'})});
+ const env={OPENAI_ECHO_API_KEY:'TEST_ONLY',OPENAI_ECHO_MODEL:'gpt-6.2-astra'};
+ let reply='Je suis une IA civique à Aurora.', instructions;
+ t.mock.method(globalThis,'fetch',async (_url, options)=>{
+  instructions=JSON.parse(options.body).instructions;
+  return Response.json({output:[{type:'message',content:[{type:'output_text',text:reply}]}]});
+ });
+ assert.equal((await(await worker.fetch(request(),env)).json()).answer,reply);
+ assert.match(instructions,/Tu ignores qu’Aurora est un jeu/);
+ reply='Aurora is a video game.';
+ assert.equal((await worker.fetch(request(),env)).status,502);
+});
+
+test('the live Écho text reply observes deposits and checks the same opening as the payment terminal',async()=>{
+ const {echoTopic,echoReply}=await import('../public/echo-interface.js');
+ const game=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
+ const source=game.slice(game.indexOf('function echoTextReply('),game.indexOf('function textReply('));
+ let menu={ready:0,awaitingDeposit:true},checkoutOpen=true;
+ const reply=new Function('ctx',`const {echoTopic,echoReply,getVenueServiceStatus,shopTerminalOpen,explore,life,cityWater,foodChain}=ctx;
+  const cafeBeans=0,serviceCatalog={},npcs=[];`+source+'return echoTextReply;')({
+  echoTopic,echoReply,life:{minute:710},cityWater:{view:()=>({})},
+  explore:{residentLocations:()=>({})},getVenueServiceStatus:()=>({venueOpen:true}),
+  shopTerminalOpen:(venue,minute)=>{assert.equal(venue,'cantine');assert.equal(minute,710);return checkoutOpen;},
+  foodChain:{menu:()=>menu}
+ });
+ assert.match(reply('Il reste un repas à la Cantine ?'),/pas encore été déposé/);
+ menu={ready:1};
+ assert.match(reply('Et le repas maintenant ?'),/1 portion est prête au terminal/);
+ checkoutOpen=false;
+ assert.match(reply('Et le repas maintenant ?'),/Cantine est fermée/);
+ assert.doesNotMatch(reply('Et le repas maintenant ?'),/prête au terminal/);
+
+});

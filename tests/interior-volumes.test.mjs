@@ -51,7 +51,9 @@ test('four genuinely different envelopes retain human-sized furniture and modest
  // Preserve the original 8% budgets for untouched envelopes. The library's
  // rounded seating, memory spines and counters from 4c778b1 use 9,756 triangles;
  // keep a specific 10,000-triangle cap rather than the obsolete pre-finish size.
- const maxTriangles={cafe:7566*1.08,hopital:5430*1.08,atelier:6570*1.08,bibliotheque:10000};
+ // The prior furnished Atelier is already 8,118 triangles. Allow at most
+ // 242 more for the occupant-backed seat and drafting table; all other caps stay.
+ const maxTriangles={cafe:7566*1.08,hopital:5430*1.08,atelier:8360,bibliotheque:10000};
  for(const [id,[width,depth,height]]of Object.entries(dimensions)){
   const r=make(id),calls=draw(r);assert.deepEqual([r.width,r.depth,r.identity.ceilingHeight],[width,depth,height]);
   assert.deepEqual(r.spawn,{x:0,z:depth/2-3,yaw:0});assert.deepEqual(r.exit,{x:0,z:depth/2-2});

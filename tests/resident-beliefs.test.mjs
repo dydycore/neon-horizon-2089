@@ -253,3 +253,22 @@ test('ARCH-T40: the real reflection hook cannot advance stock, override refusal 
  assert.deepEqual(beliefs.snapshot().learning,{project:0,job:0,home:0});
  assert.match(source,/Souhait toujours différé, article en rupture/);
 });
+
+test('a quiet project reflection never starts while Nova cleans, does laundry, or is still moving',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
+ const extract=source.slice(source.indexOf('let lastReflectionMinute='),source.indexOf('\npersonalInitiatives=createResidentInitiatives('));
+ const n={id:'nova',plan:{kind:'leisure',place:'home',homeTask:'clean'},energy:70,hunger:23,toilet:25,credits:20};
+ const life={minute:714,paused:false};let view={ownHome:true};
+ const ledger=createResidentBeliefs({residents:[n]});
+ const tick=new Function('life','document','worldSession','residentBeliefs','npcs','residentPresence','playerShop','residentObjectWish','personalInitiatives','cityDirector','saveLife',extract+';return observeResidentReflections;')(
+ life,{hidden:false},{owned:true},ledger,[n],()=>view,{},()=>null,{report:()=>({goal:'Ouvrir une maison des mémoires'})},{},()=>{});
+ tick();
+ for(const task of ['laundry','repair','food-prep']){life.minute++;n.plan.homeTask=task;tick();}
+ assert.equal(ledger.privateView('nova'),null);assert.deepEqual(ledger.practiceGodView(),[]);
+ life.minute++;n.plan.homeTask='personal';view={ownHome:true,walking:true};tick();
+ assert.equal(ledger.privateView('nova'),null);
+ view={ownHome:true};life.minute++;tick();
+ assert.equal(ledger.privateView('nova').minute,life.minute);
+ assert.equal(n.credits,20);
+});

@@ -10,7 +10,7 @@ import {createStreetSpaces} from '../public/street-spaces.js';
 import {createPublicTablets} from '../public/public-tablets.js';
 import {designUrbanBays} from '../public/urban-art.js';
 import {DIRECTOR_PLOTS} from '../public/city-director.js';
-import {GROWTH_SITES} from '../public/city-expansion.js';
+import {GROWTH_SITES,growthSiteFootprint} from '../public/city-expansion.js';
 import {createAirMobility,airDoorStop,airCurbStop,airRoofTerraces,validateAirMobility} from '../public/air-mobility.js';
 
 const game=readFileSync(new URL('../public/game.js',import.meta.url),'utf8');
@@ -20,7 +20,7 @@ const catalog=ensureSafeEntrances(buildInteriorCatalog(buildings,characters,{...
 const spaces=createStreetSpaces();
 const tablets=createPublicTablets({catalog,places:PLACES,relationshipVenues:RELATIONSHIP_VENUES,serviceCatalog:buildServiceCatalog({profiles:LIFE_PROFILES,places:PLACES}),streetSpaces:spaces.spaces});
 const fixed=[...buildings,...spaces.colliders,...tablets.colliders,...DIRECTOR_PLOTS.map(p=>({x:p.x,z:p.z,w:2.6,d:3.65}))];
-const expansion=GROWTH_SITES.map(p=>({x:p.x,z:p.z,w:2.6,d:4.2}));
+const expansion=GROWTH_SITES.map(p=>growthSiteFootprint(p));
 const urban=designUrbanBays({obstacles:[...fixed,...expansion],spaces:spaces.spaces,doors:catalog.buildings.flatMap(b=>[b.door,...b.storefronts.map(f=>f.door)])});
 const solids=[...fixed,...urban.flatMap(b=>b.solids)];
 const canStand=(x,z,r)=>Math.abs(x)+r<=65&&z>=-105+r&&z<=32-r&&!solids.some(b=>Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+r);

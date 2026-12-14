@@ -42,3 +42,67 @@ test('physical workstations preserve open access, never animate work on the way 
  }
  t.diagnostic(checked+' authored workstation arrival paths');
 });
+
+test('Kaël actually reaches a parts display without taking the employee station',()=>{
+ const venueId='electronique';
+ const kael={...resident(venueId),id:'kael',credits:37,plan:{kind:'errand',key:'parts',place:venueId,label:'Choisit des pièces pour réparer un appareil'}};
+ const staff={...resident(venueId),id:'vega'};
+ const people=[kael,staff],room=createInteriorRoom(building,{type:'venue',venueId},people);
+ const motion=createInteriorMotion({layoutResidents:layoutInteriorResidents});
+ const options={room,residents:people,allResidents:people,dt:.075};
+ const view=n=>resolveVisibleResidentActivity(n,{indoors:true,venueId,stations:room.activityStations});
+ motion.update({...options,residents:[],dt:0});
+ let rows=motion.update({...options,dt:0}),walked=false;
+ for(let i=0;i<480;i++){
+  if(rows.find(n=>n.id==='kael')?.walking)walked=true;
+  rows=motion.update(options);
+ }
+ const buyer=rows.find(n=>n.id==='kael'),owner=rows.find(n=>n.id==='vega');
+ const station=room.activityStations.find(s=>s.id===buyer.activityStationId);
+ assert.ok(walked&&station?.electronicsDisplay);
+ assert.ok(room.activityStations.find(s=>s.id===owner.activityStationId)?.kinds.includes('work'));
+ assert.equal(view(buyer)?.label,'Compare les pièces sur le présentoir');
+ assert.equal(view({...buyer,x:buyer.x+.5})?.electronicsDisplay,undefined);
+ assert.equal(kael.credits,37);
+});
+
+test('Axel and Orion walk to separate, nearby meeting points in the real grocery',async()=>{
+ const {lifePlan}=await import('../simulation.mjs');
+ const venueId='epicerie',people=['axel','orion'].map((id,i)=>({id,profile:{index:[10,29][i]},plan:lifePlan(id,3945)}));
+ const room=createInteriorRoom(building,{type:'venue',venueId},people,{foodStations:true});
+ const engine=createInteriorMotion({layoutResidents:layoutInteriorResidents});
+ engine.update({room,residents:[],dt:0});
+ let rows,went=new Set();
+ for(let i=0;i<180;i++){
+  rows=engine.update({room,residents:people,allResidents:people,arrivingIds:i===0?people.map(n=>n.id):[],dt:.125});
+  for(const a of rows)if(a.walking)went.add(a.id);
+ }
+ assert.equal(went.size,2);
+ assert.ok(rows.every(a=>a.motionPhase==='active'&&a.activityStationId?.startsWith('epicerie:friend-chat-')));
+ assert.notEqual(rows[0].activityStationId,rows[1].activityStationId);
+ assert.ok(d(...rows)<1.5&&d(...rows)>.9);
+});
+
+test('Jade walks to the real materials depot before inspecting parts, without faking a purchase',()=>{
+ const venueId='fabrique';
+ const jade={...resident(venueId),id:'jade',credits:37,plan:{kind:'errand',key:'0:errand|materials',place:venueId,directorTag:'materials',serviceInterior:true}};
+ const enzo={...resident(venueId),id:'enzo'};
+ const people=[jade,enzo],room=createInteriorRoom(building,{type:'venue',venueId},people);
+ const motion=createInteriorMotion({layoutResidents:layoutInteriorResidents});
+ const opts={room,residents:people,allResidents:people,dt:.075};
+ motion.update({...opts,residents:[],dt:0});
+ let rows=motion.update({...opts,dt:0}),walked=false;
+ for(let i=0;i<480;i++){
+  walked ||= rows.find(n=>n.id==='jade')?.walking;
+  rows=motion.update(opts);
+ }
+ const buyer=rows.find(n=>n.id==='jade'),other=rows.find(n=>n.id==='enzo');
+ const depot=room.activityStations.find(s=>s.id===buyer.activityStationId);
+ const view=n=>resolveVisibleResidentActivity(n,{indoors:true,venueId,stations:room.activityStations});
+ assert.ok(walked&&depot?.materialDepot);
+ assert.notEqual(other.activityStationId,depot.id);
+ assert.equal(view(buyer)?.label,'Examine les pièces au dépôt de matériaux');
+ assert.equal(view({...buyer,x:buyer.x+.5})?.materialDepot,undefined);
+ assert.equal(view({...buyer,plan:{...buyer.plan,directorTag:'pantry'}})?.materialDepot,undefined);
+ assert.equal(jade.credits,37);
+});

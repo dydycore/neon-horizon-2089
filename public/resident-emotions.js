@@ -40,10 +40,17 @@ export function validateResidentEmotions(saved,known){
 }
 const matches=(t,profile)=>topics.filter(p=>p.test(t)&&p.test(profile)).length;
 const fears=(t,profile)=>fold(t).match(/\b[a-z]{6,}\b/g)?.filter(w=>new RegExp('\\b'+w+'\\b').test(profile)).some(w=>!['quelqu','pouvait','ensemble','vraiment','devrait','toujours','personne','pouvoir'].includes(w));
+const explicitQuotes=/«[^«»]*»|“[^“”]*”|„[^„“]*“|"[^"]*"/gu;
+const lossClaim=/\b(?:on a perdu|j'ai perdu|est detruit|a ete detruit|on a du annuler|le projet est abandonne|a echoue|a disparu)\b/;
+const uncertainLoss=/\b(?:peut[- ]etre|je (?:crois|pense|suppose) qu|il (?:parait|se peut|semble) qu|possiblement|si (?:jamais|on|j'|le|la|les)|au cas ou)\b/;
+function saysLoss(t){
+ return (t.match(/[^.!?;]+[.!?;]?/g)||[]).some(clause=>!clause.endsWith('?')&&!uncertainLoss.test(clause)&&lossClaim.test(clause));
+}
 function evaluate(t,profile,bond,traits){
- // Only clear expressions qualify. Questions, quotes, fiction and purely factual talk
- // are not world events; ambiguous signals may leave all five gauges unchanged.
- if(!t||/^[«"]|\b(?:imaginons|dans (?:ce|le) (?:film|roman)|a dit que|je cite)\b/.test(t))return null;
+ // A quote can be the topic of a sentence without being addressed to
+ // the listener. Keep the surrounding words, including genuine support.
+ t=t.replace(explicitQuotes,' ').replace(/\s+/g,' ').trim();
+ if(!t||/^[«"“„]|\b(?:imaginons|dans (?:ce|le) (?:film|roman)|a dit que|je cite)\b/.test(t))return null;
  const interests=matches(t,profile.interest),values=matches(t,profile.values),stakes=matches(t,profile.concern)||fears(t,profile.concern);
  if(/\b(?:n'\w+|ne \w+) (?:pas|jamais)\b.{0,12}\b(?:dangereux|menace|avarie|immonde|perdu|detruit|gache)\b/.test(t))return null;
  const sensitivity=/empath|sensibl|chaleur|enthousias/.test(traits)?1.15:/placide|calme solide|detache/.test(traits)?.85:1;
@@ -56,7 +63,7 @@ function evaluate(t,profile,bond,traits){
   return result('boundary',{colère:Math.round(6+3*close+2*values),joie:-4});
  if((stakes||interests)&&/\b(?:danger immediat|risque de s'effondrer|menace|n'est plus sur|n'est plus sure|pourrait ceder|pourrait s'effondrer)\b/.test(t))
   return result('danger',{peur:stakes?11:6,joie:-3});
- if((interests||stakes||bond>=40)&&/\b(?:on a perdu|j'ai perdu|est detruit|a ete detruit|on a du annuler|le projet est abandonne|a echoue|a disparu)\b/.test(t))
+ if((interests||stakes||bond>=40)&&saysLoss(t))
   return result('loss',{tristesse:interests||stakes?10:5,joie:-4});
  if(/\b(?:merci pour|je suis fier de toi|je suis fiere de toi|j'admire ton|je peux t'aider|je suis la pour toi|je te crois|ca me fait plaisir de t'aider)\b/.test(t))
   return result('support',{joie:Math.round(4+4*close+interests),tristesse:-3,colère:-2});
@@ -105,6 +112,15 @@ export function createResidentEmotions({residents=[],saved,profileFor,mindFor,re
   const changed=offsets.some(Boolean);
   return {...baseline,scores,dominant,conversationEffect:changed?reasons[r.reason]:null};
  }
- return Object.freeze({hear,apply,get revision(){return revision;},
+ // A strong, recent effect can tip an optional social decision. Fit the
+ // reaction to the listener instead of treating it as somebody else's order.
+ function wantsQuiet(id,minute,sociability){
+  const row=rows.get(id),age=minute-(row?.minute??Infinity);
+  if(!row||age<3||age>=25||!['boundary','loss','danger','aversion'].includes(row.reason))return false;
+  const [joy,...strain]=faded(row,minute),social=sociability?.();
+  if(!Number.isFinite(social))return false;
+  return Math.max(...strain)-joy>=6+score(social)*.1;
+ }
+ return Object.freeze({hear,apply,wantsQuiet,get revision(){return revision;},
   snapshot:()=>({version:1,rows:[...rows.values()].map(r=>({...r,offsets:[...r.offsets]}))})});
 }

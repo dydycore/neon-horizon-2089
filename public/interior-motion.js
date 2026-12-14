@@ -7,11 +7,16 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = p => ({x: p.x, z: p.z});
 const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const foodDuties=new Set(['collect','deliver','cook','wash','stock','cargo-build','cargo-test','cart-return']);
-const stationKind=(n,room)=>n.plan?.place===room?.venueId?
+const foodDuties=new Set(['collect','deliver','cook','wash','stock','stock-bowl','cargo-build','cargo-test','cart-return','locker','bake','flour','flour-receive','flour-order','moulin','soup','soil','soil-receive']);
+const policeVisit=(n,room)=>room?.venueId==='police'&&n?.plan?.place==='police'&&n.plan.kind==='errand'&&n.plan.label==='Passe au bureau des objets retrouvés du quartier';
+const stationKind=(n,room)=>policeVisit(n,room)?'police-guide':n.plan?.place===room?.venueId?
+ n.plan?.kind==='social'&&n.plan?.outingId?'outing-chat':
+ n.plan?.kind==='social'&&((n.plan.calendarVenue===room.venueId&&n.plan.meetingId)||['jade:nova','oscar:tao','ada:freya'].includes(n.plan.meetingId)||room.venueId==='observatoire'&&n.plan.meetingId==='lyra:selene')?'friend-chat':
+ room?.venueId==='archives'&&n.plan?.kind==='leisure'&&n.plan.label==='Regarde des archives d’images'?'archive-viewing':
  n.plan?.waterDuty?'food-water':n.plan?.kind==='work'&&foodDuties.has(n.plan.foodDuty)?'food-'+n.plan.foodDuty:
  n.id==='oscar'&&n.plan?.kind==='work'&&room?.venueId==='cafe'?'cafe-counter':n.plan?.kind:n.plan?.kind;
 const signature = n => JSON.stringify([n.plan?.key,n.plan?.kind,n.plan?.place,n.plan?.stage,n.plan?.homeTask,n.plan?.communityWorkstation,n.plan?.gardenWorkStation,n.plan?.foodDuty,n.plan?.waterDuty]);
+const laundryVisit=(n,room)=>room?.venueId==='laverie'&&n?.plan?.place==='laverie'&&n.plan.kind==='errand';
 const geometryKey = room => JSON.stringify([room.width, room.depth, room.exit, room.colliders]);
 const ordered = residents => [...residents].sort((a, b) =>
   (a.profile?.index ?? 999) - (b.profile?.index ?? 999) || String(a.id).localeCompare(String(b.id)));
@@ -165,11 +170,18 @@ export function createInteriorMotion({layoutResidents, radius = .31, maxActors =
     const stationIds = new Set(reserved.map(a => a.target?.activityStationId).filter(Boolean));
     const reservations = reserved.flatMap(a => [a, a.target].filter(finitePoint));
     if(finitePoint(avoid))reservations.push(avoid);
+    const advisor=source.id==='nova'&&source.plan?.consultationPeer?actors.get(source.plan.consultationPeer):null;
+    const consultationReference=advisor&&stationary(advisor)&&!advisor.source.held&&!advisor.source.busy?
+      {id:advisor.id,x:advisor.x,z:advisor.z,supportCollider:supportFor(advisor.target)}:null;
     const filteredRoom = {...currentRoom,
       activityStations: (currentRoom.activityStations || []).filter(s => !stationIds.has(s.id)&&(!avoid||distance(s,avoid)>.6)),
-      colliders: [...(currentRoom.colliders || []), ...reservations.map(p => ({x: p.x, z: p.z, w: .94, d: .94}))],
+      colliders: [...(currentRoom.colliders || []), ...reservations.map(p => ({x: p.x, z: p.z, w: .94, d: .94,
+       ...(consultationReference&&distance(p,consultationReference)<.08?{consultationBody:true}:{})}))],
+      consultationReference,
     };
-    return layoutResidents([source], filteredRoom).find(n => n.id === source.id) || null;
+    const bench=laundryVisit(source,currentRoom)&&actors.get(exclude)?.laundryBenchVisit===true;
+    const policeBench=policeVisit(source,currentRoom)&&actors.get(exclude)?.policeBenchVisit===true;
+    return layoutResidents([bench?{...source,laundryBenchVisit:true}:policeBench?{...source,policeBenchVisit:true}:source], filteredRoom).find(n => n.id === source.id) || null;
   }
   function retarget(a,target){
     a.target={...target};a.phase='moving';a.route=null;a.retry=0;a.blocked=0;a.failedFor=0;
@@ -201,7 +213,7 @@ export function createInteriorMotion({layoutResidents, radius = .31, maxActors =
       return result;
     });
   }
-  function update({room = null, residents = [], allResidents = residents, dt = 0, speed = 1, paused = false, hidden = false, heldIds = [], arrivingIds = [], mobility, escortGoal = null} = {}) {
+  function update({room = null, residents = [], allResidents = residents, dt = 0, speed = 1, walkPaceScale = 1, paused = false, hidden = false, heldIds = [], arrivingIds = [], mobility, escortGoal = null} = {}) {
     const held = new Set(heldIds || []), arriving = new Set(arrivingIds || []), frozen = !!paused || !!hidden;
     stats.lastSearches = 0; stats.lastExpanded = 0;
     if (!room) { reset(); return []; }
@@ -247,6 +259,7 @@ export function createInteriorMotion({layoutResidents, radius = .31, maxActors =
       } else {
         const stationId=a.target?.activityStationId,oldStation=stationId&&stations.get(stationId);
         const signatureChanged=a.key!==signature(source);
+        if(signatureChanged){a.laundryBenchVisit=false;a.laundryCheckSeconds=0;a.policeBenchVisit=false;a.policeReadSeconds=0;}
         const invalid=!!stationId&&(!oldStation||distance(oldStation,a.target)>.02);
         if(a.escorting||a.phase==='leaving'||signatureChanged||invalid){
           const wasEscorting=a.escorting;a.escorting=false;
@@ -265,13 +278,48 @@ export function createInteriorMotion({layoutResidents, radius = .31, maxActors =
           // A resident parked at the fallback when the room was full must
           // get another chance after a seat or workstation is free. Keep
           // their position and plan; move only when there is an actual slot.
-          const kind=stationKind(source,currentRoom),named=source.plan?.communityWorkstation,greenhouse=source.plan?.gardenWorkStation;
+          const kind=a.laundryBenchVisit&&laundryVisit(source,currentRoom)?'laundry-bench':a.policeBenchVisit&&policeVisit(source,currentRoom)?'police-bench':stationKind(source,currentRoom),named=source.plan?.communityWorkstation,greenhouse=source.plan?.gardenWorkStation;
           if(![...stations.values()].some(s=>named?s.communityWorkstation===named&&s.actorId===source.id:
              greenhouse?s.greenhouseBay===greenhouse:!s.communityWorkstation&&s.kinds.includes(kind)))continue;
           stationAttempts++;a.stationRetry=a.time+2.5+(a.id.charCodeAt(0)%5)*.19;
           const target=targetFor(source,a.id);
           if(target?.activityStationId){retarget(a,target);stats.recoveredStations++;}
         }
+        // Visit choreography, not a completed wash: only accrue time while
+        // settled at real controls, then release the machine for the next person.
+        if(elapsed&&laundryVisit(source,currentRoom)&&!a.laundryBenchVisit&&a.phase==='active'&&oldStation?.laundryVisit==='check'&&distance(a,oldStation)<.3){
+          a.laundryCheckSeconds=(a.laundryCheckSeconds||0)+elapsed;
+          if(a.laundryCheckSeconds>=4){
+            a.laundryBenchVisit=true;
+            const target=targetFor(source,a.id);
+            if(target)retarget(a,target);
+            else a.laundryBenchVisit=false;
+          }
+        }
+        // Read the actual plaque; no lost item or exchange is invented.
+        if(elapsed&&policeVisit(source,currentRoom)&&!a.policeBenchVisit&&a.phase==='active'&&
+           !frozenActor(a,held)&&oldStation?.policeVisit==='guide'&&distance(a,oldStation)<.28){
+          a.policeReadSeconds=(a.policeReadSeconds||0)+elapsed;
+          if(a.policeReadSeconds>=5){
+            a.policeBenchVisit=true;
+            const target=targetFor(source,a.id);
+            if(target)retarget(a,target);
+            else a.policeBenchVisit=false;
+          }
+        }
+      }
+    }
+    // A regular worker can cover a newly vacant Cantine till without
+    // changing the shift. Walking to the till still precedes availability.
+    const till=currentRoom.venueId==='cantine'?[...stations.values()].find(s=>s.bowlCashier):null;
+    if(elapsed&&till&&![...actors.values()].some(a=>a.target?.activityStationId===till.id)){
+      const relief=[...actors.values()].find(a=>['alba','tao'].includes(a.id)&&a.phase==='active'&&
+        !a.escorting&&!a.source.busy&&!frozenActor(a,held)&&a.time>=(a.tillRetry||0)&&a.source.plan?.kind==='work'&&
+        a.source.plan.place==='cantine'&&!a.source.plan.foodDuty&&!a.source.plan.waterDuty);
+      if(relief){
+        relief.tillRetry=relief.time+2;
+        const target=targetFor(relief.source,relief.id);
+        if(target?.activityStationId===till.id)retarget(relief,target);
       }
     }
     // A doorway serves one direction at a time. Departures wait at their activity
@@ -337,7 +385,8 @@ export function createInteriorMotion({layoutResidents, radius = .31, maxActors =
       }
       a.failedFor=0;
       const index=a.source.profile?.index,variation=Number.isInteger(index)&&index>=0?(index*17%9)*.005:0;
-      const multiplier=mobility?.(a.id),pace=(a.escorting?(escortGoal?.pace||1.8):INDOOR_WALK_PACE-variation)*(Number.isFinite(multiplier)?clamp(multiplier,.5,1):1);
+      const multiplier=mobility?.(a.id),pilot=Number.isFinite(walkPaceScale)?clamp(walkPaceScale,1,1.15):1,
+        pace=(a.escorting?(escortGoal?.pace||1.8):(INDOOR_WALK_PACE-variation)*pilot)*(Number.isFinite(multiplier)?clamp(multiplier,.5,1):1);
       let budget=walkingBudget(a.gait,a,a.route,elapsed,pace),moved=0;
       const previous = point(a);
       while (budget > EPS && a.route.length) {
@@ -354,6 +403,11 @@ export function createInteriorMotion({layoutResidents, radius = .31, maxActors =
         a.heading = Math.atan2(candidate.x - a.x, candidate.z - a.z);
         a.x = candidate.x; a.z = candidate.z; budget -= amount; moved += amount;
         if (Number.isInteger(a.support) && nav.clear(a)) a.support = undefined;
+        // A plan can change between two steps of docking. Remember the
+        // support as soon as we enter its clearance, not only once seated.
+        // Only the assigned seat may receive this short undocking exception.
+        if (a.route.length === 1 && Number.isInteger(targetSupport) &&
+            !nav.clear(a) && nav.clear(a, a, [targetSupport])) a.support = targetSupport;
         if (amount >= length - EPS) a.route.shift();
       }
       noteWalkingDistance(a.gait,moved,elapsed,a.source.height);a.walking=moved>EPS;
